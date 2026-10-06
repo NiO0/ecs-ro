@@ -1,0 +1,17 @@
+// Drops (orange poring). Strips are (row, first_col, count) from the sheet's .preview.png:
+// row 0 standing, rows 1-2 walking & attacking (front / back), rows 3-4 hurt and dying
+// (front / back). Death frames are assembled from scattered gibs by the sheet's .slice.json.
+// Porings attack with the same hop they walk with, so "attack" reuses the walk strips.
+(
+    image: "PC _ Computer - Ragnarok Online - Enemies - Drops.png",
+    frames: "PC _ Computer - Ragnarok Online - Enemies - Drops.frames.ron",
+    pixels_per_unit: 32.0,
+    pivot: Feet,
+    animations: {
+        "idle":   (views: Two, fps: 6.0, strips: [(0, 0, 4), (0, 4, 4)]),
+        "walk":   (views: Two, fps: 10.0, strips: [(1, 0, 8), (2, 0, 8)]),
+        "attack": (views: Two, fps: 10.0, looping: false, hit_frame: Some(4), strips: [(1, 0, 8), (2, 0, 8)]),
+        "hurt":   (views: Two, looping: false, strips: [(3, 0, 1), (4, 0, 1)]),
+        "dead":   (views: Two, fps: 8.0, looping: false, strips: [(3, 0, 6), (4, 0, 6)]),
+    },
+)

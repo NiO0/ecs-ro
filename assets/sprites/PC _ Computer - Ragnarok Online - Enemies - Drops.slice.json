@@ -1,0 +1,15 @@
+{
+  "notes": "Slicing fixes for tools/sprite_slicer.py. Rectangles are [x, y, w, h] in sheet pixels.",
+  "ignore": [
+    [0, 370, 577, 60],
+    [530, 195, 47, 135]
+  ],
+  "merge": [
+    [196, 195, 86, 72],
+    [302, 195, 91, 70],
+    [416, 215, 90, 36],
+    [208, 290, 86, 70],
+    [308, 290, 92, 72],
+    [421, 310, 90, 35]
+  ]
+}

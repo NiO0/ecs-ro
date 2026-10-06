@@ -1,0 +1,17 @@
+// Drops, the orange poring: a level-1 passive test monster.
+(
+    name: "Drops",
+    sprite: "sprites/drops.sprite.ron",
+    level: 1,
+    hp: 10,
+    atk: (3, 5),        // damage range before the target's DEF and VIT
+    def: 0,             // % damage reduction
+    stats: (level: 1, str: 1, agi: 1, vit: 1, int: 0, dex: 6, luk: 15),
+    attack_delay: 1.5,  // seconds between attacks
+    speed: 2.5,         // cells per second (RO: 400 ms per cell)
+    radius: 0.4,        // collision radius in cells
+    aggro: Passive,     // only fights back when attacked
+    shadow_radius: 0.5,
+    // chance is out of 10000, as in RO (7000 = 70%); items are assets/items/<id>.item.ron
+    drops: [(item: "jellopy", chance: 7000)],
+)

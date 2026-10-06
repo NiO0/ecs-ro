@@ -1,0 +1,25 @@
+// Female Game Master body (headless). Strips are (row, first_col, count) using the "row.col"
+// numbers in the sheet's .preview.png (regenerate with tools/sprite_slicer.py).
+// Views: Five = S, SW, W, NW, N (east side mirrored); Two = front-diagonal, back-diagonal.
+(
+    image: "PC _ Computer - Ragnarok Online - Classes (Female) - Game Master.png",
+    frames: "PC _ Computer - Ragnarok Online - Classes (Female) - Game Master.frames.ron",
+    pixels_per_unit: 32.0,
+    pivot: Feet,
+    // Neck point: (px right of the frame's centre of mass, px below the frame's top edge).
+    // Frames that need something else (raised arms, lying down) are keyed per frame in
+    // gm_female_body.heads.ron (and the dagger in gm_female_body.weapons.ron), edited in-game
+    // with the F9 sprite editor.
+    head_anchor: Some((0.0, 2.0)),
+    animations: {
+        "idle":   (views: Five, strips: [(0, 0, 1), (0, 1, 1), (0, 2, 1), (0, 3, 1), (0, 4, 1)]),
+        "walk":   (views: Five, fps: 12.0, strips: [(1, 0, 8), (2, 0, 8), (3, 0, 8), (4, 0, 8), (5, 0, 8)]),
+        "sit":    (views: Five, strips: [(0, 5, 1), (0, 6, 1), (0, 7, 1), (0, 8, 1), (0, 9, 1)]),
+        "stance": (views: Two, fps: 6.0, strips: [(1, 8, 6), (2, 8, 6)]),
+        "attack": (views: Two, fps: 8.0, looping: false, hit_frame: Some(2), strips: [(3, 8, 4), (4, 8, 4)]),
+        // Front flinch is 7.5-7.6, back flinch 6.3-6.4 (the sheet's rows mix front and back poses).
+        "hurt":   (views: Two, fps: 8.0, looping: false, strips: [(7, 5, 2), (6, 3, 2)]),
+        // Lying down: the head goes past the shoulder end (left in front view, bottom-right in back view).
+        "dead":   (views: Two, looping: false, strips: [(6, 13, 1), (7, 13, 1)], head_anchors: [(-30.0, 25.5), (31.4, 54.5)]),
+    },
+)

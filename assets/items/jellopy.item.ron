@@ -1,0 +1,8 @@
+// A loot item. Icons are RO's 24x24 inventory icons; every image in the game is sampled
+// nearest-neighbour, so they stay crisp at any zoom.
+(
+    name: "Jellopy",
+    icon: "items/jellopy.png",
+    weight: 1,
+    description: "A small crystallization created by some monsters.",
+)

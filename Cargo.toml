@@ -1,0 +1,30 @@
+[package]
+name = "ecs_ro"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+bevy = "0.19"
+# Must match the bevy_egui version bevy-inspector-egui depends on.
+bevy_egui = "0.40"
+bevy-inspector-egui = "0.37"
+leafwing-input-manager = "0.21"
+pathfinding = "4"
+serde = { version = "1", features = ["derive"] }
+ron = "0.12"
+
+[features]
+# Faster iteration in development: `cargo dev` (see .cargo/config.toml).
+# Dynamic linking for quick rebuilds, file watching for asset hot reload.
+dev = ["bevy/dynamic_linking", "bevy/file_watcher"]
+
+# Compile our own code with light optimization and dependencies fully optimized.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+codegen-units = 1
+lto = "thin"

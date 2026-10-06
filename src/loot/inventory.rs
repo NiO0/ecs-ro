@@ -1,0 +1,114 @@
+//! The player's inventory: item stacks under a weight limit, as in RO.
+
+use bevy::prelude::*;
+
+use super::item::ItemDef;
+use crate::combat::Stats;
+
+#[derive(Component, Debug, Default)]
+pub struct Inventory {
+    pub stacks: Vec<ItemStack>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ItemStack {
+    pub item: Handle<ItemDef>,
+    pub qty: u32,
+}
+
+/// RO pre-renewal carrying capacity.
+pub fn max_weight(stats: &Stats) -> u32 {
+    2000 + 30 * stats.str.max(0) as u32
+}
+
+impl Inventory {
+    /// Total weight of everything carried (items still loading count as weightless).
+    pub fn weight(&self, items: &Assets<ItemDef>) -> u32 {
+        self.stacks
+            .iter()
+            .map(|s| items.get(&s.item).map_or(0, |def| def.weight * s.qty))
+            .sum()
+    }
+
+    /// Adds `qty` of an item if the total stays within `capacity`; same items share a stack.
+    pub fn try_add(
+        &mut self,
+        item: &Handle<ItemDef>,
+        qty: u32,
+        capacity: u32,
+        items: &Assets<ItemDef>,
+    ) -> Result<(), Overweight> {
+        let extra = items.get(item).map_or(0, |def| def.weight * qty);
+        if self.weight(items) + extra > capacity {
+            return Err(Overweight);
+        }
+        match self.stacks.iter_mut().find(|s| s.item == *item) {
+            Some(stack) => stack.qty += qty,
+            None => self.stacks.push(ItemStack {
+                item: item.clone(),
+                qty,
+            }),
+        }
+        Ok(())
+    }
+}
+
+/// The item would take the inventory over its weight limit.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Overweight;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn count(inventory: &Inventory, item: &Handle<ItemDef>) -> u32 {
+        inventory.stacks.iter().filter(|s| s.item == *item).map(|s| s.qty).sum()
+    }
+
+    fn item(items: &mut Assets<ItemDef>, name: &str, weight: u32) -> Handle<ItemDef> {
+        items.add(ItemDef {
+            name: name.into(),
+            icon: Handle::default(),
+            weight,
+            description: String::new(),
+        })
+    }
+
+    #[test]
+    fn same_items_stack_and_weigh() {
+        let mut items = Assets::<ItemDef>::default();
+        let jellopy = item(&mut items, "Jellopy", 1);
+        let apple = item(&mut items, "Apple", 20);
+        let mut inventory = Inventory::default();
+        inventory.try_add(&jellopy, 1, 100, &items).unwrap();
+        inventory.try_add(&jellopy, 2, 100, &items).unwrap();
+        inventory.try_add(&apple, 1, 100, &items).unwrap();
+        assert_eq!(inventory.stacks.len(), 2);
+        assert_eq!(count(&inventory, &jellopy), 3);
+        assert_eq!(inventory.weight(&items), 23);
+    }
+
+    #[test]
+    fn overweight_items_are_refused() {
+        let mut items = Assets::<ItemDef>::default();
+        let apple = item(&mut items, "Apple", 20);
+        let mut inventory = Inventory::default();
+        inventory.try_add(&apple, 2, 50, &items).unwrap();
+        assert_eq!(inventory.try_add(&apple, 1, 50, &items), Err(Overweight));
+        assert_eq!(count(&inventory, &apple), 2);
+    }
+
+    #[test]
+    fn strength_raises_capacity() {
+        let stats = Stats {
+            level: 1,
+            str: 10,
+            agi: 1,
+            vit: 1,
+            int: 1,
+            dex: 1,
+            luk: 1,
+        };
+        assert_eq!(max_weight(&stats), 2300);
+    }
+}

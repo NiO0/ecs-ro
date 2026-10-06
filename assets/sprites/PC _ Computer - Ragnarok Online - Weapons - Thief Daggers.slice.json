@@ -1,0 +1,8 @@
+{
+  "notes": "Slicing fixes for tools/sprite_slicer.py. Rectangles are [x, y, w, h] in sheet pixels. Drops the weapon-name column and the Dagger section's Female/Male labels so its female and male frames form separate rows.",
+  "ignore": [
+    [300, 0, 113, 733],
+    [195, 10, 55, 25],
+    [238, 45, 45, 30]
+  ]
+}

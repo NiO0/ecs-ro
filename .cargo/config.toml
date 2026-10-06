@@ -1,0 +1,6 @@
+[target.x86_64-pc-windows-msvc]
+linker = "rust-lld.exe"
+
+[alias]
+# Development run with Bevy dynamically linked for fast incremental builds.
+dev = "run --features dev"
