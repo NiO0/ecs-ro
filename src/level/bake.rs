@@ -60,7 +60,10 @@ pub fn floor_triangles(
         let Some(VertexAttributeValues::Float32x3(positions)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) else {
             return;
         };
-        let points: Vec<Vec3> = positions.iter().map(|&p| world.transform_point3(Vec3::from(p))).collect();
+        let points: Vec<Vec3> = positions
+            .iter()
+            .map(|&p| world.transform_point3(Vec3::from(p)))
+            .collect();
         let indices: Vec<usize> = match mesh.indices() {
             Some(indices) => indices.iter().collect(),
             None => (0..points.len()).collect(),
@@ -120,8 +123,20 @@ pub fn bake_heights(grid: &mut WalkGrid, triangles: &[[Vec3; 3]]) {
     // Bucket triangles by the cells their footprint covers, so each corner tests only a few.
     let mut buckets: Vec<Vec<usize>> = vec![Vec::new(); (size.x * size.y) as usize];
     for (i, tri) in triangles.iter().enumerate() {
-        let lo = tri.iter().map(|p| p.xz()).reduce(Vec2::min).unwrap_or_default().floor().as_ivec2();
-        let hi = tri.iter().map(|p| p.xz()).reduce(Vec2::max).unwrap_or_default().floor().as_ivec2();
+        let lo = tri
+            .iter()
+            .map(|p| p.xz())
+            .reduce(Vec2::min)
+            .unwrap_or_default()
+            .floor()
+            .as_ivec2();
+        let hi = tri
+            .iter()
+            .map(|p| p.xz())
+            .reduce(Vec2::max)
+            .unwrap_or_default()
+            .floor()
+            .as_ivec2();
         for z in lo.y.max(min.y)..=hi.y.min(min.y + size.y - 1) {
             for x in lo.x.max(min.x)..=hi.x.min(min.x + size.x - 1) {
                 buckets[((z - min.y) * size.x + (x - min.x)) as usize].push(i);
@@ -205,8 +220,20 @@ pub fn bake_boxes(grid: &mut WalkGrid, boxes: &[ColBox]) {
             Vec3::new(b.max.x, b.max.y, b.max.z),
         ]
         .map(|c| b.world.transform_point3(c).xz());
-        let lo = corners.iter().copied().reduce(Vec2::min).unwrap_or_default().floor().as_ivec2();
-        let hi = corners.iter().copied().reduce(Vec2::max).unwrap_or_default().ceil().as_ivec2();
+        let lo = corners
+            .iter()
+            .copied()
+            .reduce(Vec2::min)
+            .unwrap_or_default()
+            .floor()
+            .as_ivec2();
+        let hi = corners
+            .iter()
+            .copied()
+            .reduce(Vec2::max)
+            .unwrap_or_default()
+            .ceil()
+            .as_ivec2();
         for z in lo.y..hi.y {
             for x in lo.x..hi.x {
                 let center = Vec3::new(x as f32 + 0.5, height, z as f32 + 0.5);
@@ -250,7 +277,11 @@ mod tests {
     fn boxes_block_the_cells_under_them() {
         let mut grid = WalkGrid::new(IVec2::splat(-10), IVec2::splat(20));
         // A 3×1 wall covering cells x = 2..5, z = 0, standing on the ground.
-        let wall = Affine3A::from_scale_rotation_translation(Vec3::new(3.0, 2.0, 1.0), Quat::IDENTITY, Vec3::new(3.5, 1.0, 0.5));
+        let wall = Affine3A::from_scale_rotation_translation(
+            Vec3::new(3.0, 2.0, 1.0),
+            Quat::IDENTITY,
+            Vec3::new(3.5, 1.0, 0.5),
+        );
         bake_boxes(&mut grid, &[unit_box(wall)]);
         assert!((2..5).all(|x| !grid.is_walkable(IVec2::new(x, 0))));
         assert!(grid.is_walkable(IVec2::new(1, 0)) && grid.is_walkable(IVec2::new(5, 0)));
@@ -300,7 +331,10 @@ mod tests {
         let near = |cell: IVec2, h: f32| grid.heights(cell).iter().all(|c| (c - h).abs() < 1e-4);
         assert!(near(IVec2::new(1, 1), 2.0));
         assert!(near(IVec2::new(0, 2), 2.0), "edge cell of the plateau");
-        assert!(near(IVec2::new(-1, 1), 0.0), "cell at the cliff's foot reads the ground");
+        assert!(
+            near(IVec2::new(-1, 1), 0.0),
+            "cell at the cliff's foot reads the ground"
+        );
         assert!(near(IVec2::new(3, 3), 0.0));
         assert!(!grid.can_step(IVec2::new(-1, 1), IVec2::new(0, 1)), "cliff");
     }
@@ -310,11 +344,18 @@ mod tests {
         let mut grid = WalkGrid::new(IVec2::splat(-5), IVec2::splat(10));
         bake_heights(&mut grid, &plateau_top());
         // A 1-high "pond" collider covering x = -2..5, z = 1..2 at ground level.
-        let pond = Affine3A::from_scale_rotation_translation(Vec3::new(7.0, 1.0, 1.0), Quat::IDENTITY, Vec3::new(1.5, 0.5, 1.5));
+        let pond = Affine3A::from_scale_rotation_translation(
+            Vec3::new(7.0, 1.0, 1.0),
+            Quat::IDENTITY,
+            Vec3::new(1.5, 0.5, 1.5),
+        );
         bake_boxes(&mut grid, &[unit_box(pond)]);
         assert!(!grid.is_walkable(IVec2::new(-1, 1)), "ground cell under the pond");
         assert!(!grid.is_walkable(IVec2::new(4, 1)), "ground cell under the pond");
-        assert!(grid.is_walkable(IVec2::new(1, 1)), "the raised cell above it stays walkable");
+        assert!(
+            grid.is_walkable(IVec2::new(1, 1)),
+            "the raised cell above it stays walkable"
+        );
     }
 
     #[test]
@@ -399,7 +440,11 @@ mod tests {
         for byte in bytes {
             crc ^= byte as u32;
             for _ in 0..8 {
-                crc = if crc & 1 != 0 { (crc >> 1) ^ 0xedb8_8320 } else { crc >> 1 };
+                crc = if crc & 1 != 0 {
+                    (crc >> 1) ^ 0xedb8_8320
+                } else {
+                    crc >> 1
+                };
             }
         }
         !crc

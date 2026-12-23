@@ -168,7 +168,9 @@ pub fn ranged_status_atk(s: &Stats) -> i32 {
 /// Max HP, RO pre-renewal: 35 + 5·level, plus the class's growth (each level from 2 up adds
 /// `round(factor · level)`), raised 1% per VIT. A Novice is 35 + 5·level.
 pub fn max_hp(s: &Stats, job: Job) -> i32 {
-    let growth: i32 = (2..=s.level).map(|level| (job.hp_factor() * level as f32).round() as i32).sum();
+    let growth: i32 = (2..=s.level)
+        .map(|level| (job.hp_factor() * level as f32).round() as i32)
+        .sum();
     ((35 + 5 * s.level + growth) as f32 * (1.0 + s.vit as f32 / 100.0)) as i32
 }
 
@@ -221,7 +223,11 @@ impl Combatant {
     /// A (medium-sized) player character from stats and the weapon in hand, if any.
     pub fn for_player(s: &Stats, weapon: Option<Weapon>) -> Self {
         let (kind, weapon_atk) = weapon.map_or((WeaponKind::Unarmed, 0), |w| (w.kind, w.atk));
-        let status = if kind.ranged() { ranged_status_atk(s) } else { status_atk(s) };
+        let status = if kind.ranged() {
+            ranged_status_atk(s)
+        } else {
+            status_atk(s)
+        };
         let atk = status + weapon_atk;
         // Weapon damage varies by ±10%.
         let spread = (atk as f32 * 0.1).round() as i32;
@@ -337,9 +343,25 @@ mod tests {
 
     #[test]
     fn weapons_change_speed_reach_and_the_stat_behind_atk() {
-        let archer = Stats { str: 1, dex: 20, ..NOVICE };
-        let bow = Combatant::for_player(&archer, Some(Weapon { kind: WeaponKind::Bow, atk: 15 }));
-        let sword = Combatant::for_player(&archer, Some(Weapon { kind: WeaponKind::Sword, atk: 15 }));
+        let archer = Stats {
+            str: 1,
+            dex: 20,
+            ..NOVICE
+        };
+        let bow = Combatant::for_player(
+            &archer,
+            Some(Weapon {
+                kind: WeaponKind::Bow,
+                atk: 15,
+            }),
+        );
+        let sword = Combatant::for_player(
+            &archer,
+            Some(Weapon {
+                kind: WeaponKind::Sword,
+                atk: 15,
+            }),
+        );
         // DEX 20 counts fully for the bow, a fifth for the sword.
         assert!(bow.atk_max > sword.atk_max + 15, "{bow:?} {sword:?}");
         assert_eq!(bow.range, BOW_RANGE);
@@ -355,9 +377,18 @@ mod tests {
         let mut rng = GameRng::seeded(5);
         let dagger = Combatant {
             crit_percent: 100.0,
-            ..Combatant::for_player(&NOVICE, Some(Weapon { kind: WeaponKind::Dagger, atk: 50 }))
+            ..Combatant::for_player(
+                &NOVICE,
+                Some(Weapon {
+                    kind: WeaponKind::Dagger,
+                    atk: 50,
+                }),
+            )
         };
-        let target = |size| Combatant { size, ..Combatant::for_player(&NOVICE, None) };
+        let target = |size| Combatant {
+            size,
+            ..Combatant::for_player(&NOVICE, None)
+        };
         let mut crit = |size| roll_attack(&dagger, &target(size), &mut rng).damage();
         let full = dagger.atk_max as f32 * 1.4;
         // Daggers: 100% small, 75% medium, 50% large.
@@ -370,7 +401,17 @@ mod tests {
     fn aspd_maps_to_attack_delay() {
         assert!((attack_delay(150.0) - 1.0).abs() < 1e-6);
         assert!((attack_delay(190.0) - 0.2).abs() < 1e-6);
-        assert_eq!(aspd(185.0, &Stats { agi: 99, dex: 99, ..NOVICE }), 190.0);
+        assert_eq!(
+            aspd(
+                185.0,
+                &Stats {
+                    agi: 99,
+                    dex: 99,
+                    ..NOVICE
+                }
+            ),
+            190.0
+        );
     }
 
     #[test]
@@ -383,22 +424,42 @@ mod tests {
     #[test]
     fn rolls_respect_crit_def_and_minimum_damage() {
         let mut rng = GameRng::seeded(3);
-        let always_crit = Combatant { crit_percent: 100.0, ..Combatant::for_player(&NOVICE, DAGGER) };
+        let always_crit = Combatant {
+            crit_percent: 100.0,
+            ..Combatant::for_player(&NOVICE, DAGGER)
+        };
         // A small wall: the dagger hits it at full strength.
-        let wall = Combatant { def: 99, vit_def: 50, size: Size::Small, ..always_crit };
+        let wall = Combatant {
+            def: 99,
+            vit_def: 50,
+            size: Size::Small,
+            ..always_crit
+        };
         assert_eq!(roll_attack(&always_crit, &wall, &mut rng), HitOutcome::Crit(11));
 
         // Even a sure-fire attacker misses 5% of the time; every hit does the 1-damage minimum.
-        let weak = Combatant { crit_percent: 0.0, hit: 100, ..always_crit };
+        let weak = Combatant {
+            crit_percent: 0.0,
+            hit: 100,
+            ..always_crit
+        };
         let outcomes: Vec<_> = (0..200).map(|_| roll_attack(&weak, &wall, &mut rng)).collect();
-        assert!(outcomes.iter().all(|&o| o == HitOutcome::Hit(1) || o == HitOutcome::Miss));
+        assert!(
+            outcomes
+                .iter()
+                .all(|&o| o == HitOutcome::Hit(1) || o == HitOutcome::Miss)
+        );
         assert!(outcomes.iter().filter(|&&o| o == HitOutcome::Miss).count() < 25);
     }
 
     #[test]
     fn misses_follow_hit_chance() {
         let mut rng = GameRng::seeded(9);
-        let attacker = Combatant { crit_percent: 0.0, hit: 10, ..Combatant::for_player(&NOVICE, DAGGER) };
+        let attacker = Combatant {
+            crit_percent: 0.0,
+            hit: 10,
+            ..Combatant::for_player(&NOVICE, DAGGER)
+        };
         let defender = Combatant { flee: 10, ..attacker };
         let misses = (0..10_000)
             .filter(|_| roll_attack(&attacker, &defender, &mut rng) == HitOutcome::Miss)

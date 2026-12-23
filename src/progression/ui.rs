@@ -4,26 +4,27 @@
 use bevy::prelude::*;
 use leafwing_input_manager::prelude::*;
 
-use super::tables::{base_exp_to_next, job_exp_to_next, MAX_BASE_LEVEL};
+use super::tables::{MAX_BASE_LEVEL, base_exp_to_next, job_exp_to_next};
 use super::{Progress, Stat};
-use crate::combat::formulas::{stat_raise_cost, MAX_STAT};
+use crate::combat::formulas::{MAX_STAT, stat_raise_cost};
 use crate::combat::{Combatant, DisplayName, Health, Sp, Stats};
 use crate::equipment::Equipment;
-use crate::loot::ItemDef;
 use crate::input::Action;
+use crate::loot::ItemDef;
 use crate::player::Player;
-use crate::skills::buffs::{effective_stats, Buffs};
 use crate::skills::Skills;
-use crate::ui_style::{button, button_color, panel, set_text, text, title_row, toggle, GOLD, TEXT, TEXT_DIM};
+use crate::skills::buffs::{Buffs, effective_stats};
+use crate::ui_style::{GOLD, TEXT, TEXT_DIM, button, button_color, panel, set_text, text, title_row, toggle};
 
 pub struct ProgressionUiPlugin;
 
 impl Plugin for ProgressionUiPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, (spawn_basic_info, spawn_status_window)).add_systems(
-            Update,
-            (toggle_status_window, raise_stats, sync_basic_info, sync_status_window).chain(),
-        );
+        app.add_systems(Startup, (spawn_basic_info, spawn_status_window))
+            .add_systems(
+                Update,
+                (toggle_status_window, raise_stats, sync_basic_info, sync_status_window).chain(),
+            );
     }
 }
 
@@ -194,7 +195,11 @@ fn sync_basic_info(
 
 fn spawn_status_window(mut commands: Commands) {
     commands
-        .spawn((Name::new("Status Window"), StatusWindow, panel(12.0, 140.0, 330.0, false)))
+        .spawn((
+            Name::new("Status Window"),
+            StatusWindow,
+            panel(12.0, 140.0, 330.0, false),
+        ))
         .with_children(|window| {
             title_row(window, "Status", "C");
             window.spawn((StatusLevels, text("", 12.0, TEXT_DIM)));
@@ -249,11 +254,18 @@ fn spawn_status_window(mut commands: Commands) {
                     body.spawn((DerivedStats, text("", 13.0, TEXT)));
                 });
             window.spawn((StatusPoints, text("", 13.0, GOLD)));
-            window.spawn(text("[+] spends status points; the small number is the cost.", 11.0, TEXT_DIM));
+            window.spawn(text(
+                "[+] spends status points; the small number is the cost.",
+                11.0,
+                TEXT_DIM,
+            ));
         });
 }
 
-fn toggle_status_window(player: Single<&ActionState<Action>, With<Player>>, mut window: Single<&mut Node, With<StatusWindow>>) {
+fn toggle_status_window(
+    player: Single<&ActionState<Action>, With<Player>>,
+    mut window: Single<&mut Node, With<StatusWindow>>,
+) {
     if player.just_pressed(&Action::Status) {
         toggle(&mut window);
     }

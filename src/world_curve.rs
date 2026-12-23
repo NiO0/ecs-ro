@@ -20,15 +20,15 @@
 //! MSAA on, their fragment shader can run once per sample instead of once per pixel.
 
 use bevy::{
+    asset::RenderAssetUsages,
     camera::{
         primitives::{Aabb, MeshAabb},
         visibility::NoFrustumCulling,
     },
-    asset::RenderAssetUsages,
     gltf::GltfMaterialName,
     light::NotShadowCaster,
-    mesh::{Indices, PrimitiveTopology, VertexAttributeValues},
     mesh::MeshVertexBufferLayoutRef,
+    mesh::{Indices, PrimitiveTopology, VertexAttributeValues},
     pbr::{ExtendedMaterial, MaterialExtension, MaterialExtensionKey, MaterialExtensionPipeline},
     platform::collections::HashMap,
     prelude::*,
@@ -171,7 +171,9 @@ impl WorldCurve {
 
     /// Screen position of a world point as drawn on the bent world.
     pub fn to_viewport(&self, camera: &Camera, camera_transform: &GlobalTransform, point: Vec3) -> Option<Vec2> {
-        camera.world_to_viewport(camera_transform, self.bend(point, camera_transform)).ok()
+        camera
+            .world_to_viewport(camera_transform, self.bend(point, camera_transform))
+            .ok()
     }
 }
 
@@ -331,7 +333,12 @@ pub fn subdivide(mesh: &Mesh, max_edge: f32) -> Option<Mesh> {
     let pos = |i: usize| Vec3::from(positions[i]);
     let longest = indices
         .chunks_exact(3)
-        .map(|t| pos(t[0]).distance(pos(t[1])).max(pos(t[1]).distance(pos(t[2]))).max(pos(t[2]).distance(pos(t[0]))))
+        .map(|t| {
+            pos(t[0])
+                .distance(pos(t[1]))
+                .max(pos(t[1]).distance(pos(t[2])))
+                .max(pos(t[2]).distance(pos(t[0])))
+        })
         .fold(0.0, f32::max);
     if longest <= max_edge {
         return None;
@@ -342,7 +349,10 @@ pub fn subdivide(mesh: &Mesh, max_edge: f32) -> Option<Mesh> {
     let mut out_indices: Vec<u32> = Vec::new();
     for tri in indices.chunks_exact(3) {
         let [a, b, c] = [tri[0], tri[1], tri[2]];
-        let edge = pos(a).distance(pos(b)).max(pos(b).distance(pos(c))).max(pos(c).distance(pos(a)));
+        let edge = pos(a)
+            .distance(pos(b))
+            .max(pos(b).distance(pos(c)))
+            .max(pos(c).distance(pos(a)));
         let n = (edge / max_edge).ceil().max(1.0) as usize;
         let base = sources.len() as u32;
         // Grid point (i, j): A + (B - A)·i/n + (C - A)·j/n, rows of decreasing length.
@@ -373,7 +383,10 @@ pub fn subdivide(mesh: &Mesh, max_edge: f32) -> Option<Mesh> {
         };
         let values = match values {
             VertexAttributeValues::Float32x2(v) => VertexAttributeValues::Float32x2(
-                blend(&|i| Vec4::new(v[i][0], v[i][1], 0.0, 0.0)).iter().map(|b| [b.x, b.y]).collect(),
+                blend(&|i| Vec4::new(v[i][0], v[i][1], 0.0, 0.0))
+                    .iter()
+                    .map(|b| [b.x, b.y])
+                    .collect(),
             ),
             VertexAttributeValues::Float32x3(v) => {
                 let normals = attribute.id == Mesh::ATTRIBUTE_NORMAL.id;
@@ -381,15 +394,19 @@ pub fn subdivide(mesh: &Mesh, max_edge: f32) -> Option<Mesh> {
                     blend(&|i| Vec4::new(v[i][0], v[i][1], v[i][2], 0.0))
                         .iter()
                         .map(|b| {
-                            let b = if normals { b.truncate().normalize_or_zero() } else { b.truncate() };
+                            let b = if normals {
+                                b.truncate().normalize_or_zero()
+                            } else {
+                                b.truncate()
+                            };
                             b.to_array()
                         })
                         .collect(),
                 )
             }
-            VertexAttributeValues::Float32x4(v) => VertexAttributeValues::Float32x4(
-                blend(&|i| Vec4::from(v[i])).iter().map(|b| b.to_array()).collect(),
-            ),
+            VertexAttributeValues::Float32x4(v) => {
+                VertexAttributeValues::Float32x4(blend(&|i| Vec4::from(v[i])).iter().map(|b| b.to_array()).collect())
+            }
             _ => return None,
         };
         fine.insert_attribute(attribute.clone(), values);
@@ -443,6 +460,9 @@ mod tests {
         let side = curve.bend(Vec3::new(8.0, 0.0, 0.0), &camera);
         assert!(side.y.abs() < 1e-4, "{side}");
         let flat = WorldCurve::default();
-        assert_eq!(flat.bend(Vec3::new(3.0, 1.0, -40.0), &camera), Vec3::new(3.0, 1.0, -40.0));
+        assert_eq!(
+            flat.bend(Vec3::new(3.0, 1.0, -40.0), &camera),
+            Vec3::new(3.0, 1.0, -40.0)
+        );
     }
 }

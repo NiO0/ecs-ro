@@ -31,7 +31,10 @@ pub struct StealthPlugin;
 impl Plugin for StealthPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<ShadeMaterials>()
-            .add_systems(FixedUpdate, (drain_hiding, update_concealment).chain().in_set(SimSystems::Intent))
+            .add_systems(
+                FixedUpdate,
+                (drain_hiding, update_concealment).chain().in_set(SimSystems::Intent),
+            )
             .add_systems(Update, (reveal_attackers, shade_concealed));
     }
 }
@@ -86,7 +89,10 @@ fn reveal_attackers(
         let Ok((hiding, mine)) = characters.get(blow.attacker) else {
             continue;
         };
-        commands.entity(blow.attacker).try_insert(Revealed(REVEAL_SECS)).remove::<ShadowGrace>();
+        commands
+            .entity(blow.attacker)
+            .try_insert(Revealed(REVEAL_SECS))
+            .remove::<ShadowGrace>();
         if hiding {
             commands.entity(blow.attacker).remove::<Hiding>();
             if mine {
@@ -139,7 +145,16 @@ fn update_concealment(
     ground: Option<Res<GroundMap>>,
     indoors: Res<Indoors>,
     mut characters: Query<
-        (Entity, &SimPosition, Option<&Concealed>, Option<&mut ShadowGrace>, Has<Hiding>, Has<Revealed>, Has<Dead>, Has<Player>),
+        (
+            Entity,
+            &SimPosition,
+            Option<&Concealed>,
+            Option<&mut ShadowGrace>,
+            Has<Hiding>,
+            Has<Revealed>,
+            Has<Dead>,
+            Has<Player>,
+        ),
         Or<(With<Player>, With<RemotePlayer>)>,
     >,
 ) {
@@ -157,7 +172,11 @@ fn update_concealment(
             }
             None => false,
         };
-        let wanted = if dead { None } else { concealment(hiding || graced, grass, revealed, inside) };
+        let wanted = if dead {
+            None
+        } else {
+            concealment(hiding || graced, grass, revealed, inside)
+        };
         match (wanted, current) {
             (Some(w), Some(c)) if w == *c => {}
             (Some(w), _) => {
@@ -202,7 +221,10 @@ fn shade_concealed(
                 None => material.0.clone(),
             };
             let Some(hidden) = wanted else {
-                commands.entity(child).try_insert(MeshMaterial3d(original)).remove::<ShadedFrom>();
+                commands
+                    .entity(child)
+                    .try_insert(MeshMaterial3d(original))
+                    .remove::<ShadedFrom>();
                 continue;
             };
             let key = (original.id(), hidden);
@@ -222,7 +244,9 @@ fn shade_concealed(
                     twin
                 }
             };
-            commands.entity(child).try_insert((MeshMaterial3d(twin), ShadedFrom(original, hidden)));
+            commands
+                .entity(child)
+                .try_insert((MeshMaterial3d(twin), ShadedFrom(original, hidden)));
         }
     }
 }

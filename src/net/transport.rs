@@ -11,7 +11,7 @@ use std::io::{self, Read, Write};
 use std::net::TcpStream;
 
 use bevy::log::warn;
-use serde::{de::DeserializeOwned, Serialize};
+use serde::{Serialize, de::DeserializeOwned};
 
 /// Frames bigger than this are refused (a broken or hostile peer).
 const MAX_FRAME: usize = 1 << 20;
@@ -97,7 +97,10 @@ impl Link {
         while let Some(header) = self.incoming.get(start..start + 4) {
             let len = u32::from_le_bytes(header.try_into().expect("4 bytes")) as usize;
             if len > MAX_FRAME {
-                warn!("{} sent a {len}-byte message: dropping the connection", self.peer_address());
+                warn!(
+                    "{} sent a {len}-byte message: dropping the connection",
+                    self.peer_address()
+                );
                 self.closed = true;
                 break;
             }
@@ -107,7 +110,10 @@ impl Link {
             match postcard::from_bytes(frame) {
                 Ok(message) => messages.push(message),
                 Err(e) => {
-                    warn!("{} sent a message this game can't read ({e}): dropping the connection", self.peer_address());
+                    warn!(
+                        "{} sent a message this game can't read ({e}): dropping the connection",
+                        self.peer_address()
+                    );
                     self.closed = true;
                     break;
                 }

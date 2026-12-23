@@ -22,35 +22,35 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use bevy::{
     diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin},
     prelude::*,
-    render::view::screenshot::{save_to_disk, Screenshot, ScreenshotCaptured},
+    render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk},
 };
-use bevy_egui::{egui, EguiContexts, EguiPlugin, EguiPrimaryContextPass};
+use bevy_egui::{EguiContexts, EguiPlugin, EguiPrimaryContextPass, egui};
 use bevy_inspector_egui::quick::WorldInspectorPlugin;
 
-use crate::world_curve::WorldCurve;
-use crate::camera::{distance_for, CameraRig, MainCamera, VIEW_HEIGHT_MAX, VIEW_HEIGHT_MIN};
+use crate::audio::AudioSettings;
+use crate::camera::{CameraRig, MainCamera, VIEW_HEIGHT_MAX, VIEW_HEIGHT_MIN, distance_for};
+use crate::combat::juice::CombatFeel;
 use crate::combat::{AttackOrder, Health};
+use crate::dualsense::{ControllerSettings, DualSense};
+use crate::equipment::Equipment;
 use crate::input::{Action, InputOverride};
+use crate::input::{LastInput, PadStyle};
 use crate::level::{
     cell_center,
-    walk_grid::{MonsterGrid, WalkGrid, CORNERS},
+    walk_grid::{CORNERS, MonsterGrid, WalkGrid},
 };
 use crate::look::{AntiAliasing, LookSettings, Tonemapper, Vsync};
-use crate::audio::AudioSettings;
-use crate::combat::juice::CombatFeel;
-use crate::dualsense::{ControllerSettings, DualSense};
-use crate::input::{LastInput, PadStyle};
-use crate::pacing::{FrameStats, Pacing, LIMITS};
+use crate::loot::{GroundItem, Inventory, ItemStack, item_path};
 use crate::mobs::ai::{AiPaused, Brain, BrainState};
-use crate::equipment::Equipment;
-use crate::loot::{item_path, GroundItem, Inventory, ItemStack};
-use crate::npc::Npc;
-use crate::mobs::{kill, random_walkable_cell, spawn_mob, Aggro, Dying, Mob, MobDef, Spawner};
+use crate::mobs::{Aggro, Dying, Mob, MobDef, Spawner, kill, random_walkable_cell, spawn_mob};
 use crate::movement::{Facing, Mover, SimPosition};
+use crate::npc::Npc;
+use crate::pacing::{FrameStats, LIMITS, Pacing};
 use crate::player::Player;
 use crate::rng::GameRng;
 use crate::sprite3d::{BlobShadowAssets, LayerRole, SpriteAnimation, SpriteLayer, SpriteSheet};
-use crate::targeting::{cone_candidates, Targeting, TargetingSystems, CONE_HALF_ANGLE, CONE_RANGE};
+use crate::targeting::{CONE_HALF_ANGLE, CONE_RANGE, Targeting, TargetingSystems, cone_candidates};
+use crate::world_curve::WorldCurve;
 use leafwing_input_manager::prelude::ActionState;
 
 pub struct DebugPlugin;
@@ -198,9 +198,7 @@ fn debug_hotkeys(
         look.post_enabled = !look.post_enabled;
     }
     if keys.just_pressed(KeyCode::F12) {
-        let stamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs());
+        let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
         if let Err(e) = std::fs::create_dir_all("screenshots") {
             warn!("Cannot create screenshots folder: {e}");
         }
@@ -211,11 +209,7 @@ fn debug_hotkeys(
 }
 
 /// F2: blocked cells (red), grid lines, and each mover's collision circle, cell and facing.
-fn draw_walk_grid(
-    mut gizmos: Gizmos,
-    grid: Option<Res<WalkGrid>>,
-    movers: Query<(&SimPosition, &Mover, &Facing)>,
-) {
+fn draw_walk_grid(mut gizmos: Gizmos, grid: Option<Res<WalkGrid>>, movers: Query<(&SimPosition, &Mover, &Facing)>) {
     let Some(grid) = grid else {
         return;
     };
@@ -241,7 +235,11 @@ fn draw_walk_grid(
             for (d, edge) in [(IVec2::X, (1, 3)), (IVec2::Y, (2, 3))] {
                 let next = cell + d;
                 if grid.is_walkable(cell) && grid.is_walkable(next) && !grid.can_step(cell, next) {
-                    gizmos.line(corner(edge.0) + lift, corner(edge.1) + lift, Color::srgb(1.0, 0.85, 0.1));
+                    gizmos.line(
+                        corner(edge.0) + lift,
+                        corner(edge.1) + lift,
+                        Color::srgb(1.0, 0.85, 0.1),
+                    );
                 }
             }
         }
@@ -292,7 +290,16 @@ fn mob_hotkeys(
         match (defs.get(&handle), grid.get(), near) {
             (Some(def), Some(grid), Some(near)) => {
                 if let Some(cell) = random_walkable_cell(grid, &mut rng, near, 2) {
-                    spawn_mob(&mut commands, &mut meshes, &shadow, &mut rng, handle.clone(), def, cell, None);
+                    spawn_mob(
+                        &mut commands,
+                        &mut meshes,
+                        &shadow,
+                        &mut rng,
+                        handle.clone(),
+                        def,
+                        cell,
+                        None,
+                    );
                     info!("Spawned {} at {cell}", def.name);
                 }
             }
@@ -353,7 +360,11 @@ fn draw_ai(
         if let Some(def) = defs.get(&mob.def)
             && def.aggro == Aggro::Aggressive
         {
-            gizmos.circle(Isometry3d::new(here, flat), def.view_range, Color::srgba(1.0, 0.2, 0.2, 0.35));
+            gizmos.circle(
+                Isometry3d::new(here, flat),
+                def.view_range,
+                Color::srgba(1.0, 0.2, 0.2, 0.35),
+            );
         }
     }
 }
@@ -422,18 +433,19 @@ fn look_panel(
         .show(contexts.ctx_mut()?, |ui| {
             ui.label(format!("{fps:.0} FPS"));
 
-            egui::CollapsingHeader::new("Camera")
-                .default_open(true)
-                .show(ui, |ui| {
-                    ui.add(egui::Slider::new(&mut edited.fov_deg, 6.0..=60.0).text("FOV (deg, narrower = less edge distortion)"));
-                    ui.add(egui::Slider::new(&mut edited.pitch_deg, 15.0..=75.0).text("Pitch (deg)"));
-                    ui.add(
-                        egui::Slider::new(&mut edited.world_curve, 0.0..=0.03)
-                            .fixed_decimals(4)
-                            .text("World curve"),
-                    );
-                    ui.add(egui::Slider::new(&mut distance, VIEW_HEIGHT_MIN..=VIEW_HEIGHT_MAX).text("Zoom (view height)"));
-                });
+            egui::CollapsingHeader::new("Camera").default_open(true).show(ui, |ui| {
+                ui.add(
+                    egui::Slider::new(&mut edited.fov_deg, 6.0..=60.0)
+                        .text("FOV (deg, narrower = less edge distortion)"),
+                );
+                ui.add(egui::Slider::new(&mut edited.pitch_deg, 15.0..=75.0).text("Pitch (deg)"));
+                ui.add(
+                    egui::Slider::new(&mut edited.world_curve, 0.0..=0.03)
+                        .fixed_decimals(4)
+                        .text("World curve"),
+                );
+                ui.add(egui::Slider::new(&mut distance, VIEW_HEIGHT_MIN..=VIEW_HEIGHT_MAX).text("Zoom (view height)"));
+            });
 
             egui::CollapsingHeader::new("Post-processing")
                 .default_open(true)
@@ -461,7 +473,10 @@ fn look_panel(
                             .text("Aperture (f-stops)"),
                     );
                     ui.add(egui::Slider::new(&mut edited.dof_max_blur_px, 0.0..=64.0).text("Max blur (px)"));
-                    ui.add(egui::Slider::new(&mut edited.dof_sharp_zone, 0.0..=20.0).text("Sharp zone (depth around the focus)"));
+                    ui.add(
+                        egui::Slider::new(&mut edited.dof_sharp_zone, 0.0..=20.0)
+                            .text("Sharp zone (depth around the focus)"),
+                    );
                     ui.separator();
                     ui.checkbox(&mut edited.fog_enabled, "Distance fog");
                     color_row(ui, "Fog color", &mut edited.fog_color);
@@ -566,7 +581,13 @@ fn look_panel(
 /// Frame limit and vsync, what they do on this display, and a graph of the last 600 frames
 /// (the time each one was shown; a flat line on the target is even pacing).
 fn pacing_section(ui: &mut egui::Ui, edited: &mut LookSettings, pacing: &Pacing, stats: &FrameStats) {
-    let limit_label = |limit: u32| if limit == 0 { "Display rate".to_string() } else { format!("{limit} FPS") };
+    let limit_label = |limit: u32| {
+        if limit == 0 {
+            "Display rate".to_string()
+        } else {
+            format!("{limit} FPS")
+        }
+    };
     egui::ComboBox::from_label("Frame limit")
         .selected_text(limit_label(edited.frame_limit))
         .show_ui(ui, |ui| {
@@ -581,7 +602,10 @@ fn pacing_section(ui: &mut egui::Ui, edited: &mut LookSettings, pacing: &Pacing,
                 ui.selectable_value(&mut edited.vsync, vsync, format!("{vsync:?}"));
             }
         });
-    ui.label(format!("Display: {:.2} Hz ({})", pacing.refresh_hz, pacing.refresh_source));
+    ui.label(format!(
+        "Display: {:.2} Hz ({})",
+        pacing.refresh_hz, pacing.refresh_source
+    ));
     ui.label(&pacing.plan.note);
     ui.label(stats.summary());
 
@@ -591,7 +615,11 @@ fn pacing_section(ui: &mut egui::Ui, edited: &mut LookSettings, pacing: &Pacing,
     let top = (stats.target_ms * 2.5).max(40.0);
     let y = |ms: f32| rect.bottom() - (ms / top).min(1.0) * rect.height();
     if stats.target_ms > 0.0 {
-        painter.hline(rect.x_range(), y(stats.target_ms), egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(90, 190, 110)));
+        painter.hline(
+            rect.x_range(),
+            y(stats.target_ms),
+            egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(90, 190, 110)),
+        );
     }
     let step = rect.width() / (stats.shown.len().max(2) - 1) as f32;
     let points: Vec<egui::Pos2> = stats
@@ -600,7 +628,10 @@ fn pacing_section(ui: &mut egui::Ui, edited: &mut LookSettings, pacing: &Pacing,
         .enumerate()
         .map(|(i, &ms)| egui::pos2(rect.left() + i as f32 * step, y(ms)))
         .collect();
-    painter.add(egui::Shape::line(points, egui::Stroke::new(1.0_f32, egui::Color32::WHITE)));
+    painter.add(egui::Shape::line(
+        points,
+        egui::Stroke::new(1.0_f32, egui::Color32::WHITE),
+    ));
 }
 
 fn color_row(ui: &mut egui::Ui, label: &str, color: &mut [f32; 3]) {
@@ -953,7 +984,8 @@ fn scripted_input(
             PadStep::ClickGround { cell, frame: at } if at == frame => {
                 let (camera, camera_transform) = *camera;
                 let floor = grid.as_ref().map_or(0.0, |g| g.cell_height(cell));
-                input_override.cursor = curve.to_viewport(camera, camera_transform, cell_center(cell) + Vec3::Y * floor);
+                input_override.cursor =
+                    curve.to_viewport(camera, camera_transform, cell_center(cell) + Vec3::Y * floor);
                 mouse.press(MouseButton::Left);
             }
             PadStep::ClickGround { frame: at, .. } if at + 1 == frame => mouse.release(MouseButton::Left),
@@ -979,9 +1011,8 @@ fn scripted_input(
                 let nearest = mobs
                     .iter()
                     .min_by(|a, b| a.translation.distance(here).total_cmp(&b.translation.distance(here)));
-                input_override.cursor = nearest.and_then(|m| {
-                    curve.to_viewport(camera, camera_transform, m.translation + Vec3::Y * 0.4)
-                });
+                input_override.cursor =
+                    nearest.and_then(|m| curve.to_viewport(camera, camera_transform, m.translation + Vec3::Y * 0.4));
                 mouse.press(MouseButton::Left);
             }
             PadStep::Click { frame: at } if at + 1 == frame => mouse.release(MouseButton::Left),
@@ -990,21 +1021,25 @@ fn scripted_input(
                 let here = player.iter().next().map_or(Vec2::ZERO, |p| p.current);
                 let (camera, camera_transform) = *camera;
                 let nearest = items.iter().min_by(|a, b| {
-                    a.translation.xz().distance(here).total_cmp(&b.translation.xz().distance(here))
+                    a.translation
+                        .xz()
+                        .distance(here)
+                        .total_cmp(&b.translation.xz().distance(here))
                 });
-                input_override.cursor = nearest.and_then(|item| {
-                    curve.to_viewport(camera, camera_transform, item.translation + Vec3::Y * 0.3)
-                });
+                input_override.cursor = nearest
+                    .and_then(|item| curve.to_viewport(camera, camera_transform, item.translation + Vec3::Y * 0.3));
             }
             PadStep::ClickNpc { frame: at } if (at..at + 10).contains(&frame) => {
                 let here = player.iter().next().map_or(Vec2::ZERO, |p| p.current);
                 let (camera, camera_transform) = *camera;
                 let nearest = npcs.iter().min_by(|a, b| {
-                    a.translation.xz().distance(here).total_cmp(&b.translation.xz().distance(here))
+                    a.translation
+                        .xz()
+                        .distance(here)
+                        .total_cmp(&b.translation.xz().distance(here))
                 });
-                input_override.cursor = nearest.and_then(|npc| {
-                    curve.to_viewport(camera, camera_transform, npc.translation + Vec3::Y * 1.5)
-                });
+                input_override.cursor = nearest
+                    .and_then(|npc| curve.to_viewport(camera, camera_transform, npc.translation + Vec3::Y * 1.5));
             }
             PadStep::ClickItem { frame: at } | PadStep::ClickNpc { frame: at } if at + 10 == frame => {
                 mouse.press(MouseButton::Left)
@@ -1034,7 +1069,16 @@ fn auto_capture(
     mut commands: Commands,
     capture: Res<AutoCapture>,
     diagnostics: Res<DiagnosticsStore>,
-    player: Query<(&SimPosition, &Facing, &Targeting, Option<&AttackOrder>, &SpriteAnimation), With<Player>>,
+    player: Query<
+        (
+            &SimPosition,
+            &Facing,
+            &Targeting,
+            Option<&AttackOrder>,
+            &SpriteAnimation,
+        ),
+        With<Player>,
+    >,
     mobs: Query<(&Name, &SimPosition, &Brain)>,
     names: Query<&Name>,
     entities: Query<()>,
@@ -1047,13 +1091,22 @@ fn auto_capture(
     };
     let last = index + 1 == capture.frames.len();
     let path = if capture.frames.len() > 1 {
-        let stem = capture.path.file_stem().map_or_else(Default::default, |s| s.to_string_lossy().to_string());
-        let ext = capture.path.extension().map_or("png".into(), |e| e.to_string_lossy().to_string());
+        let stem = capture
+            .path
+            .file_stem()
+            .map_or_else(Default::default, |s| s.to_string_lossy().to_string());
+        let ext = capture
+            .path
+            .extension()
+            .map_or("png".into(), |e| e.to_string_lossy().to_string());
         capture.path.with_file_name(format!("{stem}-{}.{ext}", capture.elapsed))
     } else {
         capture.path.clone()
     };
-    let screenshot = commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path)).id();
+    let screenshot = commands
+        .spawn(Screenshot::primary_window())
+        .observe(save_to_disk(path))
+        .id();
     if last {
         commands
             .entity(screenshot)
@@ -1066,7 +1119,12 @@ fn auto_capture(
         {
             info!("Average frame time: {ms:.2} ms ({:.0} FPS)", 1000.0 / ms);
         }
-        info!("Frame pacing ({:.2} Hz display): {} {}", pacing.refresh_hz, pacing.plan.note, stats.summary());
+        info!(
+            "Frame pacing ({:.2} Hz display): {} {}",
+            pacing.refresh_hz,
+            pacing.plan.note,
+            stats.summary()
+        );
         if has_flag("--profile") {
             let visible = drawn.iter().filter(|v| v.get()).count();
             info!(
@@ -1102,7 +1160,11 @@ fn auto_capture(
                 "Target: {}, aim: {:?}, attack order: {}",
                 targeting.target.map_or("none".to_string(), name_of),
                 targeting.aim,
-                order.map_or("none".to_string(), |o| format!("{} (in reach: {})", name_of(o.target), o.in_reach)),
+                order.map_or("none".to_string(), |o| format!(
+                    "{} (in reach: {})",
+                    name_of(o.target),
+                    o.in_reach
+                )),
             );
         }
         for (name, pos, brain) in &mobs {

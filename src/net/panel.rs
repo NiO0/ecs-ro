@@ -3,7 +3,7 @@
 use std::net::UdpSocket;
 
 use bevy::prelude::*;
-use bevy_egui::{egui, input::EguiWantsInput, EguiContexts, EguiPrimaryContextPass};
+use bevy_egui::{EguiContexts, EguiPrimaryContextPass, egui, input::EguiWantsInput};
 use leafwing_input_manager::prelude::ActionState;
 
 use super::guest::{Connecting, GuestSession};
@@ -21,7 +21,10 @@ impl Plugin for PanelPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<CoopPanel>()
             .add_systems(Update, (toggle_panel, pause_controls_while_typing))
-            .add_systems(EguiPrimaryContextPass, coop_panel.run_if(|panel: Res<CoopPanel>| panel.open));
+            .add_systems(
+                EguiPrimaryContextPass,
+                coop_panel.run_if(|panel: Res<CoopPanel>| panel.open),
+            );
     }
 }
 
@@ -92,7 +95,11 @@ fn coop_panel(
     mut panel: ResMut<CoopPanel>,
     role: Res<NetRole>,
     party: Res<Party>,
-    (host, guest, connecting): (Option<Res<HostSession>>, Option<Res<GuestSession>>, Option<Res<Connecting>>),
+    (host, guest, connecting): (
+        Option<Res<HostSession>>,
+        Option<Res<GuestSession>>,
+        Option<Res<Connecting>>,
+    ),
     me: Single<(&mut DisplayName, &Health, &Stats, &Progress), With<Player>>,
     members: Query<(&Health, &RemotePlayer)>,
     mut requests: MessageWriter<NetCommand>,
@@ -101,7 +108,11 @@ fn coop_panel(
     let (mut my_name, my_health, my_stats, my_progress) = me.into_inner();
     let offline = *role == NetRole::Offline && connecting.is_none() && guest.is_none();
     let status = match (&host, &guest, &connecting) {
-        (Some(host), ..) => format!("Your world is open on port {} ({}/{MAX_PARTY} players)", host.port, party.others.len() + 1),
+        (Some(host), ..) => format!(
+            "Your world is open on port {} ({}/{MAX_PARTY} players)",
+            host.port,
+            party.others.len() + 1
+        ),
         (_, Some(guest), _) if guest.welcomed => format!("In a friend's world ({})", guest.address),
         (_, Some(guest), _) => format!("Waiting for {} to let you in...", guest.address),
         (.., Some(connecting)) => format!("Connecting to {}...", connecting.address),

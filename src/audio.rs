@@ -21,16 +21,19 @@
 use std::{num::NonZero, sync::Arc, time::Duration};
 
 use bevy::{
-    asset::{io::Reader, AssetLoader, LoadContext},
-    audio::{AddAudioSource, AudioSink, AudioSinkPlayback, ChannelCount, Decodable, GlobalVolume, Sample, SampleRate, Source, Volume},
+    asset::{AssetLoader, LoadContext, io::Reader},
+    audio::{
+        AddAudioSource, AudioSink, AudioSinkPlayback, ChannelCount, Decodable, GlobalVolume, Sample, SampleRate,
+        Source, Volume,
+    },
     ecs::error::BevyError,
     platform::collections::HashMap,
     prelude::*,
 };
 
-use crate::combat::{arrows::Arrow, formulas::WeaponKind, Combatant, DamageDealt, Healed, Health, HitOutcome};
+use crate::combat::{Combatant, DamageDealt, Healed, Health, HitOutcome, arrows::Arrow, formulas::WeaponKind};
 use crate::interior::Indoors;
-use crate::level::{def::LevelDef, CurrentLevel};
+use crate::level::{CurrentLevel, def::LevelDef};
 use crate::message_log::LogMessage;
 use crate::mobs::{Dying, Mob};
 use crate::movement::SimPosition;
@@ -54,7 +57,14 @@ impl Plugin for SoundPlugin {
                     apply_master_volume,
                     choose_music,
                     fade_music,
-                    (hit_sounds, bow_sounds, death_sounds, skill_sounds, cast_sounds, pickup_sounds),
+                    (
+                        hit_sounds,
+                        bow_sounds,
+                        death_sounds,
+                        skill_sounds,
+                        cast_sounds,
+                        pickup_sounds,
+                    ),
                 )
                     .chain(),
             );
@@ -99,7 +109,9 @@ pub fn parse_wav(bytes: &[u8]) -> Result<Wav, String> {
     while at + 8 <= bytes.len() {
         let id = &bytes[at..at + 4];
         let len = u32::from_le_bytes([bytes[at + 4], bytes[at + 5], bytes[at + 6], bytes[at + 7]]) as usize;
-        let body = bytes.get(at + 8..at + 8 + len).ok_or("a chunk runs past the end of the file")?;
+        let body = bytes
+            .get(at + 8..at + 8 + len)
+            .ok_or("a chunk runs past the end of the file")?;
         match id {
             b"fmt " => format = Some(body),
             b"data" => data = Some(body),
@@ -188,7 +200,10 @@ impl Decodable for Wav {
     type Decoder = WavDecoder;
 
     fn decoder(&self) -> WavDecoder {
-        WavDecoder { sound: self.clone(), at: 0 }
+        WavDecoder {
+            sound: self.clone(),
+            at: 0,
+        }
     }
 }
 
@@ -434,10 +449,22 @@ fn hit_sounds(
 ) {
     let listener = player.map(|p| p.current);
     for hit in hits.read() {
-        let (weapon, by_monster) = fighters.get(hit.attacker).map_or((WeaponKind::Unarmed, false), |(c, m)| (c.weapon, m));
+        let (weapon, by_monster) = fighters
+            .get(hit.attacker)
+            .map_or((WeaponKind::Unarmed, false), |(c, m)| (c.weapon, m));
         let at = positions.get(hit.target).ok().map(|p| p.current);
         let sound = hit_sound(hit.outcome, weapon, by_monster, hit.skill);
-        play(&mut commands, &mut sounds, &mut rng, &time, &settings, listener, sound, at, 1.0);
+        play(
+            &mut commands,
+            &mut sounds,
+            &mut rng,
+            &time,
+            &settings,
+            listener,
+            sound,
+            at,
+            1.0,
+        );
         if hit.outcome == HitOutcome::Miss {
             continue;
         }
@@ -445,9 +472,29 @@ fn hit_sounds(
         let kill = healths.get(hit.target).is_ok_and(|h| h.current <= 0);
         let heavy = kill || matches!(hit.outcome, HitOutcome::Crit(_));
         let (body, loudness) = if heavy { ("impact_heavy", 0.9) } else { ("impact", 0.55) };
-        play(&mut commands, &mut sounds, &mut rng, &time, &settings, listener, body, at, loudness);
+        play(
+            &mut commands,
+            &mut sounds,
+            &mut rng,
+            &time,
+            &settings,
+            listener,
+            body,
+            at,
+            loudness,
+        );
         if matches!(hit.outcome, HitOutcome::Crit(_)) {
-            play(&mut commands, &mut sounds, &mut rng, &time, &settings, listener, "crit", at, 0.9);
+            play(
+                &mut commands,
+                &mut sounds,
+                &mut rng,
+                &time,
+                &settings,
+                listener,
+                "crit",
+                at,
+                0.9,
+            );
         }
     }
 }
@@ -471,7 +518,17 @@ fn bow_sounds(
     for (entity, arrow) in &arrows {
         if arrow.released() {
             let at = positions.get(arrow.shooter()).ok().map(|p| p.current);
-            play(&mut commands, &mut sounds, &mut rng, &time, &settings, listener, "bow_shot", at, 0.9);
+            play(
+                &mut commands,
+                &mut sounds,
+                &mut rng,
+                &time,
+                &settings,
+                listener,
+                "bow_shot",
+                at,
+                0.9,
+            );
             commands.entity(entity).try_insert(Twanged);
         }
     }
@@ -489,7 +546,17 @@ fn death_sounds(
 ) {
     let listener = player.map(|p| p.current);
     for pos in &dying {
-        play(&mut commands, &mut sounds, &mut rng, &time, &settings, listener, "monster_die", Some(pos.current), 0.9);
+        play(
+            &mut commands,
+            &mut sounds,
+            &mut rng,
+            &time,
+            &settings,
+            listener,
+            "monster_die",
+            Some(pos.current),
+            0.9,
+        );
     }
 }
 
@@ -511,13 +578,43 @@ fn skill_sounds(
     };
     let (me, playing_dead, _) = *player;
     if healed.read().any(|h| h.target == me) {
-        play(&mut commands, &mut sounds, &mut rng, &time, &settings, None, "heal", None, 0.8);
+        play(
+            &mut commands,
+            &mut sounds,
+            &mut rng,
+            &time,
+            &settings,
+            None,
+            "heal",
+            None,
+            0.8,
+        );
     }
     if leveled.read().any(|l| l.entity == me) {
-        play(&mut commands, &mut sounds, &mut rng, &time, &settings, None, "level_up", None, 0.9);
+        play(
+            &mut commands,
+            &mut sounds,
+            &mut rng,
+            &time,
+            &settings,
+            None,
+            "level_up",
+            None,
+            0.9,
+        );
     }
     if playing_dead && !*was_dead {
-        play(&mut commands, &mut sounds, &mut rng, &time, &settings, None, "play_dead", None, 0.8);
+        play(
+            &mut commands,
+            &mut sounds,
+            &mut rng,
+            &time,
+            &settings,
+            None,
+            "play_dead",
+            None,
+            0.8,
+        );
     }
     *was_dead = playing_dead;
 }
@@ -539,7 +636,17 @@ fn cast_sounds(
     let listener = player.map(|p| p.current);
     for (pos, cast) in &started {
         if cast.total > 0.0 {
-            play(&mut commands, &mut sounds, &mut rng, &time, &settings, listener, "cast", Some(pos.current), 0.7);
+            play(
+                &mut commands,
+                &mut sounds,
+                &mut rng,
+                &time,
+                &settings,
+                listener,
+                "cast",
+                Some(pos.current),
+                0.7,
+            );
         }
     }
     for skill in used.read() {
@@ -550,10 +657,30 @@ fn cast_sounds(
             _ => continue,
         };
         let at = positions.get(skill.caster).ok().map(|p| p.current);
-        play(&mut commands, &mut sounds, &mut rng, &time, &settings, listener, sound, at, 0.9);
+        play(
+            &mut commands,
+            &mut sounds,
+            &mut rng,
+            &time,
+            &settings,
+            listener,
+            sound,
+            at,
+            0.9,
+        );
     }
     if failed.read().count() > 0 {
-        play(&mut commands, &mut sounds, &mut rng, &time, &settings, None, "skill_fail", None, 0.6);
+        play(
+            &mut commands,
+            &mut sounds,
+            &mut rng,
+            &time,
+            &settings,
+            None,
+            "skill_fail",
+            None,
+            0.6,
+        );
     }
 }
 
@@ -568,7 +695,17 @@ fn pickup_sounds(
     mut log: MessageReader<LogMessage>,
 ) {
     if log.read().any(|m| m.text.starts_with("You got")) {
-        play(&mut commands, &mut sounds, &mut rng, &time, &settings, None, "pickup", None, 0.7);
+        play(
+            &mut commands,
+            &mut sounds,
+            &mut rng,
+            &time,
+            &settings,
+            None,
+            "pickup",
+            None,
+            0.7,
+        );
     }
 }
 
@@ -615,11 +752,26 @@ mod tests {
 
     #[test]
     fn hits_sound_like_their_weapon() {
-        assert_eq!(hit_sound(HitOutcome::Hit(5), WeaponKind::Sword, false, None), "hit_sword");
-        assert_eq!(hit_sound(HitOutcome::Crit(9), WeaponKind::Dagger, false, None), "hit_dagger");
-        assert_eq!(hit_sound(HitOutcome::Miss, WeaponKind::Bow, false, Some(SkillId::DoubleStrafe)), "miss");
-        assert_eq!(hit_sound(HitOutcome::Hit(3), WeaponKind::Unarmed, true, None), "hit_monster");
+        assert_eq!(
+            hit_sound(HitOutcome::Hit(5), WeaponKind::Sword, false, None),
+            "hit_sword"
+        );
+        assert_eq!(
+            hit_sound(HitOutcome::Crit(9), WeaponKind::Dagger, false, None),
+            "hit_dagger"
+        );
+        assert_eq!(
+            hit_sound(HitOutcome::Miss, WeaponKind::Bow, false, Some(SkillId::DoubleStrafe)),
+            "miss"
+        );
+        assert_eq!(
+            hit_sound(HitOutcome::Hit(3), WeaponKind::Unarmed, true, None),
+            "hit_monster"
+        );
         // A spell sounds like the spell, whatever is in hand.
-        assert_eq!(hit_sound(HitOutcome::Hit(40), WeaponKind::Rod, false, Some(SkillId::FireBolt)), "fire_bolt");
+        assert_eq!(
+            hit_sound(HitOutcome::Hit(40), WeaponKind::Rod, false, Some(SkillId::FireBolt)),
+            "fire_bolt"
+        );
     }
 }

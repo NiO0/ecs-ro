@@ -21,8 +21,8 @@ pub mod hid;
 
 use std::{
     sync::{
-        atomic::{AtomicU8, Ordering},
         Arc, Mutex,
+        atomic::{AtomicU8, Ordering},
     },
     thread,
     time::{Duration, Instant},
@@ -107,7 +107,14 @@ struct Waves {
 impl Waves {
     fn new() -> Self {
         let wave = |samples: Vec<f32>| Sound::new(samples, haptics::RATE);
-        let grounds = [Ground::Grass, Ground::Dirt, Ground::Stone, Ground::Wood, Ground::Cloth, Ground::Water];
+        let grounds = [
+            Ground::Grass,
+            Ground::Dirt,
+            Ground::Stone,
+            Ground::Wood,
+            Ground::Cloth,
+            Ground::Water,
+        ];
         Self {
             steps: grounds.into_iter().map(|g| (g, wave(haptics::footstep(g)))).collect(),
             grass: wave(haptics::grass_texture()),
@@ -218,7 +225,10 @@ fn run_hid(outputs: Arc<Mutex<Outputs>>, status: Arc<AtomicU8>) {
             retry = Instant::now() + Duration::from_secs(2);
             controller = hid::find();
             if let Some(c) = &controller {
-                status.store(if c.transport == hid::Transport::Usb { 1 } else { 2 }, Ordering::Relaxed);
+                status.store(
+                    if c.transport == hid::Transport::Usb { 1 } else { 2 },
+                    Ordering::Relaxed,
+                );
                 info!("DualSense found: {:?} (product {:04x})", c.transport, c.product_id);
                 sent = None;
             }
@@ -243,7 +253,15 @@ fn run_hid(outputs: Arc<Mutex<Outputs>>, status: Arc<AtomicU8>) {
 // ---------------------------------------------------------------- the speaker's sounds
 
 const SPEAKER_SOUNDS: [&str; 9] = [
-    "bird_1", "bird_2", "bird_3", "bird_4", "wind", "leaves", "water_loop", "fire_loop", "grass_loop",
+    "bird_1",
+    "bird_2",
+    "bird_3",
+    "bird_4",
+    "wind",
+    "leaves",
+    "water_loop",
+    "fire_loop",
+    "grass_loop",
 ];
 
 #[derive(Resource)]
@@ -322,7 +340,9 @@ fn footsteps(
         return;
     }
     stride.walked -= STRIDE;
-    let kind = ground.as_ref().map_or(Ground::Grass, |g| g.ground_at(WalkGrid::cell_at(here)));
+    let kind = ground
+        .as_ref()
+        .map_or(Ground::Grass, |g| g.ground_at(WalkGrid::cell_at(here)));
     let wave = ds.waves.steps[&kind].clone();
     debug!("Footstep on {kind:?}");
     let (left, right) = if stride.left_foot { (1.0, 0.35) } else { (0.35, 1.0) };
@@ -376,10 +396,26 @@ fn grass_brush(
     };
     // Walking speed is about 6 cells a second.
     let wading = thick * (*speed / 6.0).min(1.0);
-    let feel = if ds.hd_haptics() { wading * 0.55 * settings.haptics } else { 0.0 };
+    let feel = if ds.hd_haptics() {
+        wading * 0.55 * settings.haptics
+    } else {
+        0.0
+    };
     let hiss = wading * 0.45 * settings.speaker;
-    volumes.set(&ds, LoopId::GrassHaptic, Some(ds.waves.grass.clone()), Out::Haptics { left: 1.0, right: 1.0 }, feel);
-    volumes.set(&ds, LoopId::GrassRustle, ds.speaker.get("grass_loop").cloned(), Out::Speaker, hiss);
+    volumes.set(
+        &ds,
+        LoopId::GrassHaptic,
+        Some(ds.waves.grass.clone()),
+        Out::Haptics { left: 1.0, right: 1.0 },
+        feel,
+    );
+    volumes.set(
+        &ds,
+        LoopId::GrassRustle,
+        ds.speaker.get("grass_loop").cloned(),
+        Out::Speaker,
+        hiss,
+    );
 }
 
 /// A new target: a faint tick on its side of the controller.
@@ -418,7 +454,11 @@ pub fn pan(to: Vec2, yaw: f32) -> (f32, f32) {
 fn combat_feel(
     mut ds: ResMut<DualSense>,
     settings: Res<ControllerSettings>,
-    (mut damage, mut leveled, mut used): (MessageReader<DamageDealt>, MessageReader<LeveledUp>, MessageReader<SkillUsed>),
+    (mut damage, mut leveled, mut used): (
+        MessageReader<DamageDealt>,
+        MessageReader<LeveledUp>,
+        MessageReader<SkillUsed>,
+    ),
     player: Single<(Entity, &Health), With<Player>>,
 ) {
     let (me, health) = *player;
@@ -492,18 +532,35 @@ fn ambience(
 ) {
     let here = player.current;
     let inside = indoors.room.is_some();
-    let near = |distance: Option<f32>, reach: f32| distance.map_or(0.0, |d| (1.0 - d / reach).clamp(0.0, 1.0).powf(1.5));
+    let near =
+        |distance: Option<f32>, reach: f32| distance.map_or(0.0, |d| (1.0 - d / reach).clamp(0.0, 1.0).powf(1.5));
     let (water, fire, canopy) = match &ground {
         Some(g) => (
-            if inside { 0.0 } else { near(g.water_distance(here), 16.0) },
+            if inside {
+                0.0
+            } else {
+                near(g.water_distance(here), 16.0)
+            },
             near(g.fire_distance(here), 8.0),
             g.canopy_at(here),
         ),
         None => (0.0, 0.0, 0.0),
     };
     let speaker = settings.speaker;
-    volumes.set(&ds, LoopId::Water, ds.speaker.get("water_loop").cloned(), Out::Speaker, water * 0.7 * speaker);
-    volumes.set(&ds, LoopId::Fire, ds.speaker.get("fire_loop").cloned(), Out::Speaker, fire * 0.8 * speaker);
+    volumes.set(
+        &ds,
+        LoopId::Water,
+        ds.speaker.get("water_loop").cloned(),
+        Out::Speaker,
+        water * 0.7 * speaker,
+    );
+    volumes.set(
+        &ds,
+        LoopId::Fire,
+        ds.speaker.get("fire_loop").cloned(),
+        Out::Speaker,
+        fire * 0.8 * speaker,
+    );
     if inside || speaker <= 0.0 {
         return;
     }
@@ -569,9 +626,17 @@ fn lightbar(
 /// The lightbar's colour for an HP fraction: green, yellow at half, red when nearly out, and a
 /// pulse below a quarter.
 pub fn hp_color(fraction: f32, seconds: f32) -> Vec3 {
-    let (green, yellow, red) = (Vec3::new(0.1, 0.9, 0.2), Vec3::new(1.0, 0.75, 0.0), Vec3::new(1.0, 0.05, 0.0));
+    let (green, yellow, red) = (
+        Vec3::new(0.1, 0.9, 0.2),
+        Vec3::new(1.0, 0.75, 0.0),
+        Vec3::new(1.0, 0.05, 0.0),
+    );
     let f = fraction.clamp(0.0, 1.0);
-    let color = if f > 0.5 { yellow.lerp(green, (f - 0.5) * 2.0) } else { red.lerp(yellow, f * 2.0) };
+    let color = if f > 0.5 {
+        yellow.lerp(green, (f - 0.5) * 2.0)
+    } else {
+        red.lerp(yellow, f * 2.0)
+    };
     if f < 0.25 {
         color * (0.45 + 0.55 * (seconds * std::f32::consts::TAU * 1.5).sin().abs())
     } else {

@@ -7,16 +7,19 @@
 
 use bevy::{camera::primitives::Aabb, prelude::*};
 
-use crate::camera::{update_camera_rig, MainCamera};
-use crate::player::Player;
+use crate::camera::{MainCamera, update_camera_rig};
 use crate::interior::CutAway;
+use crate::player::Player;
 use crate::world_curve::{CurvedMaterial, Sway};
 
 pub struct OcclusionPlugin;
 
 impl Plugin for OcclusionPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, (find_occluders, fade_occluders).chain().after(update_camera_rig));
+        app.add_systems(
+            Update,
+            (find_occluders, fade_occluders).chain().after(update_camera_rig),
+        );
     }
 }
 
@@ -43,7 +46,13 @@ fn find_occluders(
     camera: Single<&GlobalTransform, With<MainCamera>>,
     player: Single<&Transform, With<Player>>,
     mut meshes: Query<
-        (Entity, &Aabb, &GlobalTransform, &MeshMaterial3d<CurvedMaterial>, Option<&mut Faded>),
+        (
+            Entity,
+            &Aabb,
+            &GlobalTransform,
+            &MeshMaterial3d<CurvedMaterial>,
+            Option<&mut Faded>,
+        ),
         (With<Mesh3d>, Without<Sway>, Without<CutAway>),
     >,
     mut materials: ResMut<Assets<CurvedMaterial>>,

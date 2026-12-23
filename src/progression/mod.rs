@@ -25,16 +25,16 @@ mod ui;
 
 use bevy::prelude::*;
 
-use crate::combat::formulas::{max_hp, max_sp, stat_raise_cost, status_points_at, MAX_STAT};
-use crate::skills::buffs::{effective_stats, Buffs};
-use crate::skills::Skills;
+use crate::combat::formulas::{MAX_STAT, max_hp, max_sp, stat_raise_cost, status_points_at};
 use crate::combat::{Health, HitBy, Sp, Stats};
 use crate::message_log::LogMessage;
 use crate::mobs::{Dying, Mob, MobDef};
 use crate::net::{NetRole, RemotePlayer};
 use crate::player::Player;
 use crate::skills::SkillId;
-use tables::{base_exp_to_next, job_exp_to_next, Job, JOB_CHANGE_LEVEL};
+use crate::skills::Skills;
+use crate::skills::buffs::{Buffs, effective_stats};
+use tables::{JOB_CHANGE_LEVEL, Job, base_exp_to_next, job_exp_to_next};
 
 pub use effects::LeveledUp;
 
@@ -242,8 +242,18 @@ pub fn exp_shares(hits: &[(Entity, i32)], base: u64, job: u64) -> Vec<(Entity, u
     if total <= 0 {
         return Vec::new();
     }
-    let bonus = if hitters.len() > 1 { (9 + hitters.len().min(6)) as f64 / 10.0 } else { 1.0 };
-    let share = |exp: u64, part: f64| if exp == 0 { 0 } else { ((exp as f64 * part) as u64).max(1) };
+    let bonus = if hitters.len() > 1 {
+        (9 + hitters.len().min(6)) as f64 / 10.0
+    } else {
+        1.0
+    };
+    let share = |exp: u64, part: f64| {
+        if exp == 0 {
+            0
+        } else {
+            ((exp as f64 * part) as u64).max(1)
+        }
+    };
     hitters
         .into_iter()
         .map(|(who, damage)| {
@@ -271,7 +281,12 @@ fn share_exp(
     let Some(def) = defs.get(&mob.def) else {
         return;
     };
-    let hits: Vec<(Entity, i32)> = hits.0.iter().copied().filter(|(who, _)| players.contains(*who)).collect();
+    let hits: Vec<(Entity, i32)> = hits
+        .0
+        .iter()
+        .copied()
+        .filter(|(who, _)| players.contains(*who))
+        .collect();
     for (player, base, job) in exp_shares(&hits, def.base_exp, def.job_exp) {
         earned.write(ExpEarned { player, base, job });
     }
@@ -280,7 +295,12 @@ fn share_exp(
 /// The dev flags (see the module notes): start as a class, at a level, with stats and skills.
 fn apply_dev_flags(player: Single<(&mut Progress, &mut Stats, &mut Skills, &mut Health, &mut Sp), With<Player>>) {
     let args: Vec<String> = std::env::args().collect();
-    let value = |flag: &str| args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1)).cloned();
+    let value = |flag: &str| {
+        args.iter()
+            .position(|a| a == flag)
+            .and_then(|i| args.get(i + 1))
+            .cloned()
+    };
     let (mut progress, mut stats, mut skills, mut health, mut sp) = player.into_inner();
     if let Some(key) = value("--job") {
         match Job::from_key(&key) {
@@ -338,7 +358,10 @@ fn earn_exp(
         // Change detection only when something really changes (stats feed the combat numbers).
         let mut new_stats = *stats;
         let ups = progress.gain(&mut new_stats, exp.base, exp.job);
-        log.write(LogMessage::info(format!("+{} base EXP, +{} job EXP", exp.base, exp.job)));
+        log.write(LogMessage::info(format!(
+            "+{} base EXP, +{} job EXP",
+            exp.base, exp.job
+        )));
         if ups.base {
             *stats = new_stats;
             let s = effective_stats(&stats, skills, buffs);
@@ -439,9 +462,19 @@ mod tests {
     fn novices_change_class_at_job_level_10_with_basic_skill_9() {
         let mut skills = Skills::default();
         let mut progress = Progress::default();
-        assert!(progress.change_job(Job::Mage, &skills).unwrap_err().contains("job level 10"));
+        assert!(
+            progress
+                .change_job(Job::Mage, &skills)
+                .unwrap_err()
+                .contains("job level 10")
+        );
         progress.job_level = JOB_CHANGE_LEVEL;
-        assert!(progress.change_job(Job::Mage, &skills).unwrap_err().contains("Basic Skill"));
+        assert!(
+            progress
+                .change_job(Job::Mage, &skills)
+                .unwrap_err()
+                .contains("Basic Skill")
+        );
         skills.set(SkillId::BasicSkill, 9);
         assert_eq!(progress.change_job(Job::Mage, &skills), Ok(()));
         assert_eq!((progress.job, progress.job_level, progress.job_exp), (Job::Mage, 1, 0));
@@ -450,7 +483,10 @@ mod tests {
         // The trial lends a class outright, and switching forgets the last one's skills.
         skills.set(SkillId::FireBolt, 10);
         progress.try_job(Job::Swordman, &mut skills);
-        assert_eq!((progress.job, progress.job_level, progress.skill_points), (Job::Swordman, 40, 39));
+        assert_eq!(
+            (progress.job, progress.job_level, progress.skill_points),
+            (Job::Swordman, 40, 39)
+        );
         assert!(!skills.knows(SkillId::FireBolt));
         assert_eq!(skills.level(SkillId::BasicSkill), 9);
     }

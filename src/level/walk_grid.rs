@@ -347,7 +347,11 @@ mod tests {
         grid.block_rect(IVec2::new(4, 6), IVec2::new(3, 1));
         grid.block_rect(IVec2::new(4, 5), IVec2::new(1, 1));
         grid.block_rect(IVec2::new(6, 5), IVec2::new(1, 1));
-        assert_eq!(grid.find_path(IVec2::ZERO, IVec2::new(5, 5), 100), None, "enclosed cell");
+        assert_eq!(
+            grid.find_path(IVec2::ZERO, IVec2::new(5, 5), 100),
+            None,
+            "enclosed cell"
+        );
         assert_eq!(grid.find_path(IVec2::ZERO, IVec2::new(9, 0), 5), None, "over budget");
         assert!(grid.find_path(IVec2::ZERO, IVec2::new(9, 0), 9).is_some());
     }
@@ -432,18 +436,33 @@ mod tests {
     #[test]
     fn ramps_connect_and_cliffs_block() {
         let grid = hill();
-        assert!(grid.can_step(IVec2::new(1, 0), IVec2::new(1, -1)), "ramp top to plateau");
+        assert!(
+            grid.can_step(IVec2::new(1, 0), IVec2::new(1, -1)),
+            "ramp top to plateau"
+        );
         assert!(grid.can_step(IVec2::new(1, 3), IVec2::new(1, 4)), "ramp foot to ground");
-        assert!(!grid.can_step(IVec2::new(0, 0), IVec2::new(0, -1)), "ground to plateau is a cliff");
-        assert!(!grid.can_step(IVec2::new(1, 0), IVec2::new(0, 0)), "off the side of the ramp's top");
-        assert!(grid.can_step(IVec2::new(1, 3), IVec2::new(0, 3)), "off the side of the ramp's foot");
+        assert!(
+            !grid.can_step(IVec2::new(0, 0), IVec2::new(0, -1)),
+            "ground to plateau is a cliff"
+        );
+        assert!(
+            !grid.can_step(IVec2::new(1, 0), IVec2::new(0, 0)),
+            "off the side of the ramp's top"
+        );
+        assert!(
+            grid.can_step(IVec2::new(1, 3), IVec2::new(0, 3)),
+            "off the side of the ramp's foot"
+        );
     }
 
     #[test]
     fn paths_climb_by_the_ramp() {
         let grid = hill();
         let path = grid.find_path(IVec2::new(-2, 2), IVec2::new(1, -3), 100).unwrap();
-        assert!(path.iter().any(|c| c.x == 1 && (0..4).contains(&c.y)), "never used the ramp: {path:?}");
+        assert!(
+            path.iter().any(|c| c.x == 1 && (0..4).contains(&c.y)),
+            "never used the ramp: {path:?}"
+        );
         for pair in path.windows(2) {
             assert!(grid.can_step(pair[0], pair[1]), "climbed a cliff: {pair:?}");
         }

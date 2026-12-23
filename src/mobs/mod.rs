@@ -8,7 +8,7 @@ pub mod ai;
 pub mod tells;
 
 use bevy::{
-    asset::{io::Reader, AssetLoader, LoadContext},
+    asset::{AssetLoader, LoadContext, io::Reader},
     ecs::error::BevyError,
     prelude::*,
 };
@@ -19,17 +19,14 @@ use crate::combat::element::Element;
 use crate::combat::tactics::DEFAULT_BACK;
 use crate::combat::{AttackCooldown, Combatant, DisplayName, Health, HitBy, Size, Stats};
 use crate::level::{
-    cell_center,
+    LevelScoped, cell_center,
     walk_grid::{MonsterGrid, WalkGrid},
-    LevelScoped,
 };
-use crate::loot::{item_path, DropEntry};
+use crate::loot::{DropEntry, item_path};
 use crate::movement::{Dir8, Facing, MoveIntent, Mover, SimPosition, StaysOutdoors};
 use crate::net::has_authority;
 use crate::rng::GameRng;
-use crate::sprite3d::{
-    blob_shadow, BlobShadowAssets, BodySheet, LayerRole, SpriteAnimation, SpriteLayer, SpriteSheet,
-};
+use crate::sprite3d::{BlobShadowAssets, BodySheet, LayerRole, SpriteAnimation, SpriteLayer, SpriteSheet, blob_shadow};
 use ai::Brain;
 
 pub struct MobsPlugin;
@@ -161,11 +158,7 @@ pub fn kill(commands: &mut Commands, entity: Entity, anim: &mut SpriteAnimation)
         .insert((Dying { timeout: 3.0 }, MoveIntent::default()));
 }
 
-fn finish_dying(
-    mut commands: Commands,
-    time: Res<Time>,
-    mut dying: Query<(Entity, &mut Dying, &SpriteAnimation)>,
-) {
+fn finish_dying(mut commands: Commands, time: Res<Time>, mut dying: Query<(Entity, &mut Dying, &SpriteAnimation)>) {
     for (entity, mut dying, anim) in &mut dying {
         dying.timeout -= time.delta_secs();
         if anim.finished || dying.timeout <= 0.0 {
@@ -478,10 +471,17 @@ pub fn validate(_path: &Path, text: &str, assets: &Path) -> Vec<String> {
     }
     for drop in &file.drops {
         if !assets.join(item_path(&drop.item)).is_file() {
-            problems.push(format!("drop {:?} not found (assets/{})", drop.item, item_path(&drop.item)));
+            problems.push(format!(
+                "drop {:?} not found (assets/{})",
+                drop.item,
+                item_path(&drop.item)
+            ));
         }
         if drop.chance > 10_000 {
-            problems.push(format!("drop {:?}: chance {} is over 10000 (100%)", drop.item, drop.chance));
+            problems.push(format!(
+                "drop {:?}: chance {} is over 10000 (100%)",
+                drop.item, drop.chance
+            ));
         }
     }
     problems

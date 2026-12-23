@@ -33,7 +33,11 @@ pub fn validate_assets(assets: &Path) -> Vec<String> {
             Ok(text) => check(&path, &text, assets),
             Err(e) => vec![format!("can't be read: {e}")],
         };
-        let relative = path.strip_prefix(assets).unwrap_or(&path).to_string_lossy().replace('\\', "/");
+        let relative = path
+            .strip_prefix(assets)
+            .unwrap_or(&path)
+            .to_string_lossy()
+            .replace('\\', "/");
         problems.extend(found.into_iter().map(|p| format!("{relative}: {p}")));
     }
     problems
@@ -93,7 +97,13 @@ mod tests {
         let problems = validate_assets(&dir);
         std::fs::remove_dir_all(&dir).ok();
         let all = problems.join("\n");
-        for expected in ["sprite \"sprites/ghost.sprite.ron\" not found", "hp 0", "backwards", "\"ectoplasm\" not found", "over 10000"] {
+        for expected in [
+            "sprite \"sprites/ghost.sprite.ron\" not found",
+            "hp 0",
+            "backwards",
+            "\"ectoplasm\" not found",
+            "over 10000",
+        ] {
             assert!(all.contains(expected), "missing {expected:?} in:\n{all}");
         }
     }

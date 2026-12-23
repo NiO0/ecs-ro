@@ -137,7 +137,9 @@ pub enum ToHost {
         job: Job,
     },
     /// My swing at this monster reached its hit frame: roll it.
-    Hit { mob: u32 },
+    Hit {
+        mob: u32,
+    },
     /// One strike of my skill is due (on this monster, or around `at`): roll it.
     Strike {
         skill: SkillId,
@@ -153,9 +155,14 @@ pub enum ToHost {
         at: [f32; 2],
     },
     /// I'm next to this ground item: may I have it?
-    Pickup { item: u32 },
+    Pickup {
+        item: u32,
+    },
     /// I used a warp (or an NPC) to this level: take the party there.
-    Travel { level: String, spawn: Option<[i32; 2]> },
+    Travel {
+        level: String,
+        spawn: Option<[i32; 2]>,
+    },
 }
 
 /// Host to guests.
@@ -168,12 +175,17 @@ pub enum ToGuest {
         level: String,
         members: Vec<MemberInfo>,
     },
-    Refused { reason: String },
+    Refused {
+        reason: String,
+    },
     Joined(MemberInfo),
     Left(PeerId),
     Players(Vec<(PeerId, PlayerState)>),
     /// The party moves to another level.
-    Level { path: String, spawn: Option<[i32; 2]> },
+    Level {
+        path: String,
+        spawn: Option<[i32; 2]>,
+    },
     MobSpawned(MobSpawn),
     Mobs(Vec<MobState>),
     MobDied(u32),
@@ -196,11 +208,21 @@ pub enum ToGuest {
     },
     ItemDropped(ItemDrop),
     /// The item you asked for is yours.
-    ItemGranted { item: String, qty: u32 },
+    ItemGranted {
+        item: String,
+        qty: u32,
+    },
     /// Your share of a kill's EXP.
-    Exp { base: u64, job: u64 },
+    Exp {
+        base: u64,
+        job: u64,
+    },
     /// A member took another weapon in hand (or put theirs away), or changed class.
-    Gear { peer: PeerId, weapon: Option<String>, job: Job },
+    Gear {
+        peer: PeerId,
+        weapon: Option<String>,
+        job: Job,
+    },
 }
 
 #[cfg(test)]

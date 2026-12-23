@@ -18,9 +18,9 @@ use bevy::{
 };
 use leafwing_input_manager::prelude::*;
 
+use crate::combat::DamageDealt;
 use crate::combat::element::Element;
 use crate::combat::tactics::EdgeFlags;
-use crate::combat::DamageDealt;
 use crate::input::Action;
 use crate::message_log::LogMessage;
 use crate::mobs::ai::{Brain, BrainState, Exposed, Telegraph};
@@ -29,7 +29,7 @@ use crate::movement::SimPosition;
 use crate::player::Player;
 use crate::stealth::Concealed;
 use crate::targeting::{TargetNotes, Targeting};
-use crate::ui_style::{panel, set_text, text, title_row, toggle, GOLD, TEXT, TEXT_DIM};
+use crate::ui_style::{GOLD, TEXT, TEXT_DIM, panel, set_text, text, title_row, toggle};
 
 pub struct BestiaryPlugin;
 
@@ -149,7 +149,11 @@ fn note_targets(
     mut notes: ResMut<MonsterNotes>,
 ) {
     for targeting in &players {
-        if let Some(def) = targeting.target.and_then(|t| mobs.get(t).ok()).and_then(|m| defs.get(&m.def)) {
+        if let Some(def) = targeting
+            .target
+            .and_then(|t| mobs.get(t).ok())
+            .and_then(|m| defs.get(&m.def))
+        {
             notes.page(&def.name);
         }
     }
@@ -216,7 +220,11 @@ fn note_specials(
                 crate::mobs::SpecialKind::Lunge => "step sideways out of the red stripe",
                 crate::mobs::SpecialKind::Leap => "get out of the red ring before it lands",
             };
-            log.write(LogMessage::warn(format!("{} winds up a {}: {dodge}!", def.name, special.kind.name())));
+            log.write(LogMessage::warn(format!(
+                "{} winds up a {}: {dodge}!",
+                def.name,
+                special.kind.name()
+            )));
         }
     }
     for (mob, _, open) in exposed.iter().filter(|(_, p, _)| near(p)) {
@@ -245,7 +253,9 @@ fn note_seen_through(
         return;
     }
     for (mob, brain) in &mobs {
-        let BrainState::Chase(target) = brain.state else { continue };
+        let BrainState::Chase(target) = brain.state else {
+            continue;
+        };
         let Some(def) = defs.get(&mob.def).filter(|d| d.detects_hidden && target == me) else {
             continue;
         };
@@ -262,7 +272,11 @@ pub fn describe(notes: &Notes, def: &MobDef) -> Vec<String> {
     let names = |list: &[Element]| list.iter().map(|e| e.name()).collect::<Vec<_>>().join(", ");
     let element = if notes.element { def.element.name() } else { "?" };
     let mut lines = vec![format!("Element: {element}    Killed: {}", notes.kills)];
-    let weak = if notes.weak.is_empty() { "?".to_string() } else { names(&notes.weak) };
+    let weak = if notes.weak.is_empty() {
+        "?".to_string()
+    } else {
+        names(&notes.weak)
+    };
     let mut row = format!("Weak to: {weak}");
     if !notes.resists.is_empty() {
         row += &format!("    Resists: {}", names(&notes.resists));
@@ -293,14 +307,23 @@ pub fn describe(notes: &Notes, def: &MobDef) -> Vec<String> {
 
 /// The target frame's one line about the target.
 pub fn summary(notes: &Notes, def: &MobDef) -> String {
-    let mut parts = vec![if notes.element { def.element.name().to_string() } else { "?".to_string() }];
+    let mut parts = vec![if notes.element {
+        def.element.name().to_string()
+    } else {
+        "?".to_string()
+    }];
     if !notes.weak.is_empty() {
-        parts.push(format!("weak: {}", notes.weak.iter().map(|e| e.name()).collect::<Vec<_>>().join(", ")));
+        parts.push(format!(
+            "weak: {}",
+            notes.weak.iter().map(|e| e.name()).collect::<Vec<_>>().join(", ")
+        ));
     }
     if notes.back == Some(true) {
         parts.push(format!("back x{:.1}", def.back));
     }
-    if notes.exposed && let Some(special) = def.special {
+    if notes.exposed
+        && let Some(special) = def.special
+    {
         parts.push(format!("open after its {}", special.kind.name()));
     }
     if notes.sees_hidden {
@@ -317,7 +340,11 @@ struct NotesBody;
 
 fn spawn_notes_window(mut commands: Commands) {
     commands
-        .spawn((Name::new("Monster Notes"), NotesWindow, panel(352.0, 140.0, 330.0, false)))
+        .spawn((
+            Name::new("Monster Notes"),
+            NotesWindow,
+            panel(352.0, 140.0, 330.0, false),
+        ))
         .with_children(|window| {
             title_row(window, "Monster Notes", "N");
             window.spawn((
@@ -336,7 +363,10 @@ fn spawn_notes_window(mut commands: Commands) {
         });
 }
 
-fn toggle_notes_window(player: Single<&ActionState<Action>, With<Player>>, mut window: Single<&mut Node, With<NotesWindow>>) {
+fn toggle_notes_window(
+    player: Single<&ActionState<Action>, With<Player>>,
+    mut window: Single<&mut Node, With<NotesWindow>>,
+) {
     if player.just_pressed(&Action::Notes) {
         toggle(&mut window);
     }
@@ -365,10 +395,16 @@ fn show_notes(
     body.despawn_children();
     body.with_children(|body| {
         if pages.is_empty() {
-            body.spawn(text("No monsters noted yet: target one to start its page.", 12.0, TEXT_DIM));
+            body.spawn(text(
+                "No monsters noted yet: target one to start its page.",
+                12.0,
+                TEXT_DIM,
+            ));
         }
         for (name, page) in &pages {
-            let Some(def) = by_name.get(name.as_str()) else { continue };
+            let Some(def) = by_name.get(name.as_str()) else {
+                continue;
+            };
             body.spawn(Node {
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(2.0),
@@ -411,9 +447,17 @@ mod tests {
         let mut notes = Notes::default();
         let found = notes.learn_from_blow(Element::Water, EdgeFlags(EdgeFlags::WEAK));
         assert_eq!(found, vec![Discovery::Weak(Element::Water), Discovery::Element]);
-        assert!(notes.learn_from_blow(Element::Water, EdgeFlags(EdgeFlags::WEAK)).is_empty(), "only once");
+        assert!(
+            notes
+                .learn_from_blow(Element::Water, EdgeFlags(EdgeFlags::WEAK))
+                .is_empty(),
+            "only once"
+        );
         let behind = EdgeFlags(EdgeFlags::BEHIND);
-        assert_eq!(notes.learn_from_blow(Element::Neutral, behind), vec![Discovery::Back(false)]);
+        assert_eq!(
+            notes.learn_from_blow(Element::Neutral, behind),
+            vec![Discovery::Back(false)]
+        );
         assert_eq!(notes.back, Some(false));
 
         let mut fresh = Notes::default();

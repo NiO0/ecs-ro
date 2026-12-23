@@ -2,7 +2,7 @@
 //! `weapon` can be equipped (see `equipment`).
 
 use bevy::{
-    asset::{io::Reader, AssetLoader, LoadContext},
+    asset::{AssetLoader, LoadContext, io::Reader},
     ecs::error::BevyError,
     prelude::*,
 };

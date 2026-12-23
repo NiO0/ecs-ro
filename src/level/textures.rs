@@ -12,9 +12,8 @@ type Rgb = [u8; 3];
 
 /// Deterministic hash of a lattice point, in [0, 1).
 pub fn rand01(x: i32, y: i32, seed: u32) -> f32 {
-    let mut h = (x as u32).wrapping_mul(0x8da6_b343)
-        ^ (y as u32).wrapping_mul(0xd816_3841)
-        ^ seed.wrapping_mul(0xcb1a_b31f);
+    let mut h =
+        (x as u32).wrapping_mul(0x8da6_b343) ^ (y as u32).wrapping_mul(0xd816_3841) ^ seed.wrapping_mul(0xcb1a_b31f);
     h ^= h >> 13;
     h = h.wrapping_mul(0x5bd1_e995);
     h ^= h >> 15;
@@ -28,8 +27,7 @@ fn value_noise(x: u32, y: u32, size: u32, cells: u32, seed: u32) -> f32 {
     let (x0, y0) = (fx.floor() as i32, fy.floor() as i32);
     let (tx, ty) = (smoothstep(fx - x0 as f32), smoothstep(fy - y0 as f32));
     let c = cells as i32;
-    let corner =
-        |dx: i32, dy: i32| rand01((x0 + dx).rem_euclid(c), (y0 + dy).rem_euclid(c), seed);
+    let corner = |dx: i32, dy: i32| rand01((x0 + dx).rem_euclid(c), (y0 + dy).rem_euclid(c), seed);
     let top = corner(0, 0) + (corner(1, 0) - corner(0, 0)) * tx;
     let bottom = corner(0, 1) + (corner(1, 1) - corner(0, 1)) * tx;
     top + (bottom - top) * ty
@@ -80,11 +78,7 @@ impl Canvas {
     }
 
     fn into_image(self) -> Image {
-        let data = self
-            .pixels
-            .iter()
-            .flat_map(|&[r, g, b]| [r, g, b, 255])
-            .collect();
+        let data = self.pixels.iter().flat_map(|&[r, g, b]| [r, g, b, 255]).collect();
         let mut image = Image::new(
             Extent3d {
                 width: self.size,
@@ -141,8 +135,7 @@ const GRASS: [Rgb; 5] = [
 pub fn grass(seed: u32, flowers: bool) -> Image {
     let size = 64;
     let mut canvas = Canvas::new(size, |x, y| {
-        let n = value_noise(x, y, size, 4, seed) * 0.7
-            + rand01(x as i32, y as i32, seed ^ 0x51) * 0.3;
+        let n = value_noise(x, y, size, 4, seed) * 0.7 + rand01(x as i32, y as i32, seed ^ 0x51) * 0.3;
         pick(&GRASS[..4], n)
     });
     canvas.scatter(seed ^ 0xb1, 0.035, |c, x, y| {
@@ -172,8 +165,7 @@ pub fn dirt(seed: u32) -> Image {
     ];
     let size = 64;
     let mut canvas = Canvas::new(size, |x, y| {
-        let n = value_noise(x, y, size, 4, seed) * 0.6
-            + rand01(x as i32, y as i32, seed ^ 0x33) * 0.4;
+        let n = value_noise(x, y, size, 4, seed) * 0.6 + rand01(x as i32, y as i32, seed ^ 0x33) * 0.4;
         pick(&DIRT, n)
     });
     canvas.scatter(seed ^ 0x9e, 0.012, |c, x, y| {
@@ -281,9 +273,7 @@ pub fn crate_wood(seed: u32) -> Image {
         [0xa6, 0x7a, 0x4a],
     ];
     let size = 32;
-    let grain = |x: u32, y: u32| {
-        rand01(0, y as i32, seed) * 0.6 + rand01(x as i32 / 4, y as i32, seed ^ 0x1) * 0.4
-    };
+    let grain = |x: u32, y: u32| rand01(0, y as i32, seed) * 0.6 + rand01(x as i32 / 4, y as i32, seed ^ 0x1) * 0.4;
     let mut canvas = Canvas::new(size, |x, y| {
         let edge = x == 0 || y == 0 || x == size - 1 || y == size - 1;
         let frame = x < 3 || y < 3 || x > size - 4 || y > size - 4;

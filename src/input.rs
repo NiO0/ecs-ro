@@ -14,12 +14,19 @@ impl Plugin for ActionsPlugin {
     fn build(&self, app: &mut App) {
         // `--pad-prompts` starts with the pad's prompts showing (scripted captures press actions,
         // not pad buttons).
-        let last = if std::env::args().any(|a| a == "--pad-prompts") { LastInput::Pad } else { LastInput::KeyboardMouse };
+        let last = if std::env::args().any(|a| a == "--pad-prompts") {
+            LastInput::Pad
+        } else {
+            LastInput::KeyboardMouse
+        };
         app.add_plugins(InputManagerPlugin::<Action>::default())
             .init_resource::<InputOverride>()
             .init_resource::<PadStyle>()
             .insert_resource(last)
-            .add_systems(PreUpdate, (detect_pads, track_last_input).after(bevy::input::InputSystems));
+            .add_systems(
+                PreUpdate,
+                (detect_pads, track_last_input).after(bevy::input::InputSystems),
+            );
     }
 }
 
@@ -79,7 +86,11 @@ fn detect_pads(pads: Query<(&Gamepad, Option<&Name>), Added<Gamepad>>, mut style
             vendor,
             pad.product_id()
         );
-        style.set_if_neq(if vendor == Some(SONY) { PadStyle::PlayStation } else { PadStyle::Xbox });
+        style.set_if_neq(if vendor == Some(SONY) {
+            PadStyle::PlayStation
+        } else {
+            PadStyle::Xbox
+        });
     }
 }
 
@@ -185,9 +196,11 @@ impl Action {
             Action::Hotkey(9),
             ButtonlikeChord::new([GamepadButton::RightTrigger2, GamepadButton::North]),
         );
-        map.insert(Action::Notes, ButtonlikeChord::new([GamepadButton::RightTrigger2, GamepadButton::Start]));
-        map
-            .with_dual_axis(Action::Move, VirtualDPad::wasd())
+        map.insert(
+            Action::Notes,
+            ButtonlikeChord::new([GamepadButton::RightTrigger2, GamepadButton::Start]),
+        );
+        map.with_dual_axis(Action::Move, VirtualDPad::wasd())
             .with_dual_axis(Action::Move, VirtualDPad::arrow_keys())
             .with_dual_axis(Action::Move, GamepadStick::LEFT)
             .with_dual_axis(Action::Aim, GamepadStick::RIGHT)

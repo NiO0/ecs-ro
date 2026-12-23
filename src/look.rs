@@ -1,14 +1,15 @@
 //! The HD-2D "look": post-processing and lighting values in one resource,
 //! applied to the camera and lights whenever they change (F3 panel edits them live).
 
+use bevy::asset::io::embedded::EmbeddedAssetRegistry;
 use bevy::{
     anti_alias::{
         fxaa::Fxaa,
         smaa::{Smaa, SmaaPreset},
     },
     core_pipeline::{prepass::DepthPrepass, tonemapping::Tonemapping},
-    light::{CascadeShadowConfig, CascadeShadowConfigBuilder, ShadowFilteringMethod},
     ecs::component::Mutable,
+    light::{CascadeShadowConfig, CascadeShadowConfigBuilder, ShadowFilteringMethod},
     post_process::{
         bloom::Bloom,
         dof::{DepthOfField, DepthOfFieldMode},
@@ -17,11 +18,10 @@ use bevy::{
     prelude::*,
     render::view::{ColorGrading, ColorGradingGlobal, ColorGradingSection},
 };
-use bevy::asset::io::embedded::EmbeddedAssetRegistry;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-use crate::camera::{update_camera_rig, CameraRig, MainCamera};
+use crate::camera::{CameraRig, MainCamera, update_camera_rig};
 
 pub struct LookPlugin;
 
@@ -308,8 +308,7 @@ pub fn apply_look(
     mut suns: Query<(&mut DirectionalLight, &mut Transform), With<Sun>>,
     mut lamps: Query<&mut PointLight, With<Lamp>>,
 ) {
-    let (entity, mut projection, mut tonemapping, mut grading, bloom, dof, fog, vignette) =
-        camera.into_inner();
+    let (entity, mut projection, mut tonemapping, mut grading, bloom, dof, fog, vignette) = camera.into_inner();
     let post = look.post_enabled;
 
     if let Projection::Perspective(perspective) = &mut *projection {
@@ -431,7 +430,6 @@ pub fn apply_look(
         lamp.shadow_maps_enabled = look.lamp_shadows;
     }
 }
-
 
 /// Fits the sun's shadow maps to the ground the camera can see, following the zoom.
 ///

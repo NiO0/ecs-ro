@@ -6,30 +6,31 @@ use bevy::prelude::*;
 use leafwing_input_manager::prelude::*;
 
 use super::{AutoLoot, GroundItem, HoveredItem, Inventory, ItemDef, ItemIcon};
-use crate::world_curve::WorldCurve;
-use crate::camera::{update_camera_rig, MainCamera};
+use crate::camera::{MainCamera, update_camera_rig};
 use crate::combat::Stats;
 use crate::equipment::{Equipment, ToggleEquip};
 use crate::input::{Action, BlocksWorldPointer};
 use crate::player::Player;
 use crate::sprite3d::SpriteQuad;
+use crate::world_curve::WorldCurve;
 
 pub struct LootUiPlugin;
 
 impl Plugin for LootUiPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, (spawn_inventory_window, spawn_item_label)).add_systems(
-            Update,
-            (
-                toggle_inventory,
-                auto_loot_button,
-                equip_on_double_click,
-                sync_inventory_window,
-                place_item_label.after(update_camera_rig),
-            )
-                .chain()
-                .after(super::update_item_hover),
-        );
+        app.add_systems(Startup, (spawn_inventory_window, spawn_item_label))
+            .add_systems(
+                Update,
+                (
+                    toggle_inventory,
+                    auto_loot_button,
+                    equip_on_double_click,
+                    sync_inventory_window,
+                    place_item_label.after(update_camera_rig),
+                )
+                    .chain()
+                    .after(super::update_item_hover),
+            );
     }
 }
 
@@ -301,17 +302,22 @@ fn sync_inventory_window(
         let def = stack.and_then(|s| items.get(&s.item));
         let hovered = *interaction != Interaction::None;
         background.set_if_neq(BackgroundColor(if hovered { SLOT_HOVER } else { SLOT }));
-        if hovered
-            && let (Some(stack), Some(def)) = (stack, def)
-        {
-            info = format!("{} x {}  (weight {} each)\n{}", def.name, stack.qty, def.weight, def.description);
+        if hovered && let (Some(stack), Some(def)) = (stack, def) {
+            info = format!(
+                "{} x {}  (weight {} each)\n{}",
+                def.name, stack.qty, def.weight, def.description
+            );
             if let Some(weapon) = &def.weapon {
                 let equipped = equipment.weapon.as_ref() == Some(&stack.item);
                 info += &format!(
                     "\n{}, ATK {}. {}",
                     weapon.kind.name(),
                     weapon.atk,
-                    if equipped { "Equipped: double-click to put it away." } else { "Double-click to equip." }
+                    if equipped {
+                        "Equipped: double-click to put it away."
+                    } else {
+                        "Double-click to equip."
+                    }
                 );
             }
         }
@@ -329,7 +335,11 @@ fn sync_inventory_window(
                 }
             }
             if let Ok(mut mark) = marks.get_mut(child) {
-                mark.set_if_neq(if equipped { Visibility::Inherited } else { Visibility::Hidden });
+                mark.set_if_neq(if equipped {
+                    Visibility::Inherited
+                } else {
+                    Visibility::Hidden
+                });
             }
             if let Ok(mut count) = texts.p0().get_mut(child) {
                 let wanted = stack.filter(|s| s.qty > 1).map_or(String::new(), |s| s.qty.to_string());
@@ -347,7 +357,11 @@ fn sync_inventory_window(
         texts.p2().0 = info;
     }
     let (interaction, mut background, children) = button.into_inner();
-    background.set_if_neq(BackgroundColor(if *interaction == Interaction::None { SLOT } else { SLOT_HOVER }));
+    background.set_if_neq(BackgroundColor(if *interaction == Interaction::None {
+        SLOT
+    } else {
+        SLOT_HOVER
+    }));
     let label = format!("Auto-loot: {}  (L)", if auto_loot.0 { "on" } else { "off" });
     for child in children.iter() {
         if let Ok(mut text) = texts.p3().get_mut(child)

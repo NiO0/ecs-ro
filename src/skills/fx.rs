@@ -9,10 +9,10 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 
 use bevy::{light::NotShadowCaster, prelude::*};
 
-use super::cast::{strike_times, BOW_RELEASE, STRAFE_GAP};
+use super::cast::{BOW_RELEASE, STRAFE_GAP, strike_times};
 use super::{Casting, SkillId, SkillUsed};
-use crate::camera::{update_camera_rig, MainCamera};
-use crate::combat::arrows::{self, ArrowAssets, ARROW_SPEED};
+use crate::camera::{MainCamera, update_camera_rig};
+use crate::combat::arrows::{self, ARROW_SPEED, ArrowAssets};
 use crate::world_curve::{Flat, WorldCurve};
 
 pub struct SkillFxPlugin;
@@ -90,7 +90,15 @@ struct Spawner<'a, 'w, 's> {
 }
 
 impl Spawner<'_, '_, '_> {
-    fn spawn(&mut self, mesh: &Handle<Mesh>, transform: Transform, delay: f32, life: f32, motion: Motion, color: LinearRgba) {
+    fn spawn(
+        &mut self,
+        mesh: &Handle<Mesh>,
+        transform: Transform,
+        delay: f32,
+        life: f32,
+        motion: Motion,
+        color: LinearRgba,
+    ) {
         self.commands.spawn((
             Name::new("Skill Effect"),
             Fx {
@@ -215,7 +223,10 @@ fn start_effects(
         let Ok(caster) = units.get(u.caster).map(|t| t.translation) else {
             continue;
         };
-        let target = u.target.and_then(|t| units.get(t).ok()).map_or(caster, |t| t.translation);
+        let target = u
+            .target
+            .and_then(|t| units.get(t).ok())
+            .map_or(caster, |t| t.translation);
         let color = hue(u.skill);
         let distance = target.xz().distance(caster.xz());
         let times = strike_times(u.skill, u.level, distance);
@@ -234,12 +245,30 @@ fn start_effects(
                     let hit = target + Vec3::Y * CHEST;
                     if u.skill == SkillId::LightningBolt {
                         let column = Transform::from_translation(target + Vec3::Y * 3.0 + side * 0.3);
-                        fx.spawn(&assets.beam, column, land - 0.05, 0.18, Motion::Beam { height: 6.0 }, color);
+                        fx.spawn(
+                            &assets.beam,
+                            column,
+                            land - 0.05,
+                            0.18,
+                            Motion::Beam { height: 6.0 },
+                            color,
+                        );
                     } else {
                         let from = hit + Vec3::Y * 5.5 + side * 2.0;
-                        let mesh = if u.skill == SkillId::FireBolt { &assets.orb } else { &assets.shard };
+                        let mesh = if u.skill == SkillId::FireBolt {
+                            &assets.orb
+                        } else {
+                            &assets.shard
+                        };
                         let fall = Motion::Fall { from, to: hit };
-                        fx.spawn(mesh, Transform::from_translation(from), land - FALL_SECS, FALL_SECS, fall, color);
+                        fx.spawn(
+                            mesh,
+                            Transform::from_translation(from),
+                            land - FALL_SECS,
+                            FALL_SECS,
+                            fall,
+                            color,
+                        );
                     }
                     let (at, motion) = burst(hit, 1.1);
                     fx.spawn(&assets.orb, at.with_scale(Vec3::ZERO), land, 0.3, motion, color);
@@ -248,8 +277,22 @@ fn start_effects(
             SkillId::NapalmBeat | SkillId::MagnumBreak => {
                 let land = times[0];
                 let radius = u.skill.area().unwrap_or(1.5);
-                let center = if u.skill == SkillId::MagnumBreak { caster } else { target };
-                fx.spawn(&assets.ring, ground(center), land, 0.45, Motion::Ring { from: 0.3, to: radius + 0.4 }, color);
+                let center = if u.skill == SkillId::MagnumBreak {
+                    caster
+                } else {
+                    target
+                };
+                fx.spawn(
+                    &assets.ring,
+                    ground(center),
+                    land,
+                    0.45,
+                    Motion::Ring {
+                        from: 0.3,
+                        to: radius + 0.4,
+                    },
+                    color,
+                );
                 let (at, motion) = burst(center + Vec3::Y * CHEST, radius * 1.4);
                 fx.spawn(&assets.orb, at.with_scale(Vec3::ZERO), land, 0.35, motion, color * 0.8);
             }
@@ -258,12 +301,26 @@ fn start_effects(
                 if let Some(t) = u.target {
                     arrows::shoot(fx.commands, &arrow_assets, u.caster, t, BOW_RELEASE, flight);
                     if u.skill == SkillId::DoubleStrafe {
-                        arrows::shoot(fx.commands, &arrow_assets, u.caster, t, BOW_RELEASE + STRAFE_GAP, flight);
+                        arrows::shoot(
+                            fx.commands,
+                            &arrow_assets,
+                            u.caster,
+                            t,
+                            BOW_RELEASE + STRAFE_GAP,
+                            flight,
+                        );
                     }
                 }
                 if u.skill == SkillId::ArrowShower {
                     let ring = Motion::Ring { from: 1.8, to: 1.5 };
-                    fx.spawn(&assets.ring, ground(target), BOW_RELEASE, flight + 0.35, ring, hue(SkillId::Mammonite) * 0.6);
+                    fx.spawn(
+                        &assets.ring,
+                        ground(target),
+                        BOW_RELEASE,
+                        flight + 0.35,
+                        ring,
+                        hue(SkillId::Mammonite) * 0.6,
+                    );
                 }
                 for &land in &times {
                     let (at, motion) = burst(target + Vec3::Y * CHEST, 0.7);
@@ -275,22 +332,49 @@ fn start_effects(
                 let size = if u.skill == SkillId::Steal { 0.6 } else { 1.2 };
                 let (at, motion) = burst(target + Vec3::Y * CHEST, size);
                 fx.spawn(&assets.orb, at.with_scale(Vec3::ZERO), land, 0.25, motion, color);
-                fx.spawn(&assets.ring, ground(target), land, 0.3, Motion::Ring { from: 0.2, to: size }, color * 0.7);
+                fx.spawn(
+                    &assets.ring,
+                    ground(target),
+                    land,
+                    0.3,
+                    Motion::Ring { from: 0.2, to: size },
+                    color * 0.7,
+                );
             }
             SkillId::Heal | SkillId::FirstAid | SkillId::Blessing | SkillId::IncreaseAgi | SkillId::LoudExclamation => {
                 let rings = if u.skill == SkillId::FirstAid { 1 } else { 3 };
                 for i in 0..rings {
-                    let rise = Motion::Rise { base: caster, radius: 0.7 };
-                    fx.spawn(&assets.ring, ground(caster).with_scale(Vec3::ZERO), i as f32 * 0.14, 0.8, rise, color);
+                    let rise = Motion::Rise {
+                        base: caster,
+                        radius: 0.7,
+                    };
+                    fx.spawn(
+                        &assets.ring,
+                        ground(caster).with_scale(Vec3::ZERO),
+                        i as f32 * 0.14,
+                        0.8,
+                        rise,
+                        color,
+                    );
                 }
-                fx.spawn(&assets.ring, ground(caster), 0.0, 0.5, Motion::Ring { from: 0.4, to: 1.3 }, color * 0.6);
+                fx.spawn(
+                    &assets.ring,
+                    ground(caster),
+                    0.0,
+                    0.5,
+                    Motion::Ring { from: 0.4, to: 1.3 },
+                    color * 0.6,
+                );
             }
             _ => {}
         }
         if u.skill != SkillId::PlayDead {
             commands.spawn((
                 Name::new("Skill Shout"),
-                Shout { owner: u.caster, age: 0.0 },
+                Shout {
+                    owner: u.caster,
+                    age: 0.0,
+                },
                 Text::new(format!("{}!!", u.skill.def().name)),
                 TextFont::from_font_size(17.0),
                 TextColor(Color::srgb(1.0, 0.96, 0.82)),
@@ -320,7 +404,13 @@ fn ease_out(t: f32) -> f32 {
 fn animate_effects(
     mut commands: Commands,
     time: Res<Time>,
-    mut effects: Query<(Entity, &mut Fx, &mut Transform, &mut Visibility, &MeshMaterial3d<StandardMaterial>)>,
+    mut effects: Query<(
+        Entity,
+        &mut Fx,
+        &mut Transform,
+        &mut Visibility,
+        &MeshMaterial3d<StandardMaterial>,
+    )>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     for (entity, mut fx, mut transform, mut visibility, material) in &mut effects {
@@ -391,7 +481,11 @@ fn animate_shouts(
             continue;
         }
         let rise = 0.35 * ease_out((shout.age / 0.4).min(1.0));
-        let Some(screen) = curve.to_viewport(camera, camera_transform, owner.translation + Vec3::Y * (OVERHEAD + rise)) else {
+        let Some(screen) = curve.to_viewport(
+            camera,
+            camera_transform,
+            owner.translation + Vec3::Y * (OVERHEAD + rise),
+        ) else {
             continue;
         };
         node.left = Val::Px(screen.x - 120.0);

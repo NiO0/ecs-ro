@@ -84,7 +84,10 @@ mod tests {
         let (o, d) = (Vec2::ZERO, Vec2::Y);
         assert!(touches_cone(o, d, HALF, 10.0, Vec2::new(0.0, 5.0), 0.4));
         assert!(!touches_cone(o, d, HALF, 10.0, Vec2::new(0.0, -5.0), 0.4));
-        assert!(!touches_cone(o, d, HALF, 10.0, Vec2::new(0.0, 11.0), 0.4), "out of range");
+        assert!(
+            !touches_cone(o, d, HALF, 10.0, Vec2::new(0.0, 11.0), 0.4),
+            "out of range"
+        );
     }
 
     #[test]
@@ -104,7 +107,10 @@ mod tests {
             (e(3), Vec2::new(5.0, 0.0), 0.4), // 90° off: not in the cone
             (e(4), Vec2::new(-0.5, 4.0), 0.4),
         ];
-        assert_eq!(cone_candidates(Vec2::ZERO, Vec2::Y, HALF, 10.0, units), vec![e(2), e(4), e(1)]);
+        assert_eq!(
+            cone_candidates(Vec2::ZERO, Vec2::Y, HALF, 10.0, units),
+            vec![e(2), e(4), e(1)]
+        );
     }
 
     #[test]

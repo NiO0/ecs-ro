@@ -21,19 +21,19 @@ use bevy::prelude::*;
 use leafwing_input_manager::prelude::*;
 
 pub use cast::{Casting, SkillDelay, SkillHit, SkillOrder, SkillUsed, Stole};
-pub use defs::{Learning, SkillId, SkillKind, Target, SKILLS};
+pub use defs::{Learning, SKILLS, SkillId, SkillKind, Target};
 
 use crate::click_move::MoveOrder;
 use crate::combat::{AttackOrder, Dead, Engaged, Swing};
 use crate::input::Action;
 use crate::loot::PickupOrder;
 use crate::message_log::LogMessage;
-use crate::movement::{apply_movement, Dash, MoveIntent, SimSystems};
-use crate::npc::dialogue::no_dialogue;
+use crate::movement::{Dash, MoveIntent, SimSystems, apply_movement};
 use crate::npc::TalkOrder;
-use crate::player::{player_move_intent, Player};
-use crate::progression::tables::Job;
+use crate::npc::dialogue::no_dialogue;
+use crate::player::{Player, player_move_intent};
 use crate::progression::Progress;
+use crate::progression::tables::Job;
 use crate::sprite3d::{RestAnimation, SpriteAnimation};
 use crate::stealth::Hiding;
 
@@ -225,7 +225,10 @@ fn toggle_sit(
             "Sitting needs Basic Skill level {SIT_LEVEL} (skill window: K)."
         )));
     } else if !anim.is_attacking() {
-        commands.entity(entity).insert(Sitting).remove::<(Busy, Swing, SkillOrder)>();
+        commands
+            .entity(entity)
+            .insert(Sitting)
+            .remove::<(Busy, Swing, SkillOrder)>();
         anim.play("sit");
     }
 }
@@ -371,14 +374,20 @@ mod tests {
 
         // Taken off the bar, it stays off when another skill is learned; the new one goes on.
         app.world_mut().resource_mut::<Hotbar>().0[0] = None;
-        app.world_mut().get_mut::<Skills>(player).unwrap().set(SkillId::PlayDead, 1);
+        app.world_mut()
+            .get_mut::<Skills>(player)
+            .unwrap()
+            .set(SkillId::PlayDead, 1);
         app.update();
         let bar = app.world().resource::<Hotbar>().0;
         assert_eq!(bar[0], Some(SkillId::PlayDead));
         assert!(!bar.contains(&Some(SkillId::FirstAid)));
 
         // Forgotten skills leave the bar.
-        app.world_mut().get_mut::<Skills>(player).unwrap().set(SkillId::PlayDead, 0);
+        app.world_mut()
+            .get_mut::<Skills>(player)
+            .unwrap()
+            .set(SkillId::PlayDead, 0);
         app.update();
         assert!(app.world().resource::<Hotbar>().0.iter().all(Option::is_none));
     }

@@ -6,14 +6,10 @@ use bevy::{mesh::VertexAttributeValues, prelude::*};
 /// from its dominant normal axis. Textures then keep a constant texel density on any box size
 /// and line up across neighbouring meshes. `origin` is the mesh's world position.
 pub fn with_world_uvs(mut mesh: Mesh, origin: Vec3, units_per_tile: f32) -> Mesh {
-    let (
-        Some(VertexAttributeValues::Float32x3(positions)),
-        Some(VertexAttributeValues::Float32x3(normals)),
-    ) = (
+    let (Some(VertexAttributeValues::Float32x3(positions)), Some(VertexAttributeValues::Float32x3(normals))) = (
         mesh.attribute(Mesh::ATTRIBUTE_POSITION),
         mesh.attribute(Mesh::ATTRIBUTE_NORMAL),
-    )
-    else {
+    ) else {
         return mesh;
     };
 

@@ -4,7 +4,7 @@
 
 use bevy::{light::NotShadowCaster, prelude::*};
 
-use crate::camera::{update_camera_rig, MainCamera};
+use crate::camera::{MainCamera, update_camera_rig};
 use crate::world_curve::WorldCurve;
 
 pub struct EffectsPlugin;
@@ -179,7 +179,11 @@ fn animate_rings(mut commands: Commands, time: Res<Time>, mut rings: Query<(Enti
     }
 }
 
-fn animate_lights(mut commands: Commands, time: Res<Time>, mut lights: Query<(Entity, &mut LevelLight, &mut PointLight)>) {
+fn animate_lights(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut lights: Query<(Entity, &mut LevelLight, &mut PointLight)>,
+) {
     for (entity, mut light, mut point) in &mut lights {
         light.age += time.delta_secs();
         let t = light.age / LIGHT_SECS;

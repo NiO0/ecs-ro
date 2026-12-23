@@ -8,16 +8,14 @@
 //! switches part, F9 / F10 switch to the head / weapon or close.
 
 use bevy::{prelude::*, window::PrimaryWindow};
-use bevy_egui::{egui, input::EguiWantsInput, EguiContexts, EguiPrimaryContextPass, EguiTextureHandle};
+use bevy_egui::{EguiContexts, EguiPrimaryContextPass, EguiTextureHandle, egui, input::EguiWantsInput};
 
-use crate::camera::{update_camera_rig, CameraRig, MainCamera};
+use crate::camera::{CameraRig, MainCamera, update_camera_rig};
 use crate::debug::ScriptedInputSystems;
 use crate::input::InputOverride;
 use crate::movement::{Dir8, Facing};
 use crate::player::Player;
-use crate::sprite3d::{
-    AnimationLocked, BodySheet, LayerRole, Part, SpriteAnimation, SpriteLayer, SpriteSheet, Views,
-};
+use crate::sprite3d::{AnimationLocked, BodySheet, LayerRole, Part, SpriteAnimation, SpriteLayer, SpriteSheet, Views};
 use crate::targeting::TargetingSystems;
 
 pub struct SpriteEditorPlugin;
@@ -33,7 +31,10 @@ impl Plugin for SpriteEditorPlugin {
                     .before(TargetingSystems)
                     .before(update_camera_rig),
             )
-            .add_systems(EguiPrimaryContextPass, editor_panel.run_if(|e: Res<SpriteEditor>| e.open));
+            .add_systems(
+                EguiPrimaryContextPass,
+                editor_panel.run_if(|e: Res<SpriteEditor>| e.open),
+            );
     }
 }
 
@@ -156,7 +157,11 @@ fn editor_keys(
     if keys.just_pressed(KeyCode::BracketLeft) {
         editor.frame = (editor.frame + count - 1) % count;
     }
-    let step = if keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]) { 5.0 } else { 1.0 };
+    let step = if keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]) {
+        5.0
+    } else {
+        1.0
+    };
     let nudge = [
         (KeyCode::ArrowLeft, Vec2::new(-1.0, 0.0)),
         (KeyCode::ArrowRight, Vec2::new(1.0, 0.0)),
@@ -197,7 +202,11 @@ fn drag_part(
         editor.drag_from = None;
         return;
     }
-    let real_cursor = if input_override.scripted_mouse { None } else { window.cursor_position() };
+    let real_cursor = if input_override.scripted_mouse {
+        None
+    } else {
+        window.cursor_position()
+    };
     let cursor = input_override.cursor.or(real_cursor);
     if mouse.just_pressed(MouseButton::Left) && !egui_input.is_some_and(|e| e.wants_any_pointer_input()) {
         mouse.clear_just_pressed(MouseButton::Left);
@@ -252,7 +261,11 @@ fn pose_player(
     }
     input_override.stick = Some(Vec2::ZERO);
     let (body, mut anim, mut facing) = player.into_inner();
-    let Some(views) = sheets.get(&body.0).and_then(|s| s.animation(&editor.anim)).map(|a| a.views) else {
+    let Some(views) = sheets
+        .get(&body.0)
+        .and_then(|s| s.animation(&editor.anim))
+        .map(|a| a.views)
+    else {
         return;
     };
     if anim.name != editor.anim || anim.frame != editor.frame || anim.speed != 0.0 {
@@ -303,8 +316,7 @@ fn editor_panel(
     let strip = sheet.strip(&editor.anim, editor.strip);
     let count = strip.map_or(1, |s| s.2 as usize);
     let mut key = sheet.attach_key(part, &editor.anim, editor.strip, editor.frame);
-    let previous =
-        (editor.frame > 0).then(|| sheet.attach_key(part, &editor.anim, editor.strip, editor.frame - 1));
+    let previous = (editor.frame > 0).then(|| sheet.attach_key(part, &editor.anim, editor.strip, editor.frame - 1));
     let save_path = sheet.attachment_path(part).to_string();
 
     let original = key;
@@ -374,7 +386,10 @@ fn editor_panel(
             ui.label("Image:");
             egui::ScrollArea::vertical().max_height(150.0).show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    if ui.add(egui::Button::new(none_label).selected(key.frame.is_none())).clicked() {
+                    if ui
+                        .add(egui::Button::new(none_label).selected(key.frame.is_none()))
+                        .clicked()
+                    {
                         key.frame = None;
                     }
                     let Some(texture) = texture else {

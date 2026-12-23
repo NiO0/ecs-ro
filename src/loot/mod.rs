@@ -12,7 +12,7 @@ mod item;
 mod ui;
 
 pub use inventory::{Inventory, ItemStack};
-pub use item::{item_path, validate as validate_item, ItemDef, Look, WeaponDef};
+pub use item::{ItemDef, Look, WeaponDef, item_path, validate as validate_item};
 
 use bevy::{
     camera::visibility::NoFrustumCulling, ecs::system::SystemParam, light::NotShadowCaster,
@@ -21,23 +21,25 @@ use bevy::{
 use bevy_egui::input::EguiWantsInput;
 use leafwing_input_manager::prelude::*;
 
-use crate::world_curve::WorldCurve;
-use crate::camera::{update_camera_rig, MainCamera};
+use crate::camera::{MainCamera, update_camera_rig};
 use crate::combat::{AttackOrder, Dead, Engaged, Stats, Swing};
-use crate::input::{pointer_over_panel, Action, BlocksWorldPointer, InputOverride};
-use crate::level::{walk_grid::WalkGrid, LevelScoped};
+use crate::input::{Action, BlocksWorldPointer, InputOverride, pointer_over_panel};
+use crate::level::{LevelScoped, walk_grid::WalkGrid};
 use crate::message_log::LogMessage;
 use crate::mobs::{Dying, Mob, MobDef};
-use crate::movement::{cell_center_2d, follow_path, into_waypoints, Dir8, Facing, MoveIntent, Mover, SimPosition, SimSystems};
+use crate::movement::{
+    Dir8, Facing, MoveIntent, Mover, SimPosition, SimSystems, cell_center_2d, follow_path, into_waypoints,
+};
 use crate::net::NetRole;
-use crate::player::{player_move_intent, Player};
+use crate::npc::{GameplayInput, HoveredNpc, NpcSystems, dialogue::no_dialogue};
+use crate::player::{Player, player_move_intent};
 use crate::rng::GameRng;
 use crate::sprite3d::{
-    billboard_axes, blob_shadow, quad_mesh, sprite_material, BlobShadowAssets, RestAnimation, SpriteAnimation,
-    SpriteQuad,
+    BlobShadowAssets, RestAnimation, SpriteAnimation, SpriteQuad, billboard_axes, blob_shadow, quad_mesh,
+    sprite_material,
 };
-use crate::npc::{dialogue::no_dialogue, GameplayInput, HoveredNpc, NpcSystems};
-use crate::targeting::{point_in_quad, Hovered, TargetingSystems};
+use crate::targeting::{Hovered, TargetingSystems, point_in_quad};
+use crate::world_curve::WorldCurve;
 
 pub struct LootPlugin;
 
@@ -54,13 +56,13 @@ impl Plugin for LootPlugin {
                 Update,
                 (
                     (
-                    update_item_hover.in_set(ItemHoverSystems),
-                    (click_items, loot_button, toggle_auto_loot).run_if(no_dialogue),
-                )
-                    .chain()
-                    .in_set(GameplayInput)
-                    .after(TargetingSystems)
-                    .after(NpcSystems),
+                        update_item_hover.in_set(ItemHoverSystems),
+                        (click_items, loot_button, toggle_auto_loot).run_if(no_dialogue),
+                    )
+                        .chain()
+                        .in_set(GameplayInput)
+                        .after(TargetingSystems)
+                        .after(NpcSystems),
                     (animate_ground_items, expire_ground_items, draw_item_icons)
                         .chain()
                         .after(update_camera_rig),
@@ -258,7 +260,9 @@ fn drop_loot(
                 log.write(LogMessage::loot(format!("You got {} x 1 (auto-loot)", item_def.name)));
                 continue;
             }
-            log.write(LogMessage::warn("You cannot carry more items because you are overweight."));
+            log.write(LogMessage::warn(
+                "You cannot carry more items because you are overweight.",
+            ));
         }
         let landing = landing_spot(corpse, grid.as_deref(), &mut rng);
         let ground = spawner.spawn(&mut commands, item.clone(), item_def, 1, corpse, landing, GROUND_SECS);
@@ -313,7 +317,11 @@ fn expire_ground_items(
             continue;
         }
         let shown = item.expires_in > BLINK_SECS || (item.expires_in * 4.0).fract() > 0.35;
-        visibility.set_if_neq(if shown { Visibility::Inherited } else { Visibility::Hidden });
+        visibility.set_if_neq(if shown {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
     }
 }
 
@@ -338,7 +346,10 @@ fn draw_item_icons(
         let half = right * size.x / 2.0;
         let top = up * size.y;
         quad.corners = [-half, half, half + top, -half + top];
-        let _ = meshes.insert(mesh.id(), quad_mesh(quad.corners, [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]]));
+        let _ = meshes.insert(
+            mesh.id(),
+            quad_mesh(quad.corners, [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]]),
+        );
     }
 }
 
@@ -364,7 +375,11 @@ fn update_item_hover(
     {
         return;
     }
-    let real_cursor = if input_override.scripted_mouse { None } else { window.cursor_position() };
+    let real_cursor = if input_override.scripted_mouse {
+        None
+    } else {
+        window.cursor_position()
+    };
     let Some(cursor) = input_override.cursor.or(real_cursor) else {
         return;
     };
@@ -520,7 +535,9 @@ fn walk_to_pickup(
             if inventory.fits(&ground_item.item, ground_item.qty, inventory.capacity(stats), &items) {
                 requests.write(PickupRequest { item: order.item });
             } else {
-                log.write(LogMessage::warn("You cannot carry more items because you are overweight."));
+                log.write(LogMessage::warn(
+                    "You cannot carry more items because you are overweight.",
+                ));
             }
             return;
         }
@@ -531,7 +548,9 @@ fn walk_to_pickup(
                 log.write(LogMessage::loot(format!("You got {} x {}", def.name, ground_item.qty)));
             }
             Err(_) => {
-                log.write(LogMessage::warn("You cannot carry more items because you are overweight."));
+                log.write(LogMessage::warn(
+                    "You cannot carry more items because you are overweight.",
+                ));
             }
         }
         return;
@@ -540,7 +559,11 @@ fn walk_to_pickup(
         && let Some(grid) = &grid
     {
         order.planned = true;
-        let path = grid.find_path(WalkGrid::cell_at(here), WalkGrid::cell_at(transform.translation.xz()), 60);
+        let path = grid.find_path(
+            WalkGrid::cell_at(here),
+            WalkGrid::cell_at(transform.translation.xz()),
+            60,
+        );
         order.path = path.map(into_waypoints).unwrap_or_default();
     }
     intent.0 = follow_path(&mut order.path, here, mover.speed * time.delta_secs());
@@ -579,8 +602,15 @@ fn drop_simulator(
                 format!("{name} {got} (expected {expected:.0})")
             })
             .collect();
-        let report = if report.is_empty() { "no drops".to_string() } else { report.join(", ") };
-        log.write(LogMessage::info(format!("{} x {SIMULATED_KILLS} kills: {report}", def.name)));
+        let report = if report.is_empty() {
+            "no drops".to_string()
+        } else {
+            report.join(", ")
+        };
+        log.write(LogMessage::info(format!(
+            "{} x {SIMULATED_KILLS} kills: {report}",
+            def.name
+        )));
     }
 }
 
@@ -601,10 +631,22 @@ mod tests {
             })
         };
         let table = [
-            DropEntry { item: item(), chance: 7000 },
-            DropEntry { item: item(), chance: 100 },
-            DropEntry { item: item(), chance: 0 },
-            DropEntry { item: item(), chance: 10_000 },
+            DropEntry {
+                item: item(),
+                chance: 7000,
+            },
+            DropEntry {
+                item: item(),
+                chance: 100,
+            },
+            DropEntry {
+                item: item(),
+                chance: 0,
+            },
+            DropEntry {
+                item: item(),
+                chance: 10_000,
+            },
         ];
         let mut rng = GameRng::seeded(7);
         let mut counts = [0u32; 4];
@@ -628,7 +670,7 @@ mod tests {
     use bevy::ecs::system::RunSystemOnce;
 
     use crate::combat::Stats;
-    use crate::mobs::{kill, Aggro};
+    use crate::mobs::{Aggro, kill};
     use crate::movement::Dir8;
 
     const STATS: Stats = Stats {
@@ -703,7 +745,11 @@ mod tests {
             special: None,
         });
         app.world_mut()
-            .spawn((Mob { def, spawner: None }, SimPosition::at(at), SpriteAnimation::new("idle")))
+            .spawn((
+                Mob { def, spawner: None },
+                SimPosition::at(at),
+                SpriteAnimation::new("idle"),
+            ))
             .id()
     }
 
@@ -722,7 +768,10 @@ mod tests {
                 Player,
                 STATS,
                 Inventory::default(),
-                Mover { speed: 6.0, radius: 0.35 },
+                Mover {
+                    speed: 6.0,
+                    radius: 0.35,
+                },
                 SimPosition::at(at),
                 MoveIntent::default(),
                 Facing(Dir8::S),
@@ -741,7 +790,10 @@ mod tests {
 
     fn log_lines(app: &App) -> Vec<String> {
         let messages = app.world().resource::<Messages<LogMessage>>();
-        messages.iter_current_update_messages().map(|m| m.text.clone()).collect()
+        messages
+            .iter_current_update_messages()
+            .map(|m| m.text.clone())
+            .collect()
     }
 
     #[test]
@@ -763,7 +815,10 @@ mod tests {
         // It lands on the corpse's cell or a neighbour.
         let mut arcs = app.world_mut().query::<&PopArc>();
         let landing = arcs.single(app.world()).unwrap().to.xz();
-        assert!((landing - corpse).abs().max_element() <= 1.0 + 0.2 + f32::EPSILON, "{landing}");
+        assert!(
+            (landing - corpse).abs().max_element() <= 1.0 + 0.2 + f32::EPSILON,
+            "{landing}"
+        );
     }
 
     #[test]
@@ -779,8 +834,15 @@ mod tests {
         assert!(ground_items(&mut app).is_empty());
         let inventory = app.world().get::<Inventory>(player).unwrap();
         assert_eq!(inventory.stacks.len(), 1);
-        assert_eq!((inventory.stacks[0].item.clone(), inventory.stacks[0].qty), (jellopy, 1));
-        assert!(log_lines(&app).iter().any(|l| l.contains("Jellopy")), "{:?}", log_lines(&app));
+        assert_eq!(
+            (inventory.stacks[0].item.clone(), inventory.stacks[0].qty),
+            (jellopy, 1)
+        );
+        assert!(
+            log_lines(&app).iter().any(|l| l.contains("Jellopy")),
+            "{:?}",
+            log_lines(&app)
+        );
     }
 
     #[test]
@@ -825,7 +887,11 @@ mod tests {
         assert!(app.world().get::<PickupOrder>(player).is_none(), "order done");
         let inventory = app.world().get::<Inventory>(player).unwrap();
         assert_eq!(inventory.stacks[0].qty, 2);
-        assert_eq!(app.world().get::<Facing>(player).unwrap().0, Dir8::E, "turns to the item");
+        assert_eq!(
+            app.world().get::<Facing>(player).unwrap().0,
+            Dir8::E,
+            "turns to the item"
+        );
     }
 
     #[test]
@@ -870,7 +936,10 @@ mod tests {
 
         kill_monster(&mut app, monster);
 
-        assert!(ground_items(&mut app).is_empty(), "the host's drops arrive over the network");
+        assert!(
+            ground_items(&mut app).is_empty(),
+            "the host's drops arrive over the network"
+        );
     }
 
     #[test]

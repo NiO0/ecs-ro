@@ -20,18 +20,18 @@ use bevy::{light::NotShadowCaster, prelude::*, ui::RelativeCursorPosition, windo
 use bevy_egui::input::EguiWantsInput;
 use leafwing_input_manager::prelude::*;
 
-pub use cone::{cone_candidates, point_in_quad};
 use cone::cycle;
+pub use cone::{cone_candidates, point_in_quad};
 
-use crate::world_curve::{Flat, WorldCurve};
-use crate::camera::{update_camera_rig, CameraRig, MainCamera};
+use crate::camera::{CameraRig, MainCamera, update_camera_rig};
 use crate::combat::{AttackOrder, Dead, Engaged, Health};
-use crate::input::{pointer_over_panel, Action, BlocksWorldPointer, InputOverride};
+use crate::input::{Action, BlocksWorldPointer, InputOverride, pointer_over_panel};
 use crate::mobs::{Dying, Mob};
 use crate::movement::{Facing, Mover, SimPosition};
 use crate::npc::dialogue::no_dialogue;
 use crate::player::Player;
 use crate::sprite3d::{RestAnimation, SpriteQuad};
+use crate::world_curve::{Flat, WorldCurve};
 
 pub struct TargetingPlugin;
 
@@ -41,7 +41,9 @@ impl Plugin for TargetingPlugin {
             .add_systems(Startup, (spawn_markers, spawn_aim_indicator, spawn_target_frame))
             .add_systems(
                 Update,
-                (update_hover, update_targeting.run_if(no_dialogue)).chain().in_set(TargetingSystems),
+                (update_hover, update_targeting.run_if(no_dialogue))
+                    .chain()
+                    .in_set(TargetingSystems),
             )
             .add_systems(
                 Update,
@@ -95,7 +97,11 @@ fn update_hover(
     if egui_input.is_some_and(|e| e.wants_any_pointer_input()) || pointer_over_panel(&input_override, &panels) {
         return;
     }
-    let real_cursor = if input_override.scripted_mouse { None } else { window.cursor_position() };
+    let real_cursor = if input_override.scripted_mouse {
+        None
+    } else {
+        window.cursor_position()
+    };
     let Some(cursor) = input_override.cursor.or(real_cursor) else {
         return;
     };
@@ -175,7 +181,10 @@ fn update_targeting(
     }
 
     // L1 / R1: cycle through the cone (last aim, or facing if never aimed).
-    let step = match (actions.just_pressed(&Action::TargetPrev), actions.just_pressed(&Action::TargetNext)) {
+    let step = match (
+        actions.just_pressed(&Action::TargetPrev),
+        actions.just_pressed(&Action::TargetNext),
+    ) {
         (true, false) => -1,
         (false, true) => 1,
         _ => 0,
@@ -284,28 +293,37 @@ fn place_markers(
     player: Single<(&Targeting, Option<&AttackOrder>), With<Player>>,
     units: Query<(&Transform, &Mover), Without<TargetRing>>,
     mut target_ring: Single<
-        (&mut Transform, &mut Visibility, &mut MeshMaterial3d<StandardMaterial>, &TargetRing),
+        (
+            &mut Transform,
+            &mut Visibility,
+            &mut MeshMaterial3d<StandardMaterial>,
+            &TargetRing,
+        ),
         (Without<HoverRing>, Without<Mover>),
     >,
     mut hover_ring: Single<(&mut Transform, &mut Visibility), (With<HoverRing>, Without<Mover>)>,
 ) {
     // Annulus meshes lie in XY; this lays them on the ground.
     let flat = Quat::from_rotation_x(-FRAC_PI_2);
-    let place = |marker: &mut (Mut<Transform>, Mut<Visibility>), unit: Option<Entity>, pulse: f32| {
-        match unit.and_then(|u| units.get(u).ok()) {
-            Some((transform, mover)) => {
-                *marker.0 = Transform::from_translation(transform.translation + Vec3::Y * 0.02)
-                    .with_rotation(flat)
-                    .with_scale(Vec3::splat((mover.radius + 0.4) * pulse));
-                *marker.1 = Visibility::Visible;
-            }
-            None => *marker.1 = Visibility::Hidden,
+    let place = |marker: &mut (Mut<Transform>, Mut<Visibility>), unit: Option<Entity>, pulse: f32| match unit
+        .and_then(|u| units.get(u).ok())
+    {
+        Some((transform, mover)) => {
+            *marker.0 = Transform::from_translation(transform.translation + Vec3::Y * 0.02)
+                .with_rotation(flat)
+                .with_scale(Vec3::splat((mover.radius + 0.4) * pulse));
+            *marker.1 = Visibility::Visible;
         }
+        None => *marker.1 = Visibility::Hidden,
     };
     let (targeting, order) = *player;
     let pulse = 1.0 + 0.06 * (time.elapsed_secs() * 6.0).sin();
     let (transform, visibility, material, ring) = &mut *target_ring;
-    place(&mut (transform.reborrow(), visibility.reborrow()), targeting.target, pulse);
+    place(
+        &mut (transform.reborrow(), visibility.reborrow()),
+        targeting.target,
+        pulse,
+    );
     let attacking = order.is_some_and(|o| Some(o.target) == targeting.target);
     let wanted = if attacking { &ring.attacking } else { &ring.choosing };
     if material.0 != *wanted {
@@ -398,12 +416,20 @@ fn update_aim_indicator(
     // Turn so the indicator's forward (-Z) points along the aim, smoothly.
     let goal = Quat::from_rotation_y((-aim.x).atan2(-aim.y));
     let snap = indicator.shown >= AIM_INDICATOR_SECS && *visibility == Visibility::Hidden;
-    let turn = if snap { 1.0 } else { 1.0 - (-18.0 * time.delta_secs()).exp() };
+    let turn = if snap {
+        1.0
+    } else {
+        1.0 - (-18.0 * time.delta_secs()).exp()
+    };
     transform.rotation = transform.rotation.slerp(goal, turn);
     transform.translation = player_transform.translation;
 
     let alpha = (indicator.shown / AIM_FADE_SECS).min(1.0) * 0.85;
-    *visibility = if alpha > 0.0 { Visibility::Visible } else { Visibility::Hidden };
+    *visibility = if alpha > 0.0 {
+        Visibility::Visible
+    } else {
+        Visibility::Hidden
+    };
     if let Some(mut material) = materials.get_mut(&indicator.material)
         && (material.base_color.alpha() - alpha).abs() > 0.01
     {

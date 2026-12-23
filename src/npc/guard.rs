@@ -16,12 +16,12 @@
 
 use bevy::prelude::*;
 
-use super::{dialogue::ActiveDialogue, Npc};
-use crate::combat::{formulas::Combatant, melee_reach, AttackCooldown, Engaged};
+use super::{Npc, dialogue::ActiveDialogue};
 use crate::combat::formulas::{Size, Stats, WeaponKind};
+use crate::combat::{AttackCooldown, Engaged, formulas::Combatant, melee_reach};
 use crate::level::walk_grid::WalkGrid;
 use crate::mobs::{Dying, Mob};
-use crate::movement::{cell_center_2d, follow_path, into_waypoints, Dir8, Facing, MoveIntent, Mover, SimPosition};
+use crate::movement::{Dir8, Facing, MoveIntent, Mover, SimPosition, cell_center_2d, follow_path, into_waypoints};
 
 /// A guard's post and temper, from the level file.
 #[derive(Debug, Clone, Copy)]

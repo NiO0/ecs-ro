@@ -74,25 +74,31 @@ pub fn sync_role_bubbles(
     camera: Single<(&Camera, &GlobalTransform), With<MainCamera>>,
     curve: Res<WorldCurve>,
     player: Option<Single<&SimPosition, With<Player>>>,
-    npcs: Query<(Entity, &NpcRole, &Transform, &SimPosition, Has<HasRoleBubble>, Has<Shrouded>)>,
+    npcs: Query<(
+        Entity,
+        &NpcRole,
+        &Transform,
+        &SimPosition,
+        Has<HasRoleBubble>,
+        Has<Shrouded>,
+    )>,
     mut bubbles: Query<(Entity, &RoleBubble, &mut Node, &mut Visibility)>,
 ) {
     let size = BUBBLE_PX * SCALE;
     for (entity, role, _, _, has_bubble, _) in &npcs {
         if !has_bubble {
-            commands
-                .spawn((
-                    Name::new("Role Bubble"),
-                    RoleBubble { owner: entity },
-                    ImageNode::new(asset_server.load(role.icon())),
-                    Node {
-                        position_type: PositionType::Absolute,
-                        width: Val::Px(size.x),
-                        height: Val::Px(size.y),
-                        ..default()
-                    },
-                    Visibility::Hidden,
-                ));
+            commands.spawn((
+                Name::new("Role Bubble"),
+                RoleBubble { owner: entity },
+                ImageNode::new(asset_server.load(role.icon())),
+                Node {
+                    position_type: PositionType::Absolute,
+                    width: Val::Px(size.x),
+                    height: Val::Px(size.y),
+                    ..default()
+                },
+                Visibility::Hidden,
+            ));
             commands.entity(entity).insert(HasRoleBubble);
         }
     }
@@ -107,7 +113,11 @@ pub fn sync_role_bubbles(
         let near = player.is_some_and(|p| p.distance(pos.current) <= SHOW_RANGE);
         let screen = curve.to_viewport(camera, camera_transform, transform.translation + Vec3::Y * HEAD_HEIGHT);
         let shown = near && !shrouded && screen.is_some();
-        visibility.set_if_neq(if shown { Visibility::Inherited } else { Visibility::Hidden });
+        visibility.set_if_neq(if shown {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
         if let Some(screen) = screen {
             // A slow bob, out of step between NPCs.
             let bob = (time.elapsed_secs() * 2.4 + (bubble.owner.to_bits() % 97) as f32 * 1.7).sin() * 2.0;

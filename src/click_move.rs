@@ -8,17 +8,17 @@ use std::f32::consts::FRAC_PI_2;
 use bevy::{light::NotShadowCaster, prelude::*, ui::RelativeCursorPosition, window::PrimaryWindow};
 use bevy_egui::input::EguiWantsInput;
 
-use crate::world_curve::{Flat, WorldCurve};
 use crate::camera::MainCamera;
 use crate::combat::{AttackOrder, Dead, Engaged, Swing};
-use crate::input::{pointer_over_panel, BlocksWorldPointer, InputOverride};
+use crate::input::{BlocksWorldPointer, InputOverride, pointer_over_panel};
 use crate::level::walk_grid::WalkGrid;
 use crate::loot::{HoveredItem, ItemHoverSystems, PickupOrder};
-use crate::movement::{follow_path, into_waypoints, MoveIntent, Mover, SimPosition, SimSystems};
-use crate::npc::{dialogue::no_dialogue, GameplayInput, HoveredNpc, NpcSystems, TalkOrder};
-use crate::player::{player_move_intent, Player};
+use crate::movement::{MoveIntent, Mover, SimPosition, SimSystems, follow_path, into_waypoints};
+use crate::npc::{GameplayInput, HoveredNpc, NpcSystems, TalkOrder, dialogue::no_dialogue};
+use crate::player::{Player, player_move_intent};
 use crate::sprite3d::{RestAnimation, SpriteAnimation};
 use crate::targeting::{Hovered, TargetingSystems};
+use crate::world_curve::{Flat, WorldCurve};
 
 pub struct ClickMovePlugin;
 
@@ -131,7 +131,8 @@ fn click_ground(
     };
     // A click on a monster, NPC or item, or on a panel, isn't a walk.
     let over_something = hovered_mob.0.is_some() || hovered_npc.0.is_some() || hovered_item.0.is_some();
-    let over_ui = egui_input.is_some_and(|e| e.wants_any_pointer_input()) || pointer_over_panel(&input_override, &panels);
+    let over_ui =
+        egui_input.is_some_and(|e| e.wants_any_pointer_input()) || pointer_over_panel(&input_override, &panels);
     if mouse.just_pressed(MouseButton::Left) {
         *holding = !over_something && !over_ui;
         *retarget = 0.0;
@@ -149,7 +150,11 @@ fn click_ground(
     }
     *retarget = HOLD_RETARGET_SECS;
 
-    let real_cursor = if input_override.scripted_mouse { None } else { window.cursor_position() };
+    let real_cursor = if input_override.scripted_mouse {
+        None
+    } else {
+        window.cursor_position()
+    };
     let Some(cursor) = input_override.cursor.or(real_cursor) else {
         return;
     };
@@ -179,7 +184,11 @@ fn click_ground(
     let (transform, click_marker, visibility) = &mut *marker;
     let spot = crate::level::cell_center(cell) + Vec3::Y * (grid.cell_height(cell) + 0.03);
     transform.translation = spot;
-    click_marker.age = if mouse.just_pressed(MouseButton::Left) { 0.0 } else { click_marker.age.min(0.2) };
+    click_marker.age = if mouse.just_pressed(MouseButton::Left) {
+        0.0
+    } else {
+        click_marker.age.min(0.2)
+    };
     visibility.set_if_neq(Visibility::Visible);
 }
 
@@ -225,7 +234,11 @@ struct ClickMarker {
     material: Handle<StandardMaterial>,
 }
 
-fn setup_marker(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
+fn setup_marker(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
     let material = materials.add(StandardMaterial {
         base_color: Color::srgba(1.0, 1.0, 1.0, 0.0),
         unlit: true,
@@ -277,7 +290,10 @@ mod tests {
         grid.block_rect(IVec2::new(0, 0), IVec2::new(2, 1));
         assert_eq!(destination(&grid, IVec2::new(3, 3)), Some(IVec2::new(3, 3)));
         let near = destination(&grid, IVec2::new(0, 0)).unwrap();
-        assert!(grid.is_walkable(near) && (near - IVec2::ZERO).length_squared() == 1, "{near}");
+        assert!(
+            grid.is_walkable(near) && (near - IVec2::ZERO).length_squared() == 1,
+            "{near}"
+        );
         let mut walled = WalkGrid::new(IVec2::splat(-5), IVec2::splat(10));
         walled.block_rect(IVec2::splat(-5), IVec2::splat(10));
         assert_eq!(destination(&walled, IVec2::ZERO), None);

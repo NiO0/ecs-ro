@@ -21,17 +21,17 @@ use std::collections::HashMap;
 
 use bevy::prelude::*;
 
-use super::{random_walkable_cell, Aggro, Dying, Mob, MobDef, Special, SpecialKind};
-use crate::combat::{melee_reach, AttackCooldown, DamageDealt, Dead, Engaged, Health};
+use super::{Aggro, Dying, Mob, MobDef, Special, SpecialKind, random_walkable_cell};
+use crate::combat::{AttackCooldown, DamageDealt, Dead, Engaged, Health, melee_reach};
 use crate::level::walk_grid::{MonsterGrid, WalkGrid};
 use crate::movement::{
-    cell_center_2d, follow_path, into_waypoints, Dash, Dir8, Facing, MoveIntent, Mover, SimPosition, SimSystems,
+    Dash, Dir8, Facing, MoveIntent, Mover, SimPosition, SimSystems, cell_center_2d, follow_path, into_waypoints,
 };
-use crate::net::{has_authority, RemotePlayer};
+use crate::net::{RemotePlayer, has_authority};
 use crate::player::Player;
 use crate::rng::GameRng;
 use crate::skills::PlayingDead;
-use crate::stealth::{Concealed, COVER_SIGHT};
+use crate::stealth::{COVER_SIGHT, Concealed};
 
 pub struct AiPlugin;
 
@@ -74,7 +74,10 @@ pub enum BrainState {
 impl BrainState {
     /// Not fighting anyone: going about its business.
     pub fn calm(self) -> bool {
-        matches!(self, BrainState::Idle | BrainState::Wander | BrainState::Alert(_) | BrainState::Return)
+        matches!(
+            self,
+            BrainState::Idle | BrainState::Wander | BrainState::Alert(_) | BrainState::Return
+        )
     }
 }
 
@@ -281,7 +284,11 @@ fn think(
     // Someone playing dead (see `skills`) isn't worth a look.
     players: Query<
         (Entity, &SimPosition, Option<&Concealed>),
-        (Or<(With<Player>, With<RemotePlayer>)>, Without<Dead>, Without<PlayingDead>),
+        (
+            Or<(With<Player>, With<RemotePlayer>)>,
+            Without<Dead>,
+            Without<PlayingDead>,
+        ),
     >,
     mut mobs: Query<
         (
@@ -300,9 +307,14 @@ fn think(
     let dt = time.delta_secs();
 
     // Where every monster stands and which cell each chaser has claimed, so they spread out.
-    let cells: Vec<(Entity, IVec2)> = mobs.iter().map(|(e, _, (_, pos, ..), ..)| (e, WalkGrid::cell_at(pos.current))).collect();
-    let mut claims: HashMap<IVec2, Entity> =
-        mobs.iter().filter_map(|(e, _, _, brain, _)| brain.goal.map(|g| (g, e))).collect();
+    let cells: Vec<(Entity, IVec2)> = mobs
+        .iter()
+        .map(|(e, _, (_, pos, ..), ..)| (e, WalkGrid::cell_at(pos.current)))
+        .collect();
+    let mut claims: HashMap<IVec2, Entity> = mobs
+        .iter()
+        .filter_map(|(e, _, _, brain, _)| brain.goal.map(|g| (g, e)))
+        .collect();
     // Pack calls this step: (kind, where, target).
     let mut calls: Vec<(AssetId<MobDef>, Vec2, Entity)> = Vec::new();
 
@@ -322,9 +334,10 @@ fn think(
         let cell = WalkGrid::cell_at(here);
         let step = mover.speed * dt;
         let sees = |target: Entity, facing: Dir8| {
-            players.get(target).ok().filter(|(_, p, c)| {
-                perceives(here, facing, def.view_range, def.detects_hidden, p.current, c.copied())
-            })
+            players
+                .get(target)
+                .ok()
+                .filter(|(_, p, c)| perceives(here, facing, def.view_range, def.detects_hidden, p.current, c.copied()))
         };
 
         // Calm monsters: an aggressive one notices players it can see, and goes to look at a fight
@@ -332,7 +345,16 @@ fn think(
         if brain.state.calm() || matches!(brain.state, BrainState::Search(_)) {
             let seen = players
                 .iter()
-                .filter(|(_, p, c)| perceives(here, facing.0, def.view_range, def.detects_hidden, p.current, c.copied()))
+                .filter(|(_, p, c)| {
+                    perceives(
+                        here,
+                        facing.0,
+                        def.view_range,
+                        def.detects_hidden,
+                        p.current,
+                        c.copied(),
+                    )
+                })
                 .min_by(|a, b| a.1.current.distance(here).total_cmp(&b.1.current.distance(here)));
             match (def.aggro, seen, brain.state) {
                 (_, Some((target, ..)), BrainState::Search(lost)) if target == lost => brain.chase(target),
@@ -349,7 +371,8 @@ fn think(
         }
 
         // A coward runs when badly hurt.
-        if let (Some(share), BrainState::Chase(target) | BrainState::Skirmish(target, _)) = (def.flee_below, brain.state)
+        if let (Some(share), BrainState::Chase(target) | BrainState::Skirmish(target, _)) =
+            (def.flee_below, brain.state)
             && health.current as f32 <= health.max as f32 * share
             && brain.flee_ready <= 0.0
         {
@@ -490,7 +513,10 @@ fn think(
                     && rng.unit() < SKIRMISH_CHANCE
                 {
                     let away = (here - t).normalize_or(Vec2::X);
-                    commands.entity(me).try_insert(Dash { velocity: away * 7.0, remaining: SKIRMISH_HOP });
+                    commands.entity(me).try_insert(Dash {
+                        velocity: away * 7.0,
+                        remaining: SKIRMISH_HOP,
+                    });
                     let side = if rng.unit() < 0.5 { 1.0 } else { -1.0 };
                     brain.state = BrainState::Skirmish(target, side);
                     brain.timer = rng.range_f32(0.8, 1.4);
@@ -498,7 +524,9 @@ fn think(
                     continue;
                 }
                 // Another monster got to this cell first: find another spot.
-                let crowded = cells.iter().any(|&(e, at)| e != me && at == cell && e.index() < me.index());
+                let crowded = cells
+                    .iter()
+                    .any(|&(e, at)| e != me && at == cell && e.index() < me.index());
                 let reach = melee_reach(engaged == Some(&Engaged(target)));
                 if distance <= reach && !crowded {
                     brain.path.clear();
@@ -555,12 +583,21 @@ fn think(
                     }
                     SpecialKind::Leap => {
                         let distance = to_spot.length();
-                        (to_spot.normalize_or(Vec2::X) * (distance / LEAP_SECS).max(1.0), distance)
+                        (
+                            to_spot.normalize_or(Vec2::X) * (distance / LEAP_SECS).max(1.0),
+                            distance,
+                        )
                     }
                 };
-                commands.entity(me).try_insert(Dash { velocity, remaining: distance });
+                commands.entity(me).try_insert(Dash {
+                    velocity,
+                    remaining: distance,
+                });
                 if special.kind == SpecialKind::Leap {
-                    commands.entity(me).try_insert(Leaping { distance, height: LEAP_HEIGHT });
+                    commands.entity(me).try_insert(Leaping {
+                        distance,
+                        height: LEAP_HEIGHT,
+                    });
                 }
                 brain.state = BrainState::Special(target);
                 brain.timer = 2.0;
@@ -579,7 +616,11 @@ fn think(
                     // Strike whoever the lunge passes through, each once.
                     for (player, p, _) in &players {
                         if p.current.distance(here) <= LUNGE_WIDTH && !brain.struck.contains(&player) {
-                            strikes.write(SpecialStrike { attacker: me, target: player, power: special.power });
+                            strikes.write(SpecialStrike {
+                                attacker: me,
+                                target: player,
+                                power: special.power,
+                            });
                             brain.struck.push(player);
                         }
                     }
@@ -591,7 +632,11 @@ fn think(
                     commands.entity(me).remove::<Leaping>();
                     for (player, p, _) in &players {
                         if p.current.distance(here) <= LEAP_RADIUS {
-                            strikes.write(SpecialStrike { attacker: me, target: player, power: special.power });
+                            strikes.write(SpecialStrike {
+                                attacker: me,
+                                target: player,
+                                power: special.power,
+                            });
                         }
                     }
                 }
@@ -649,7 +694,9 @@ fn expose(commands: &mut Commands, me: Entity, brain: &mut Brain, target: Entity
     if special.exposed > 0.0 {
         brain.state = BrainState::Exposed(target);
         brain.timer = special.exposed;
-        commands.entity(me).try_insert(Exposed { bonus: special.exposed_bonus });
+        commands.entity(me).try_insert(Exposed {
+            bonus: special.exposed_bonus,
+        });
     } else {
         brain.chase(target);
     }

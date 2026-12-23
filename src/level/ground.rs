@@ -42,7 +42,9 @@ pub fn classify(material: &str) -> Option<Ground> {
         Some(Ground::Cloth)
     } else if has(&["plank", "wood", "deck", "bridge", "crate"]) {
         Some(Ground::Wood)
-    } else if has(&["stone", "rock", "brick", "cobble", "tile", "plaza", "slab", "pave", "marble", "castle"]) {
+    } else if has(&[
+        "stone", "rock", "brick", "cobble", "tile", "plaza", "slab", "pave", "marble", "castle",
+    ]) {
         Some(Ground::Stone)
     } else if has(&["dirt", "path", "mud", "soil", "sand", "gravel"]) {
         Some(Ground::Dirt)
@@ -148,8 +150,11 @@ fn for_each_primitive(
     meshes: &Assets<Mesh>,
     mut visit: impl FnMut(Affine3A, &Mesh, &str, &str),
 ) {
-    let names: HashMap<AssetId<GltfMaterial>, &str> =
-        gltf.named_materials.iter().map(|(name, handle)| (handle.id(), name.as_ref())).collect();
+    let names: HashMap<AssetId<GltfMaterial>, &str> = gltf
+        .named_materials
+        .iter()
+        .map(|(name, handle)| (handle.id(), name.as_ref()))
+        .collect();
     let children: HashSet<AssetId<GltfNode>> = gltf
         .nodes
         .iter()
@@ -171,7 +176,12 @@ fn for_each_primitive(
             && let Some(mesh) = node.mesh.as_ref().and_then(|m| gltf_meshes.get(m))
         {
             for primitive in &mesh.primitives {
-                let material = primitive.material.as_ref().and_then(|m| names.get(&m.id())).copied().unwrap_or("");
+                let material = primitive
+                    .material
+                    .as_ref()
+                    .and_then(|m| names.get(&m.id()))
+                    .copied()
+                    .unwrap_or("");
                 if let Some(mesh) = meshes.get(&primitive.mesh) {
                     visit(world, mesh, material, &node.name);
                 }
@@ -185,12 +195,18 @@ fn triangles(world: Affine3A, mesh: &Mesh) -> Vec<[Vec3; 3]> {
     let Some(VertexAttributeValues::Float32x3(positions)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) else {
         return Vec::new();
     };
-    let points: Vec<Vec3> = positions.iter().map(|&p| world.transform_point3(Vec3::from(p))).collect();
+    let points: Vec<Vec3> = positions
+        .iter()
+        .map(|&p| world.transform_point3(Vec3::from(p)))
+        .collect();
     let indices: Vec<usize> = match mesh.indices() {
         Some(indices) => indices.iter().collect(),
         None => (0..points.len()).collect(),
     };
-    indices.chunks_exact(3).map(|t| [points[t[0]], points[t[1]], points[t[2]]]).collect()
+    indices
+        .chunks_exact(3)
+        .map(|t| [points[t[0]], points[t[1]], points[t[2]]])
+        .collect()
 }
 
 /// How far above a cell's floor a surface still counts as its ground (paths and rugs sit a little
@@ -225,7 +241,9 @@ pub fn bake_gltf(
             }
             return;
         }
-        let crown = ["leaf", "leaves", "pine", "needle", "canopy"].iter().any(|w| lower.contains(w))
+        let crown = ["leaf", "leaves", "pine", "needle", "canopy"]
+            .iter()
+            .any(|w| lower.contains(w))
             || node.contains("crown")
             || node.contains("canopy");
         if crown {
@@ -254,8 +272,20 @@ pub fn bake_gltf(
     let (min, size) = (grid.min(), grid.size());
     let mut buckets: Vec<Vec<usize>> = vec![Vec::new(); (size.x.max(0) * size.y.max(0)) as usize];
     for (i, (tri, _)) in surfaces.iter().enumerate() {
-        let lo = tri.iter().map(|p| p.xz()).reduce(Vec2::min).unwrap_or_default().floor().as_ivec2();
-        let hi = tri.iter().map(|p| p.xz()).reduce(Vec2::max).unwrap_or_default().floor().as_ivec2();
+        let lo = tri
+            .iter()
+            .map(|p| p.xz())
+            .reduce(Vec2::min)
+            .unwrap_or_default()
+            .floor()
+            .as_ivec2();
+        let hi = tri
+            .iter()
+            .map(|p| p.xz())
+            .reduce(Vec2::max)
+            .unwrap_or_default()
+            .floor()
+            .as_ivec2();
         for z in lo.y.max(min.y)..=hi.y.min(min.y + size.y - 1) {
             for x in lo.x.max(min.x)..=hi.x.min(min.x + size.x - 1) {
                 buckets[((z - min.y) * size.x + (x - min.x)) as usize].push(i);
@@ -270,7 +300,9 @@ pub fn bake_gltf(
             let top = buckets[(z * size.x + x) as usize]
                 .iter()
                 .filter_map(|&i| height_on(&surfaces[i].0, center).map(|h| (h, surfaces[i].1)))
-                .filter(|(h, ground)| *h <= floor + SURFACE_ABOVE && (*h >= floor - SURFACE_BELOW || *ground == Ground::Water))
+                .filter(|(h, ground)| {
+                    *h <= floor + SURFACE_ABOVE && (*h >= floor - SURFACE_BELOW || *ground == Ground::Water)
+                })
                 .max_by(|a, b| a.0.total_cmp(&b.0));
             if let Some((_, ground)) = top {
                 map.set_ground(cell, ground);

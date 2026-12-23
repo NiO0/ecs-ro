@@ -8,26 +8,25 @@ use std::net::TcpListener;
 use bevy::{platform::collections::HashSet, prelude::*};
 
 use super::protocol::{
-    ItemDrop, MemberInfo, MobSpawn, MobState, MobTell, PeerId, PlayerState, ToGuest, ToHost, Unit, MAX_PARTY,
-    VERSION,
+    ItemDrop, MAX_PARTY, MemberInfo, MobSpawn, MobState, MobTell, PeerId, PlayerState, ToGuest, ToHost, Unit, VERSION,
 };
 use super::transport::Link;
 use super::{
-    anim_sync, facing_code, hair_of, player_state, show_player_state, spawn_remote_player, velocity, NetId, NetIds,
-    Party, PartyMember, Puppet, RemotePlayer, ReportQuery, SwingCount, weapon_equipment, weapon_path,
+    NetId, NetIds, Party, PartyMember, Puppet, RemotePlayer, ReportQuery, SwingCount, anim_sync, facing_code, hair_of,
+    player_state, show_player_state, spawn_remote_player, velocity, weapon_equipment, weapon_path,
 };
+use crate::combat::{Combatant, DamageDealt, Dead, DisplayName, Health, Stats, Swing};
 use crate::equipment::{BaseLook, Equipment};
-use crate::combat::{Combatant, Dead, DamageDealt, DisplayName, Health, Stats, Swing};
-use crate::skills::{SkillHit, SkillUsed, Stole};
-use crate::progression::tables::Job;
-use crate::progression::{ExpEarned, LeveledUp, Progress};
 use crate::level::{CurrentLevel, GoToLevel};
 use crate::loot::{GroundItem, PopArc};
 use crate::message_log::LogMessage;
 use crate::mobs::ai::{Exposed, Telegraph};
 use crate::mobs::{Dying, Mob, SpecialKind};
 use crate::movement::{Facing, SimPosition};
-use crate::player::{class_look, Player};
+use crate::player::{Player, class_look};
+use crate::progression::tables::Job;
+use crate::progression::{ExpEarned, LeveledUp, Progress};
+use crate::skills::{SkillHit, SkillUsed, Stole};
 use crate::sprite3d::{BlobShadowAssets, SpriteAnimation, SpriteLayer};
 
 pub struct HostPlugin;
@@ -216,7 +215,9 @@ fn host_accept(
             continue;
         };
         let refusal = if version != VERSION {
-            Some(format!("the host has a different version of the game (protocol {VERSION}, yours is {version})"))
+            Some(format!(
+                "the host has a different version of the game (protocol {VERSION}, yours is {version})"
+            ))
         } else if session.guests.len() + 1 >= MAX_PARTY {
             Some(format!("the party is full ({MAX_PARTY} players)"))
         } else {
@@ -304,8 +305,9 @@ fn host_poll(
             });
         }
     }
-    let (gone, staying): (Vec<Guest>, Vec<Guest>) =
-        std::mem::take(&mut session.guests).into_iter().partition(|g| g.link.is_closed());
+    let (gone, staying): (Vec<Guest>, Vec<Guest>) = std::mem::take(&mut session.guests)
+        .into_iter()
+        .partition(|g| g.link.is_closed());
     session.guests = staying;
     for guest in gone {
         info!("{} left", guest.info.name);
@@ -327,19 +329,17 @@ fn host_handle(
     current: Res<CurrentLevel>,
     (mut go, mut leveled): (MessageWriter<GoToLevel>, MessageWriter<LeveledUp>),
     (mut strikes, mut casts): (MessageWriter<SkillHit>, MessageWriter<SkillUsed>),
-    mut members: Query<
-        (
-            &SimPosition,
-            &mut Puppet,
-            &mut SpriteAnimation,
-            &mut Facing,
-            &mut Health,
-            &mut RemotePlayer,
-            &mut Combatant,
-            &mut Equipment,
-            Has<Dead>,
-        ),
-    >,
+    mut members: Query<(
+        &SimPosition,
+        &mut Puppet,
+        &mut SpriteAnimation,
+        &mut Facing,
+        &mut Health,
+        &mut RemotePlayer,
+        &mut Combatant,
+        &mut Equipment,
+        Has<Dead>,
+    )>,
     asset_server: Res<AssetServer>,
     mut looks: Query<&mut BaseLook, With<RemotePlayer>>,
     targets: Query<(), (With<Mob>, Without<Dying>)>,
@@ -367,7 +367,12 @@ fn host_handle(
                     leveled.write(up);
                 }
             }
-            ToHost::Gear { stats, fighter, weapon, job } => {
+            ToHost::Gear {
+                stats,
+                fighter,
+                weapon,
+                job,
+            } => {
                 // Their hits are rolled here, with their latest numbers; everyone sees the
                 // weapon in their hand, and their class.
                 guest.info.stats = *stats;
@@ -393,7 +398,9 @@ fn host_handle(
                 if let Some(target) = ids.entity(*mob)
                     && targets.contains(target)
                 {
-                    commands.entity(guest.entity).try_insert(Swing { target, until_hit: 0.0 });
+                    commands
+                        .entity(guest.entity)
+                        .try_insert(Swing { target, until_hit: 0.0 });
                 }
             }
             ToHost::Strike { skill, level, mob, at } => {
@@ -538,7 +545,11 @@ fn host_send(
             caster,
             skill: cast.skill,
             level: cast.level,
-            mob: cast.target.and_then(|t| units.get(t).ok()).and_then(|(id, ..)| id).map(|id| id.0),
+            mob: cast
+                .target
+                .and_then(|t| units.get(t).ok())
+                .and_then(|(id, ..)| id)
+                .map(|id| id.0),
             at: cast.at.to_array(),
         };
         for guest in &mut session.guests {

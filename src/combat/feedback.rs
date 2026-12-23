@@ -9,14 +9,14 @@ use bevy::{
 };
 
 use super::{DamageDealt, Healed, Health, HitOutcome};
+use crate::camera::{MainCamera, update_camera_rig};
 use crate::interior::Shrouded;
-use crate::world_curve::WorldCurve;
-use crate::camera::{update_camera_rig, MainCamera};
 use crate::mobs::{Dying, Mob};
 use crate::net::RemotePlayer;
 use crate::player::Player;
 use crate::sprite3d::{LayerRole, SpriteLayer, SpriteQuad};
 use crate::targeting::{Hovered, Targeting};
+use crate::world_curve::WorldCurve;
 
 pub struct FeedbackPlugin;
 
@@ -24,7 +24,12 @@ impl Plugin for FeedbackPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, load_damage_font).add_systems(
             Update,
-            (spawn_damage_numbers, animate_damage_numbers, sync_hp_bars, sync_name_labels)
+            (
+                spawn_damage_numbers,
+                animate_damage_numbers,
+                sync_hp_bars,
+                sync_name_labels,
+            )
                 .chain()
                 .after(update_camera_rig),
         );
@@ -132,7 +137,12 @@ fn damage_glyphs(damage: i32) -> Vec<usize> {
 /// What a number shows.
 enum Shown {
     Miss,
-    Value { value: i32, tint: Color, scale: f32, crit: bool },
+    Value {
+        value: i32,
+        tint: Color,
+        scale: f32,
+        crit: bool,
+    },
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -161,7 +171,11 @@ fn spawn_damage_numbers(
             },
             HitOutcome::Hit(value) => Shown::Value {
                 value,
-                tint: if players.contains(hit.target) { Color::srgb(1.0, 0.42, 0.38) } else { Color::WHITE },
+                tint: if players.contains(hit.target) {
+                    Color::srgb(1.0, 0.42, 0.38)
+                } else {
+                    Color::WHITE
+                },
                 scale: NORMAL_SCALE,
                 crit: false,
             },
@@ -229,11 +243,16 @@ fn spawn_damage_numbers(
                 ));
                 continue;
             }
-            Shown::Value { value, tint, scale, crit } => (value, tint, scale, crit),
+            Shown::Value {
+                value,
+                tint,
+                scale,
+                crit,
+            } => (value, tint, scale, crit),
         };
         let glyphs = damage_glyphs(damage);
-        let width = glyphs.iter().map(|&g| GLYPHS[g].1).sum::<f32>()
-            - glyphs.len().saturating_sub(1) as f32 * GLYPH_OVERLAP;
+        let width =
+            glyphs.iter().map(|&g| GLYPHS[g].1).sum::<f32>() - glyphs.len().saturating_sub(1) as f32 * GLYPH_OVERLAP;
         let size = Vec2::new(width, GLYPH_HEIGHT) * scale;
         commands
             .spawn((
@@ -375,7 +394,16 @@ fn sync_hp_bars(
     camera: Single<(&Camera, &GlobalTransform), With<MainCamera>>,
     curve: Res<WorldCurve>,
     units: Query<
-        (Entity, &Health, &Transform, Option<&HasHpBar>, Has<Player>, Has<RemotePlayer>, Has<Dying>, Has<Shrouded>),
+        (
+            Entity,
+            &Health,
+            &Transform,
+            Option<&HasHpBar>,
+            Has<Player>,
+            Has<RemotePlayer>,
+            Has<Dying>,
+            Has<Shrouded>,
+        ),
         Or<(With<Mob>, With<Player>, With<RemotePlayer>)>,
     >,
     mut bars: Query<(Entity, &HpBar, &mut Node, &Children)>,
@@ -457,7 +485,15 @@ fn sync_hp_bars(
             node.display = display;
         }
         // Just under the unit's feet, like RO.
-        place(&mut node, &curve, camera, camera_transform, transform.translation, BAR_WIDTH, 8.0);
+        place(
+            &mut node,
+            &curve,
+            camera,
+            camera_transform,
+            transform.translation,
+            BAR_WIDTH,
+            8.0,
+        );
         let percent = 100.0 * health.current.max(0) as f32 / health.max.max(1) as f32;
         for child in children.iter() {
             if let Ok(mut fill) = fills.get_mut(child) {
@@ -502,7 +538,14 @@ fn sync_name_labels(
     mut commands: Commands,
     camera: Single<(&Camera, &GlobalTransform), With<MainCamera>>,
     curve: Res<WorldCurve>,
-    units: Query<(Entity, &DisplayName, &Transform, Option<&HasNameLabel>, Has<Dying>, Has<Shrouded>)>,
+    units: Query<(
+        Entity,
+        &DisplayName,
+        &Transform,
+        Option<&HasNameLabel>,
+        Has<Dying>,
+        Has<Shrouded>,
+    )>,
     mut labels: Query<(Entity, &NameLabel, &mut Node, &mut Text)>,
     monsters: Query<(), With<Mob>>,
     player: Option<Single<(&Transform, &Targeting), With<Player>>>,
@@ -561,7 +604,15 @@ fn sync_name_labels(
             text.0 = name.0.clone();
         }
         // Below the HP bar, which sits just under the feet.
-        place(&mut node, &curve, camera, camera_transform, transform.translation, LABEL_WIDTH, 16.0);
+        place(
+            &mut node,
+            &curve,
+            camera,
+            camera_transform,
+            transform.translation,
+            LABEL_WIDTH,
+            16.0,
+        );
     }
 }
 

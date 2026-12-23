@@ -16,14 +16,15 @@ use leafwing_input_manager::prelude::*;
 
 use super::buffs::{BuffKind, Buffs};
 use super::{Casting, Hotbar, Learning, SkillDelay, SkillId, SkillKind, Skills, UseSkill};
-use crate::camera::{update_camera_rig, MainCamera};
+use crate::camera::{MainCamera, update_camera_rig};
 use crate::combat::Sp;
 use crate::input::{Action, BlocksWorldPointer, LastInput, PadStyle};
 use crate::player::Player;
-use crate::progression::tables::Job;
 use crate::progression::Progress;
+use crate::progression::tables::Job;
 use crate::ui_style::{
-    button, button_color, panel, set_text, text, toggle, BUTTON, WINDOW_LAYER, BUTTON_HOVER, GOLD, PANEL, PANEL_BORDER, TEXT, TEXT_DIM,
+    BUTTON, BUTTON_HOVER, GOLD, PANEL, PANEL_BORDER, TEXT, TEXT_DIM, WINDOW_LAYER, button, button_color, panel,
+    set_text, text, toggle,
 };
 use crate::world_curve::WorldCurve;
 
@@ -37,7 +38,14 @@ impl Plugin for SkillsUiPlugin {
             .init_resource::<Tip>()
             .add_systems(
                 Startup,
-                (spawn_skill_window, spawn_hotbar, spawn_cast_bar, spawn_buff_bar, spawn_tooltip, spawn_drag_ghost),
+                (
+                    spawn_skill_window,
+                    spawn_hotbar,
+                    spawn_cast_bar,
+                    spawn_buff_bar,
+                    spawn_tooltip,
+                    spawn_drag_ghost,
+                ),
             )
             .add_systems(
                 Update,
@@ -155,7 +163,12 @@ impl FromWorld for PadGlyphs {
             "cross", "circle", "square", "triangle", "a", "b", "x", "y", "up", "right", "down", "left", "l2", "r2",
             "lt", "rt",
         ];
-        Self(names.into_iter().map(|n| (n, asset_server.load(format!("ui/pad/{n}.png")))).collect())
+        Self(
+            names
+                .into_iter()
+                .map(|n| (n, asset_server.load(format!("ui/pad/{n}.png"))))
+                .collect(),
+        )
     }
 }
 
@@ -164,7 +177,11 @@ impl FromWorld for PadGlyphs {
 fn slot_buttons(slot: usize, style: PadStyle) -> (&'static str, &'static str) {
     let ps = style == PadStyle::PlayStation;
     let (l2, r2) = if ps { ("l2", "r2") } else { ("lt", "rt") };
-    let face = if ps { ["triangle", "circle", "cross", "square"] } else { ["y", "b", "a", "x"] };
+    let face = if ps {
+        ["triangle", "circle", "cross", "square"]
+    } else {
+        ["y", "b", "a", "x"]
+    };
     match slot {
         0..=3 => (l2, ["up", "right", "down", "left"][slot]),
         4..=7 => (l2, face[slot - 4]),
@@ -221,7 +238,11 @@ struct BuffTime(BuffKind);
 
 fn spawn_skill_window(mut commands: Commands) {
     commands
-        .spawn((Name::new("Skill Window"), SkillWindow, panel(352.0, 140.0, 380.0, false)))
+        .spawn((
+            Name::new("Skill Window"),
+            SkillWindow,
+            panel(352.0, 140.0, 380.0, false),
+        ))
         .with_children(|window| {
             window
                 .spawn(Node {
@@ -251,7 +272,10 @@ fn spawn_skill_window(mut commands: Commands) {
         });
 }
 
-fn toggle_skill_window(player: Single<&ActionState<Action>, With<Player>>, mut window: Single<&mut Node, With<SkillWindow>>) {
+fn toggle_skill_window(
+    player: Single<&ActionState<Action>, With<Player>>,
+    mut window: Single<&mut Node, With<SkillWindow>>,
+) {
     if player.just_pressed(&Action::SkillList) {
         toggle(&mut window);
     }
@@ -263,7 +287,10 @@ fn rebuild_skill_list(
     icons: Res<SkillIcons>,
     progress: Single<&Progress, With<Player>>,
     list: Single<Entity, With<SkillList>>,
-    mut texts: ParamSet<(Single<&mut Text, With<SkillTitle>>, Single<&mut Text, With<ClassSummary>>)>,
+    mut texts: ParamSet<(
+        Single<&mut Text, With<SkillTitle>>,
+        Single<&mut Text, With<ClassSummary>>,
+    )>,
     mut shown: Local<Option<Job>>,
 ) {
     let job = progress.job;
@@ -429,7 +456,10 @@ fn sync_skill_window(
     }
     let (skills, progress, sp, delay) = *player;
     for (level, mut text) in &mut texts.p0() {
-        set_text(&mut text, format!("Lv {} / {}", skills.level(level.0), level.0.def().max_level));
+        set_text(
+            &mut text,
+            format!("Lv {} / {}", skills.level(level.0), level.0.def().max_level),
+        );
     }
     for (note, mut text) in &mut texts.p1() {
         let slot = hotbar.0.iter().position(|s| *s == Some(note.0));
@@ -488,32 +518,36 @@ fn spawn_hotbar(mut commands: Commands) {
                     },
                     BackgroundColor(BUTTON),
                 ))
-                .observe(move |click: On<Pointer<Click>>, mut hotbar: ResMut<Hotbar>, mut uses: MessageWriter<UseSkill>| {
-                    match click.button {
-                        PointerButton::Primary => {
-                            if let Some(skill) = hotbar.0[slot] {
-                                uses.write(UseSkill(skill));
+                .observe(
+                    move |click: On<Pointer<Click>>, mut hotbar: ResMut<Hotbar>, mut uses: MessageWriter<UseSkill>| {
+                        match click.button {
+                            PointerButton::Primary => {
+                                if let Some(skill) = hotbar.0[slot] {
+                                    uses.write(UseSkill(skill));
+                                }
+                            }
+                            PointerButton::Secondary => hotbar.0[slot] = None,
+                            PointerButton::Middle => {}
+                        }
+                    },
+                )
+                .observe(
+                    move |_: On<Pointer<DragDrop>>, mut dragging: ResMut<Dragging>, mut hotbar: ResMut<Hotbar>| {
+                        let Some(skill) = dragging.skill else {
+                            return;
+                        };
+                        dragging.dropped = true;
+                        match dragging.from {
+                            Some(from) => hotbar.0.swap(from, slot),
+                            None => {
+                                for other in hotbar.0.iter_mut().filter(|s| **s == Some(skill)) {
+                                    *other = None;
+                                }
+                                hotbar.0[slot] = Some(skill);
                             }
                         }
-                        PointerButton::Secondary => hotbar.0[slot] = None,
-                        PointerButton::Middle => {}
-                    }
-                })
-                .observe(move |_: On<Pointer<DragDrop>>, mut dragging: ResMut<Dragging>, mut hotbar: ResMut<Hotbar>| {
-                    let Some(skill) = dragging.skill else {
-                        return;
-                    };
-                    dragging.dropped = true;
-                    match dragging.from {
-                        Some(from) => hotbar.0.swap(from, slot),
-                        None => {
-                            for other in hotbar.0.iter_mut().filter(|s| **s == Some(skill)) {
-                                *other = None;
-                            }
-                            hotbar.0[slot] = Some(skill);
-                        }
-                    }
-                })
+                    },
+                )
                 .with_children(|cell| {
                     cell.spawn((
                         SlotIcon(slot),
@@ -623,7 +657,8 @@ fn sync_hotbar(
         let skill = hotbar.0[slot.0];
         let readied = if slot.0 < 8 { l2 } else { r2 };
         let lit = readied
-            || skill.is_some() && (*interaction != Interaction::None || casting.is_some_and(|c| Some(c.skill) == skill));
+            || skill.is_some()
+                && (*interaction != Interaction::None || casting.is_some_and(|c| Some(c.skill) == skill));
         background.set_if_neq(BackgroundColor(if lit { BUTTON_HOVER } else { BUTTON }));
     }
     for (slot, mut image, mut visibility) in &mut images {
@@ -637,13 +672,21 @@ fn sync_hotbar(
             image.image = icon;
         }
         let usable = sp.current >= skill.sp(skills.level(skill));
-        let tint = if usable { Color::WHITE } else { Color::srgb(0.4, 0.4, 0.45) };
+        let tint = if usable {
+            Color::WHITE
+        } else {
+            Color::srgb(0.4, 0.4, 0.45)
+        };
         if image.color != tint {
             image.color = tint;
         }
     }
     for (shade, mut node) in &mut shades {
-        let height = Val::Percent(if hotbar.0[shade.0].is_some() { waiting * 100.0 } else { 0.0 });
+        let height = Val::Percent(if hotbar.0[shade.0].is_some() {
+            waiting * 100.0
+        } else {
+            0.0
+        });
         if node.height != height {
             node.height = height;
         }
@@ -831,7 +874,10 @@ fn sync_tooltip(
     window: Single<&Window, With<PrimaryWindow>>,
     player: Single<(&Skills, &Buffs), With<Player>>,
     mut tooltip: Single<&mut Node, With<Tooltip>>,
-    mut texts: ParamSet<(Single<&mut Text, With<TooltipTitle>>, Single<&mut Text, With<TooltipBody>>)>,
+    mut texts: ParamSet<(
+        Single<&mut Text, With<TooltipTitle>>,
+        Single<&mut Text, With<TooltipBody>>,
+    )>,
 ) {
     let (skills, buffs) = *player;
     let (title, body) = match *tip {
@@ -864,7 +910,11 @@ fn sync_tooltip(
 
 fn time_left(seconds: f32) -> String {
     let seconds = seconds.max(0.0).ceil() as u32;
-    if seconds >= 60 { format!("{}m {:02}s", seconds / 60, seconds % 60) } else { format!("{seconds}s") }
+    if seconds >= 60 {
+        format!("{}m {:02}s", seconds / 60, seconds % 60)
+    } else {
+        format!("{seconds}s")
+    }
 }
 
 // ---------------------------------------------------------------- the cast bar and buff bar
@@ -986,7 +1036,12 @@ fn sync_buff_bar(
                     ))
                     .observe(tip_on(Tip::Buff(kind)))
                     .observe(tip_off);
-                    buff.spawn((BuffTime(kind), Pickable::IGNORE, text("", 11.0, Color::WHITE), TextShadow::default()));
+                    buff.spawn((
+                        BuffTime(kind),
+                        Pickable::IGNORE,
+                        text("", 11.0, Color::WHITE),
+                        TextShadow::default(),
+                    ));
                 });
             }
         });

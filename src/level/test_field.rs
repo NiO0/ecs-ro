@@ -7,10 +7,7 @@
 
 use std::f32::consts::{FRAC_PI_2, TAU};
 
-use bevy::{
-    light::NotShadowCaster,
-    prelude::*,
-};
+use bevy::{light::NotShadowCaster, prelude::*};
 
 use super::{
     cell_center,
@@ -100,22 +97,43 @@ const fn patch(x: i32, z: i32, w: i32, d: i32, ground: PatchKind) -> Patch {
 }
 
 const PATCHES: &[Patch] = &[
-    patch(-4, -4, 8, 8, PatchKind::Plaza),     // spawn plaza
-    patch(6, -20, 15, 14, PatchKind::Meadow),  // slime meadow (NE)
-    patch(-20, -20, 14, 12, PatchKind::Dirt),  // wolf den (NW)
-    patch(-4, 10, 8, 6, PatchKind::Dirt),      // training dummy pad (S)
-    patch(6, 11, 4, 3, PatchKind::Slab),       // item test pad
+    patch(-4, -4, 8, 8, PatchKind::Plaza),    // spawn plaza
+    patch(6, -20, 15, 14, PatchKind::Meadow), // slime meadow (NE)
+    patch(-20, -20, 14, 12, PatchKind::Dirt), // wolf den (NW)
+    patch(-4, 10, 8, 6, PatchKind::Dirt),     // training dummy pad (S)
+    patch(6, 11, 4, 3, PatchKind::Slab),      // item test pad
 ];
 
 const TREES: &[(i32, i32)] = &[
-    (-22, -22), (-21, -15), (-22, -6), (-22, 15), (-21, 21), (-14, 21), (-7, 21), (8, 21),
-    (15, 21), (21, 18), (21, 9), (21, -4), (21, -13), (21, -21), (13, -22), (3, -22),
-    (-4, -21), (-12, -22),
+    (-22, -22),
+    (-21, -15),
+    (-22, -6),
+    (-22, 15),
+    (-21, 21),
+    (-14, 21),
+    (-7, 21),
+    (8, 21),
+    (15, 21),
+    (21, 18),
+    (21, 9),
+    (21, -4),
+    (21, -13),
+    (21, -21),
+    (13, -22),
+    (3, -22),
+    (-4, -21),
+    (-12, -22),
 ];
 const DEAD_TREES: &[(i32, i32)] = &[(-17, -17), (-10, -13), (-15, -10)];
 
 const ROCKS: &[(i32, i32)] = &[
-    (-13, -17), (-8, -18), (-18, -12), (10, -16), (17, -9), (5, 18), (-12, 17),
+    (-13, -17),
+    (-8, -18),
+    (-18, -12),
+    (10, -16),
+    (17, -9),
+    (5, 18),
+    (-12, 17),
 ];
 
 /// The Test Field's ground (its patches over grass) and tree cover, for footsteps and the
@@ -302,7 +320,11 @@ pub fn build(
         };
         commands.spawn((
             Name::new("Block"),
-            Mesh3d(meshes.add(with_world_uvs(Mesh::from(Cuboid::from_size(size)), center, units_per_tile))),
+            Mesh3d(meshes.add(with_world_uvs(
+                Mesh::from(Cuboid::from_size(size)),
+                center,
+                units_per_tile,
+            ))),
             MeshMaterial3d(material.clone()),
             Transform::from_translation(center),
             ChildOf(root),
@@ -371,8 +393,7 @@ pub fn build(
                     tree.spawn((
                         Mesh3d(branch.clone()),
                         MeshMaterial3d(mats.dead_bark.clone()),
-                        Transform::from_xyz(side * 0.3, height, 0.0)
-                            .with_rotation(Quat::from_rotation_z(-side * 0.8)),
+                        Transform::from_xyz(side * 0.3, height, 0.0).with_rotation(Quat::from_rotation_z(-side * 0.8)),
                     ));
                 }
             });
@@ -499,7 +520,10 @@ mod tests {
     #[test]
     fn decorations_sit_inside_the_walls() {
         for &(x, z) in TREES.iter().chain(DEAD_TREES).chain(ROCKS) {
-            assert!(x > -HALF_SIZE && x < HALF_SIZE - 1 && z > -HALF_SIZE && z < HALF_SIZE - 1, "({x}, {z})");
+            assert!(
+                x > -HALF_SIZE && x < HALF_SIZE - 1 && z > -HALF_SIZE && z < HALF_SIZE - 1,
+                "({x}, {z})"
+            );
         }
     }
 }

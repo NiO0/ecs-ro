@@ -34,7 +34,10 @@ impl Plugin for JuicePlugin {
         app.init_resource::<CombatFeel>()
             .init_resource::<SparkAssets>()
             .init_resource::<FlashMaterials>()
-            .add_systems(Update, (react_to_blows, tick_hit_stops, pose_sprites, flash_sprites, fly_sparks).chain());
+            .add_systems(
+                Update,
+                (react_to_blows, tick_hit_stops, pose_sprites, flash_sprites, fly_sparks).chain(),
+            );
     }
 }
 
@@ -101,13 +104,27 @@ impl Blow {
 
     /// Screen shake for the player landing it.
     pub fn shake_dealt(self) -> f32 {
-        let base = if self.crit { 0.3 } else if self.skill { 0.18 } else { 0.11 };
+        let base = if self.crit {
+            0.3
+        } else if self.skill {
+            0.18
+        } else {
+            0.11
+        };
         base + if self.kill { 0.14 } else { 0.0 }
     }
 
     /// Embers it throws.
     pub fn sparks(self) -> usize {
-        if self.crit { 16 } else if self.kill { 14 } else if self.skill { 11 } else { 9 }
+        if self.crit {
+            16
+        } else if self.kill {
+            14
+        } else if self.skill {
+            11
+        } else {
+            9
+        }
     }
 }
 
@@ -222,7 +239,10 @@ fn react_to_blows(
             let mut freeze = |entity: Entity, tremble: bool| match stops.get_mut(entity) {
                 Ok(mut held) => held.remaining = held.remaining.max(stop),
                 Err(_) => {
-                    commands.entity(entity).try_insert(HitStop { remaining: stop, tremble });
+                    commands.entity(entity).try_insert(HitStop {
+                        remaining: stop,
+                        tremble,
+                    });
                 }
             };
             freeze(blow.target, true);
@@ -232,7 +252,10 @@ fn react_to_blows(
                 // there, and the freeze would hold the wind-up.
                 if let Ok((mut anim, body)) = anims.get_mut(blow.attacker)
                     && anim.is_attacking()
-                    && let Some(hit) = sheets.get(&body.0).and_then(|s| s.animation(&anim.name)).and_then(|a| a.hit_frame)
+                    && let Some(hit) = sheets
+                        .get(&body.0)
+                        .and_then(|s| s.animation(&anim.name))
+                        .and_then(|a| a.hit_frame)
                     && anim.frame < hit
                 {
                     anim.frame = hit;
@@ -277,7 +300,16 @@ fn react_to_blows(
                 SparkTint::White
             };
             let count = (kind.sparks() as f32 * weight).round() as usize;
-            spawn_sparks(&mut commands, &sparks, at, dir, count, tint, kind.crit || kind.kill, &mut *seed);
+            spawn_sparks(
+                &mut commands,
+                &sparks,
+                at,
+                dir,
+                count,
+                tint,
+                kind.crit || kind.kill,
+                &mut *seed,
+            );
         }
 
         if mine {
@@ -324,7 +356,11 @@ fn pose_sprites(
                 recoil.age += dt;
             }
             let t = (recoil.age / recoil.life).clamp(0.0, 1.0);
-            let k = if recoil.sway { (PI * t).sin() } else { (1.0 - t) * (1.0 - t) };
+            let k = if recoil.sway {
+                (PI * t).sin()
+            } else {
+                (1.0 - t) * (1.0 - t)
+            };
             offset += recoil.offset * k;
             let s = recoil.squash * k;
             scale = Vec3::new(1.0 + s, 1.0 - 0.8 * s, 1.0 + s);
@@ -390,10 +426,15 @@ fn flash_sprites(
                             twin
                         }
                     };
-                    commands.entity(child).try_insert((MeshMaterial3d(twin), FlashedFrom(original)));
+                    commands
+                        .entity(child)
+                        .try_insert((MeshMaterial3d(twin), FlashedFrom(original)));
                 }
                 (false, Some(from)) => {
-                    commands.entity(child).try_insert(MeshMaterial3d(from.0.clone())).remove::<FlashedFrom>();
+                    commands
+                        .entity(child)
+                        .try_insert(MeshMaterial3d(from.0.clone()))
+                        .remove::<FlashedFrom>();
                 }
                 _ => {}
             }
@@ -554,7 +595,12 @@ fn fly_sparks(
 mod tests {
     use super::*;
 
-    const PLAIN: Blow = Blow { miss: false, crit: false, skill: false, kill: false };
+    const PLAIN: Blow = Blow {
+        miss: false,
+        crit: false,
+        skill: false,
+        kill: false,
+    };
 
     #[test]
     fn bigger_blows_land_harder() {

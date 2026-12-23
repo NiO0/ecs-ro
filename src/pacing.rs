@@ -31,8 +31,8 @@
 use std::{
     collections::VecDeque,
     sync::{
-        atomic::{AtomicU32, AtomicU64, Ordering},
         Arc, Mutex,
+        atomic::{AtomicU32, AtomicU64, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -40,8 +40,8 @@ use std::{
 use bevy::{
     prelude::*,
     render::{
-        renderer::{RenderGraph, RenderGraphSystems},
         RenderApp,
+        renderer::{RenderGraph, RenderGraphSystems},
     },
     time::{TimeSystems, TimeUpdateStrategy},
     window::{Monitor, PresentMode, PrimaryMonitor, PrimaryWindow},
@@ -129,7 +129,11 @@ pub fn plan(limit: u32, vsync: Vsync, refresh_hz: f64) -> Plan {
     let wanted = f64::from(limit);
     // A limit at (or above) the refresh rate: one frame per refresh is the most a screen shows.
     let at_refresh = limit == 0 || wanted >= refresh_hz - 0.5;
-    let refreshes = if at_refresh { 1 } else { (refresh_hz / wanted).round().max(1.0) as u32 };
+    let refreshes = if at_refresh {
+        1
+    } else {
+        (refresh_hz / wanted).round().max(1.0) as u32
+    };
     let divides = at_refresh || (refresh_hz / f64::from(refreshes) - wanted).abs() < 0.5;
     let vsync = match vsync {
         Vsync::On => true,
@@ -244,7 +248,11 @@ fn update_plan(
         refresh_hz = pacing.refresh_hz;
     }
     let plan = plan(look.frame_limit, look.vsync, refresh_hz);
-    let present_mode = if plan.vsync { PresentMode::AutoVsync } else { PresentMode::AutoNoVsync };
+    let present_mode = if plan.vsync {
+        PresentMode::AutoVsync
+    } else {
+        PresentMode::AutoNoVsync
+    };
     if window.present_mode != present_mode {
         window.present_mode = present_mode;
     }
@@ -434,7 +442,9 @@ impl Limiter {
     fn set(&self, plan: &Plan) {
         let interval = plan.interval.map_or(0, |d| d.as_nanos() as u64);
         self.0.interval_ns.store(interval, Ordering::Relaxed);
-        self.0.aligned_refreshes.store(plan.aligned_refreshes, Ordering::Relaxed);
+        self.0
+            .aligned_refreshes
+            .store(plan.aligned_refreshes, Ordering::Relaxed);
     }
 }
 
@@ -558,9 +568,15 @@ mod vblank {
     pub fn read() -> Option<VBlank> {
         let mut info = TimingInfo {
             size: size_of::<TimingInfo>() as u32,
-            rate_refresh: Ratio { numerator: 0, denominator: 0 },
+            rate_refresh: Ratio {
+                numerator: 0,
+                denominator: 0,
+            },
             qpc_refresh_period: 0,
-            rate_compose: Ratio { numerator: 0, denominator: 0 },
+            rate_compose: Ratio {
+                numerator: 0,
+                denominator: 0,
+            },
             qpc_vblank: 0,
             rest: [0; 256],
         };

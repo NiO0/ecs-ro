@@ -97,19 +97,57 @@ pub struct SkillDef {
     pub description: &'static str,
 }
 
-const fn active(id: SkillId, name: &'static str, key: &'static str, job: Job, max_level: u8, target: Target,
-                requires: &'static [(SkillId, u8)], description: &'static str) -> SkillDef {
-    SkillDef { id, name, key, job, max_level, kind: SkillKind::Active, learning: Learning::Points, target, requires, description }
+const fn active(
+    id: SkillId,
+    name: &'static str,
+    key: &'static str,
+    job: Job,
+    max_level: u8,
+    target: Target,
+    requires: &'static [(SkillId, u8)],
+    description: &'static str,
+) -> SkillDef {
+    SkillDef {
+        id,
+        name,
+        key,
+        job,
+        max_level,
+        kind: SkillKind::Active,
+        learning: Learning::Points,
+        target,
+        requires,
+        description,
+    }
 }
 
-const fn passive(id: SkillId, name: &'static str, key: &'static str, job: Job, max_level: u8,
-                 requires: &'static [(SkillId, u8)], description: &'static str) -> SkillDef {
-    SkillDef { id, name, key, job, max_level, kind: SkillKind::Passive, learning: Learning::Points, target: Target::Caster, requires, description }
+const fn passive(
+    id: SkillId,
+    name: &'static str,
+    key: &'static str,
+    job: Job,
+    max_level: u8,
+    requires: &'static [(SkillId, u8)],
+    description: &'static str,
+) -> SkillDef {
+    SkillDef {
+        id,
+        name,
+        key,
+        job,
+        max_level,
+        kind: SkillKind::Passive,
+        learning: Learning::Points,
+        target: Target::Caster,
+        requires,
+        description,
+    }
 }
 
 use SkillId::*;
 use Target::{Caster, Enemy};
 
+#[rustfmt::skip]
 pub const SKILLS: [SkillDef; 31] = [
     passive(BasicSkill, "Basic Skill", "basic_skill", Job::Novice, 9, &[],
         "Level 3: sit down (Insert / X) to recover HP and SP twice as fast. Level 9: ready to change jobs."),
@@ -181,6 +219,7 @@ pub const SKILLS: [SkillDef; 31] = [
 ];
 
 impl SkillId {
+    #[rustfmt::skip]
     pub const ALL: [SkillId; 31] = [
         BasicSkill, FirstAid, PlayDead,
         SwordMastery, IncreaseHpRecovery, Bash, MagnumBreak,
@@ -212,7 +251,13 @@ impl SkillId {
         match self {
             FirstAid => 3,
             PlayDead => 5,
-            Bash => if level <= 5 { 8 } else { 15 },
+            Bash => {
+                if level <= 5 {
+                    8
+                } else {
+                    15
+                }
+            }
             MagnumBreak => 30,
             FireBolt | ColdBolt | LightningBolt => 10 + 2 * level,
             NapalmBeat => 6 + 3 * ((level + 2) / 3),

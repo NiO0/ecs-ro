@@ -68,7 +68,11 @@ impl Buffs {
 }
 
 /// Counts buffs down; the player hears about the ones that wear off.
-pub fn tick_buffs(time: Res<Time>, mut owners: Query<(&mut Buffs, Has<crate::player::Player>)>, mut log: MessageWriter<LogMessage>) {
+pub fn tick_buffs(
+    time: Res<Time>,
+    mut owners: Query<(&mut Buffs, Has<crate::player::Player>)>,
+    mut log: MessageWriter<LogMessage>,
+) {
     for (mut buffs, is_player) in &mut owners {
         if buffs.0.is_empty() {
             continue;
@@ -129,7 +133,11 @@ pub fn apply_passives(c: &mut Combatant, skills: &Skills) {
 
 /// How much faster than usual the character walks (Increase AGI: 25%).
 pub fn walk_speed_factor(buffs: &Buffs) -> f32 {
-    if buffs.level(BuffKind::IncreaseAgi).is_some() { 1.25 } else { 1.0 }
+    if buffs.level(BuffKind::IncreaseAgi).is_some() {
+        1.25
+    } else {
+        1.0
+    }
 }
 
 /// Extra weight the character can carry (Enlarge Weight Limit).
@@ -153,7 +161,15 @@ mod tests {
     use super::*;
     use crate::combat::formulas::Weapon;
 
-    const BASE: Stats = Stats { level: 20, str: 10, agi: 10, vit: 10, int: 10, dex: 10, luk: 10 };
+    const BASE: Stats = Stats {
+        level: 20,
+        str: 10,
+        agi: 10,
+        vit: 10,
+        int: 10,
+        dex: 10,
+        luk: 10,
+    };
 
     #[test]
     fn buffs_and_owls_eye_raise_stats() {
@@ -176,13 +192,25 @@ mod tests {
         skills.set(SkillId::SwordMastery, 10);
         skills.set(SkillId::DoubleAttack, 4);
         skills.set(SkillId::ImproveDodge, 2);
-        let sword = Combatant::for_player(&BASE, Some(Weapon { kind: WeaponKind::Sword, atk: 25 }));
+        let sword = Combatant::for_player(
+            &BASE,
+            Some(Weapon {
+                kind: WeaponKind::Sword,
+                atk: 25,
+            }),
+        );
         let mut c = sword;
         apply_passives(&mut c, &skills);
         assert_eq!(c.atk_min, sword.atk_min + 40);
         assert_eq!(c.flee, sword.flee + 6);
         assert_eq!(c.double_attack, 0.0); // swords don't double attack
-        let mut dagger = Combatant::for_player(&BASE, Some(Weapon { kind: WeaponKind::Dagger, atk: 17 }));
+        let mut dagger = Combatant::for_player(
+            &BASE,
+            Some(Weapon {
+                kind: WeaponKind::Dagger,
+                atk: 17,
+            }),
+        );
         apply_passives(&mut dagger, &skills);
         assert!((dagger.double_attack - 0.2).abs() < 1e-6);
     }

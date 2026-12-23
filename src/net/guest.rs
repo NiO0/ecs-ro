@@ -9,25 +9,25 @@ use std::time::Duration;
 
 use bevy::{asset::LoadState, prelude::*};
 
-use super::protocol::{ItemDrop, MobSpawn, MobTell, ToGuest, ToHost, Unit, DEFAULT_PORT, VERSION};
+use super::protocol::{DEFAULT_PORT, ItemDrop, MobSpawn, MobTell, ToGuest, ToHost, Unit, VERSION};
 use super::transport::Link;
 use super::{
-    facing_from, hair_of, player_state, show_player_state, spawn_remote_player, NetId, NetIds, NetRole, Party,
-    PartyMember, Puppet, RemotePlayer, ReportQuery, SessionEnded, weapon_equipment, weapon_path,
+    NetId, NetIds, NetRole, Party, PartyMember, Puppet, RemotePlayer, ReportQuery, SessionEnded, facing_from, hair_of,
+    player_state, show_player_state, spawn_remote_player, weapon_equipment, weapon_path,
 };
+use crate::combat::{Combatant, DamageDealt, Dead, DisplayName, Health, HitOutcome, Stats, Swing, SwingLanded, fall};
 use crate::equipment::{BaseLook, Equipment};
-use crate::progression::tables::Job;
-use crate::progression::{ExpEarned, LeveledUp, Progress};
-use crate::combat::{fall, Combatant, Dead, DamageDealt, DisplayName, Health, HitOutcome, Stats, Swing, SwingLanded};
-use crate::skills::{SkillHit, SkillUsed};
-use crate::level::{walk_grid::WalkGrid, CurrentLevel, GoToLevel, HostChoosesLevel, LevelScoped};
+use crate::level::{CurrentLevel, GoToLevel, HostChoosesLevel, LevelScoped, walk_grid::WalkGrid};
 use crate::loot::{GroundItem, GroundItemSpawner, Inventory, ItemDef, PickupRequest};
 use crate::message_log::LogMessage;
 use crate::mobs::ai::{Brain, Exposed, Telegraph};
-use crate::mobs::{kill, spawn_mob, Dying, Mob, MobDef, SpecialKind};
+use crate::mobs::{Dying, Mob, MobDef, SpecialKind, kill, spawn_mob};
 use crate::movement::{Facing, SimPosition};
-use crate::player::{class_body, class_look, Player};
+use crate::player::{Player, class_body, class_look};
+use crate::progression::tables::Job;
+use crate::progression::{ExpEarned, LeveledUp, Progress};
 use crate::rng::GameRng;
+use crate::skills::{SkillHit, SkillUsed};
 use crate::sprite3d::{BlobShadowAssets, SpriteAnimation, SpriteLayer};
 
 pub struct GuestPlugin;
@@ -86,8 +86,14 @@ impl Connecting {
 /// `address` with the default port added if it has none.
 fn with_port(address: &str) -> String {
     let has_port = address.parse::<SocketAddr>().is_ok()
-        || address.rsplit_once(':').is_some_and(|(_, port)| port.parse::<u16>().is_ok());
-    if has_port { address.to_string() } else { format!("{address}:{DEFAULT_PORT}") }
+        || address
+            .rsplit_once(':')
+            .is_some_and(|(_, port)| port.parse::<u16>().is_ok());
+    if has_port {
+        address.to_string()
+    } else {
+        format!("{address}:{DEFAULT_PORT}")
+    }
 }
 
 /// The connection to the host.
@@ -164,14 +170,23 @@ fn finish_connecting(
 }
 
 /// Reads what the host sent. A closed connection ends the session.
-fn guest_poll(mut session: ResMut<GuestSession>, mut said: MessageWriter<HostSaid>, mut ended: MessageWriter<SessionEnded>) {
+fn guest_poll(
+    mut session: ResMut<GuestSession>,
+    mut said: MessageWriter<HostSaid>,
+    mut ended: MessageWriter<SessionEnded>,
+) {
     for message in session.link.receive::<ToGuest>() {
         said.write(HostSaid(message));
     }
     if session.link.is_closed() && !session.ended {
         session.ended = true;
         ended.write(SessionEnded(
-            if session.welcomed { "The host closed their world." } else { "The host didn't answer." }.into(),
+            if session.welcomed {
+                "The host closed their world."
+            } else {
+                "The host didn't answer."
+            }
+            .into(),
         ));
     }
 }
@@ -186,7 +201,14 @@ fn guest_session(
     mut party: ResMut<Party>,
     (mut current, mut host_chooses): (ResMut<CurrentLevel>, ResMut<HostChoosesLevel>),
     world_things: Query<Entity, Or<(With<Mob>, With<GroundItem>)>>,
-    mut members: Query<(&mut Puppet, &mut SpriteAnimation, &mut Facing, &mut Health, &mut RemotePlayer, Has<Dead>)>,
+    mut members: Query<(
+        &mut Puppet,
+        &mut SpriteAnimation,
+        &mut Facing,
+        &mut Health,
+        &mut RemotePlayer,
+        Has<Dead>,
+    )>,
     mut equipment: Query<(&mut Equipment, &mut BaseLook), (With<RemotePlayer>, Without<Player>)>,
     (asset_server, mut meshes, shadow): (Res<AssetServer>, ResMut<Assets<Mesh>>, Res<BlobShadowAssets>),
     (mut ended, mut leveled): (MessageWriter<SessionEnded>, MessageWriter<LeveledUp>),
@@ -194,7 +216,11 @@ fn guest_session(
 ) {
     for HostSaid(message) in said.read() {
         match message {
-            ToGuest::Welcome { you, level, members: list } => {
+            ToGuest::Welcome {
+                you,
+                level,
+                members: list,
+            } => {
                 info!("Welcomed as member {you}: loading {level}");
                 // This game's own monsters and items make way for the host's.
                 for entity in &world_things {
@@ -215,7 +241,10 @@ fn guest_session(
                         entity,
                     });
                 }
-                let host = list.iter().find(|m| m.peer == 0).map_or("the host", |m| m.name.as_str());
+                let host = list
+                    .iter()
+                    .find(|m| m.peer == 0)
+                    .map_or("the host", |m| m.name.as_str());
                 log.write(LogMessage::party(format!("You joined {host}'s world.")));
             }
             ToGuest::Refused { reason } => {
@@ -235,7 +264,12 @@ fn guest_session(
                     && let Ok((mut gear, mut look)) = equipment.get_mut(entity)
                 {
                     gear.set_if_neq(weapon_equipment(&asset_server, weapon));
-                    if look.0.body.path().and_then(|p| p.path().to_str().map(String::from)).as_deref()
+                    if look
+                        .0
+                        .body
+                        .path()
+                        .and_then(|p| p.path().to_str().map(String::from))
+                        .as_deref()
                         != Some(class_body(*job))
                     {
                         *look = class_look(&asset_server, *job);
@@ -291,12 +325,27 @@ fn guest_world(
     (ids, party): (Res<NetIds>, Res<Party>),
     (asset_server, mob_defs, item_defs): (Res<AssetServer>, Res<Assets<MobDef>>, Res<Assets<ItemDef>>),
     (mut spawner, mut rng): (GroundItemSpawner, ResMut<GameRng>),
-    mut puppets: Query<(&mut Puppet, &mut SpriteAnimation, &mut Facing, &mut Health, Has<Dying>), (With<Mob>, Without<Player>)>,
+    mut puppets: Query<
+        (&mut Puppet, &mut SpriteAnimation, &mut Facing, &mut Health, Has<Dying>),
+        (With<Mob>, Without<Player>),
+    >,
     me: Single<
-        (Entity, &mut Health, &mut SpriteAnimation, &mut Inventory, &Stats, Has<Swing>, Has<Dead>),
+        (
+            Entity,
+            &mut Health,
+            &mut SpriteAnimation,
+            &mut Inventory,
+            &Stats,
+            Has<Swing>,
+            Has<Dead>,
+        ),
         (With<Player>, Without<Mob>),
     >,
-    (mut damage, mut earned, mut casts): (MessageWriter<DamageDealt>, MessageWriter<ExpEarned>, MessageWriter<SkillUsed>),
+    (mut damage, mut earned, mut casts): (
+        MessageWriter<DamageDealt>,
+        MessageWriter<ExpEarned>,
+        MessageWriter<SkillUsed>,
+    ),
     mut log: MessageWriter<LogMessage>,
 ) {
     let session = &mut *session;
@@ -311,7 +360,9 @@ fn guest_world(
         match message {
             ToGuest::MobSpawned(spawn) => {
                 if ids.entity(spawn.state.id).is_none() {
-                    session.waiting_mobs.push((asset_server.load(&spawn.def), spawn.clone()));
+                    session
+                        .waiting_mobs
+                        .push((asset_server.load(&spawn.def), spawn.clone()));
                 }
             }
             ToGuest::Mobs(states) => {
@@ -324,7 +375,9 @@ fn guest_world(
                         facing.0 = facing_from(state.facing);
                         health.current = state.hp;
                         show_tell(&mut commands, entity, state.tell);
-                    } else if let Some((_, waiting)) = session.waiting_mobs.iter_mut().find(|(_, w)| w.state.id == state.id) {
+                    } else if let Some((_, waiting)) =
+                        session.waiting_mobs.iter_mut().find(|(_, w)| w.state.id == state.id)
+                    {
                         waiting.state = *state;
                     }
                 }
@@ -352,10 +405,18 @@ fn guest_world(
             }
             ToGuest::ItemDropped(drop) => {
                 if ids.entity(drop.id).is_none() {
-                    session.waiting_items.push((asset_server.load(&drop.item), drop.clone()));
+                    session
+                        .waiting_items
+                        .push((asset_server.load(&drop.item), drop.clone()));
                 }
             }
-            ToGuest::Cast { caster, skill, level, mob, at } => {
+            ToGuest::Cast {
+                caster,
+                skill,
+                level,
+                mob,
+                at,
+            } => {
                 if let Some(caster) = unit(*caster)
                     && caster != me_entity
                 {
@@ -368,7 +429,13 @@ fn guest_world(
                     });
                 }
             }
-            ToGuest::Damage { attacker, target, outcome, skill, edge } => {
+            ToGuest::Damage {
+                attacker,
+                target,
+                outcome,
+                skill,
+                edge,
+            } => {
                 let (Some(attacker_entity), Some(target_entity)) = (unit(*attacker), unit(*target)) else {
                     continue;
                 };
@@ -396,7 +463,9 @@ fn guest_world(
                 let capacity = inventory.capacity(stats);
                 match inventory.try_add(&handle, *qty, capacity, &item_defs) {
                     Ok(()) => log.write(LogMessage::loot(format!("You got {name} x {qty}"))),
-                    Err(_) => log.write(LogMessage::warn("You cannot carry more items because you are overweight.")),
+                    Err(_) => log.write(LogMessage::warn(
+                        "You cannot carry more items because you are overweight.",
+                    )),
                 };
             }
             ToGuest::Exp { base, job } => {
@@ -475,12 +544,26 @@ fn guest_world(
 fn guest_send(
     (time, fixed): (Res<Time>, Res<Time<Fixed>>),
     mut session: ResMut<GuestSession>,
-    (mut landed, mut pickups, mut travel): (MessageReader<SwingLanded>, MessageReader<PickupRequest>, MessageReader<GoToLevel>),
+    (mut landed, mut pickups, mut travel): (
+        MessageReader<SwingLanded>,
+        MessageReader<PickupRequest>,
+        MessageReader<GoToLevel>,
+    ),
     (mut strikes, mut casts): (MessageReader<SkillHit>, MessageReader<SkillUsed>),
     numbers: Query<&NetId>,
     me: Single<ReportQuery, With<Player>>,
     my_entity: Single<Entity, With<Player>>,
-    gear: Query<(&Stats, &Combatant, &Equipment, &Progress, Ref<Combatant>, Ref<Equipment>), With<Player>>,
+    gear: Query<
+        (
+            &Stats,
+            &Combatant,
+            &Equipment,
+            &Progress,
+            Ref<Combatant>,
+            Ref<Equipment>,
+        ),
+        With<Player>,
+    >,
     mut sent_job: Local<Option<Job>>,
 ) {
     let session = &mut *session;
@@ -567,7 +650,12 @@ fn show_tell(commands: &mut Commands, entity: Entity, tell: MobTell) {
         MobTell::None => {
             puppet.remove::<(Telegraph, Exposed)>();
         }
-        MobTell::Windup { leap, to, total, remaining } => {
+        MobTell::Windup {
+            leap,
+            to,
+            total,
+            remaining,
+        } => {
             let kind = if leap { SpecialKind::Leap } else { SpecialKind::Lunge };
             puppet.remove::<Exposed>().try_insert(Telegraph {
                 kind,

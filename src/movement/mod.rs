@@ -7,7 +7,7 @@
 
 mod dir8;
 
-pub use dir8::{snap_8, Dir8};
+pub use dir8::{Dir8, snap_8};
 
 use bevy::prelude::*;
 
@@ -21,11 +21,14 @@ impl Plugin for MovementPlugin {
             FixedUpdate,
             (SimSystems::Intent, SimSystems::Movement, SimSystems::Combat).chain(),
         )
-            .add_systems(FixedUpdate, (apply_movement, run_dashes).chain().in_set(SimSystems::Movement))
-            .add_systems(
-                RunFixedMainLoop,
-                interpolate_transforms.in_set(RunFixedMainLoopSystems::AfterFixedMainLoop),
-            );
+        .add_systems(
+            FixedUpdate,
+            (apply_movement, run_dashes).chain().in_set(SimSystems::Movement),
+        )
+        .add_systems(
+            RunFixedMainLoop,
+            interpolate_transforms.in_set(RunFixedMainLoopSystems::AfterFixedMainLoop),
+        );
     }
 }
 
@@ -164,7 +167,14 @@ pub fn apply_movement(
     time: Res<Time>,
     grid: Option<Res<WalkGrid>>,
     outdoor: Option<Res<OutdoorGrid>>,
-    mut movers: Query<(&Mover, &MoveIntent, &mut SimPosition, &mut Facing, Has<StaysOutdoors>, Has<HitStop>)>,
+    mut movers: Query<(
+        &Mover,
+        &MoveIntent,
+        &mut SimPosition,
+        &mut Facing,
+        Has<StaysOutdoors>,
+        Has<HitStop>,
+    )>,
 ) {
     let dt = time.delta_secs();
     for (mover, intent, mut pos, mut facing, stays_outdoors, frozen) in &mut movers {

@@ -9,8 +9,8 @@
 use std::{
     collections::VecDeque,
     sync::{
-        atomic::{AtomicBool, AtomicU16, Ordering},
         Arc, Mutex,
+        atomic::{AtomicBool, AtomicU16, Ordering},
     },
     thread,
     time::{Duration, Instant},
@@ -40,7 +40,10 @@ impl Sound {
 pub enum Out {
     Speaker,
     /// The haptic actuators, with a gain for each side.
-    Haptics { left: f32, right: f32 },
+    Haptics {
+        left: f32,
+        right: f32,
+    },
 }
 
 /// Sounds that play on and on, at a volume the game keeps adjusting.
@@ -53,9 +56,18 @@ pub enum LoopId {
 }
 
 pub enum Command {
-    Play { sound: Sound, gain: f32, out: Out },
+    Play {
+        sound: Sound,
+        gain: f32,
+        out: Out,
+    },
     /// Start a loop, or change its volume (it glides there).
-    Loop { id: LoopId, sound: Sound, out: Out, gain: f32 },
+    Loop {
+        id: LoopId,
+        sound: Sound,
+        out: Out,
+        gain: f32,
+    },
 }
 
 /// Device names the controller's audio endpoint goes by.
@@ -111,7 +123,9 @@ impl AudioLink {
 fn find_device(host: &cpal::Host) -> Option<cpal::Device> {
     host.output_devices().ok()?.find(|device| {
         device.description().is_ok_and(|d| {
-            let mut names = std::iter::once(d.name()).chain(d.driver()).chain(d.extended().iter().map(String::as_str));
+            let mut names = std::iter::once(d.name())
+                .chain(d.driver())
+                .chain(d.extended().iter().map(String::as_str));
             names.any(|name| DEVICE_NAMES.iter().any(|wanted| name.contains(wanted)))
         })
     })
@@ -129,7 +143,14 @@ fn run(queue: Arc<Mutex<VecDeque<Command>>>, channels: Arc<AtomicU16>) {
         let failed = Arc::new(AtomicBool::new(false));
         let stream = match open(&device, queue.clone(), failed.clone()) {
             Ok((stream, count)) => {
-                info!("DualSense audio: {count} channels ({})", if count >= 4 { "speaker and HD haptics" } else { "speaker only" });
+                info!(
+                    "DualSense audio: {count} channels ({})",
+                    if count >= 4 {
+                        "speaker and HD haptics"
+                    } else {
+                        "speaker only"
+                    }
+                );
                 channels.store(count, Ordering::Relaxed);
                 stream
             }
@@ -258,7 +279,13 @@ impl Mixer {
             Command::Play { sound, gain, out } => {
                 if self.playing.len() < MAX_PLAYING && !sound.samples.is_empty() {
                     let step = sound.rate as f64 / self.rate as f64;
-                    self.playing.push(Playing { sound, pos: 0.0, step, gain, out });
+                    self.playing.push(Playing {
+                        sound,
+                        pos: 0.0,
+                        step,
+                        gain,
+                        out,
+                    });
                 }
             }
             Command::Loop { id, sound, out, gain } => match self.loops.iter_mut().find(|l| l.id == id) {
@@ -268,7 +295,15 @@ impl Mixer {
                 }
                 None if gain > 0.0 && !sound.samples.is_empty() => {
                     let step = sound.rate as f64 / self.rate as f64;
-                    self.loops.push(Looping { id, sound, pos: 0.0, step, gain: 0.0, target: gain, out });
+                    self.loops.push(Looping {
+                        id,
+                        sound,
+                        pos: 0.0,
+                        step,
+                        gain: 0.0,
+                        target: gain,
+                        out,
+                    });
                 }
                 None => {}
             },
@@ -327,7 +362,13 @@ fn sample_at(samples: &[f32], pos: f64, wrap: bool) -> f32 {
     }
     let frac = (pos - i as f64) as f32;
     let a = samples[i % len];
-    let b = if i + 1 < len { samples[i + 1] } else if wrap { samples[0] } else { 0.0 };
+    let b = if i + 1 < len {
+        samples[i + 1]
+    } else if wrap {
+        samples[0]
+    } else {
+        0.0
+    };
     a + (b - a) * frac
 }
 
@@ -339,8 +380,16 @@ mod tests {
     fn speaker_and_haptics_go_to_their_own_channels() {
         let mut mixer = Mixer::new(48_000, 4);
         let ones = Sound::new(vec![0.5; 8], 48_000);
-        mixer.apply(Command::Play { sound: ones.clone(), gain: 1.0, out: Out::Speaker });
-        mixer.apply(Command::Play { sound: ones, gain: 1.0, out: Out::Haptics { left: 1.0, right: 0.0 } });
+        mixer.apply(Command::Play {
+            sound: ones.clone(),
+            gain: 1.0,
+            out: Out::Speaker,
+        });
+        mixer.apply(Command::Play {
+            sound: ones,
+            gain: 1.0,
+            out: Out::Haptics { left: 1.0, right: 0.0 },
+        });
         let mut out = vec![0.0; 4 * 4];
         mixer.render(&mut out);
         assert_eq!((out[0], out[1]), (0.5, 0.5), "speaker on both of the first pair");
@@ -351,7 +400,11 @@ mod tests {
     #[test]
     fn one_shots_end_and_loops_glide_and_resample() {
         let mut mixer = Mixer::new(48_000, 2);
-        mixer.apply(Command::Play { sound: Sound::new(vec![1.0; 3], 24_000), gain: 1.0, out: Out::Speaker });
+        mixer.apply(Command::Play {
+            sound: Sound::new(vec![1.0; 3], 24_000),
+            gain: 1.0,
+            out: Out::Speaker,
+        });
         let mut out = vec![0.0; 2 * 10];
         mixer.render(&mut out);
         // Half the device's rate: three samples last six frames.
@@ -359,11 +412,26 @@ mod tests {
         assert!(mixer.playing.is_empty());
 
         let hum = Sound::new(vec![1.0; 100], 48_000);
-        mixer.apply(Command::Loop { id: LoopId::Water, sound: hum.clone(), out: Out::Speaker, gain: 1.0 });
+        mixer.apply(Command::Loop {
+            id: LoopId::Water,
+            sound: hum.clone(),
+            out: Out::Speaker,
+            gain: 1.0,
+        });
         let mut out = vec![0.0; 2 * 48];
         mixer.render(&mut out);
-        assert!(out[0] < out[2 * 47] && out[2 * 47] < 0.1, "fading in: {} {}", out[0], out[2 * 47]);
-        mixer.apply(Command::Loop { id: LoopId::Water, sound: hum, out: Out::Speaker, gain: 0.0 });
+        assert!(
+            out[0] < out[2 * 47] && out[2 * 47] < 0.1,
+            "fading in: {} {}",
+            out[0],
+            out[2 * 47]
+        );
+        mixer.apply(Command::Loop {
+            id: LoopId::Water,
+            sound: hum,
+            out: Out::Speaker,
+            gain: 0.0,
+        });
         let mut out = vec![0.0; 2 * 48_000];
         mixer.render(&mut out);
         assert!(mixer.loops.is_empty(), "faded out and dropped");

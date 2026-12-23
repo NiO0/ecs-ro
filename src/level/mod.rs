@@ -165,7 +165,10 @@ struct LevelFade {
 impl Default for LevelFade {
     /// The game starts black and fades in once the first level is built.
     fn default() -> Self {
-        Self { alpha: 1.0, target: 1.0 }
+        Self {
+            alpha: 1.0,
+            target: 1.0,
+        }
     }
 }
 
@@ -425,7 +428,12 @@ fn fade(
     if current.pending.as_ref().is_some_and(|p| p.fade) {
         fade.target = 1.0;
     }
-    let step = time.delta_secs() / if fade.target > fade.alpha { FADE_OUT_SECS } else { FADE_IN_SECS };
+    let step = time.delta_secs()
+        / if fade.target > fade.alpha {
+            FADE_OUT_SECS
+        } else {
+            FADE_IN_SECS
+        };
     fade.alpha = if fade.target > fade.alpha {
         (fade.alpha + step).min(fade.target)
     } else {
@@ -433,7 +441,11 @@ fn fade(
     };
     let (background, visibility) = &mut *overlay;
     background.0 = Color::BLACK.with_alpha(fade.alpha);
-    visibility.set_if_neq(if fade.alpha > 0.0 { Visibility::Inherited } else { Visibility::Hidden });
+    visibility.set_if_neq(if fade.alpha > 0.0 {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    });
 }
 
 /// A warp portal: stepping on its cell takes the player to another level.
@@ -454,9 +466,7 @@ struct WarpAssets {
 
 impl FromWorld for WarpAssets {
     fn from_world(world: &mut World) -> Self {
-        let glow_texture = world
-            .resource_mut::<Assets<Image>>()
-            .add(textures::radial_gradient(32));
+        let glow_texture = world.resource_mut::<Assets<Image>>().add(textures::radial_gradient(32));
         let mut meshes = world.resource_mut::<Assets<Mesh>>();
         let ring = meshes.add(Annulus::new(0.36, 0.46));
         let glow = meshes.add(Plane3d::default().mesh().size(1.6, 1.6));
@@ -502,7 +512,10 @@ fn spawn_warp(commands: &mut Commands, root: Entity, warp: &WarpDef, at: Vec3, a
                 Transform::from_xyz(0.0, 0.02, 0.0),
                 NotShadowCaster,
             ));
-            for (i, (height, scale, speed)) in [(0.04, 1.0, 1.6), (0.3, 0.8, -2.3), (0.6, 0.55, 3.1)].into_iter().enumerate() {
+            for (i, (height, scale, speed)) in [(0.04, 1.0, 1.6), (0.3, 0.8, -2.3), (0.6, 0.55, 3.1)]
+                .into_iter()
+                .enumerate()
+            {
                 portal.spawn((
                     Name::new(format!("Warp Ring {i}")),
                     WarpRing(speed),
@@ -562,11 +575,7 @@ fn hide_collision_objects(mut commands: Commands, named: Query<(Entity, &Name), 
 }
 
 /// F11 (debug): go to the next level in `assets/levels`.
-fn cycle_levels(
-    keys: Res<ButtonInput<KeyCode>>,
-    current: Res<CurrentLevel>,
-    mut go: MessageWriter<GoToLevel>,
-) {
+fn cycle_levels(keys: Res<ButtonInput<KeyCode>>, current: Res<CurrentLevel>, mut go: MessageWriter<GoToLevel>) {
     if !keys.just_pressed(KeyCode::F11) || current.switching() {
         return;
     }
@@ -604,4 +613,3 @@ pub fn level_paths() -> Vec<String> {
     paths.sort();
     paths
 }
-

@@ -30,16 +30,16 @@ use bevy::{platform::collections::HashMap, prelude::*};
 use crate::combat::formulas::max_hp;
 use crate::combat::{Combatant, Dead, DisplayName, Health, Stats, Swing};
 use crate::equipment::Equipment;
-use crate::progression::{LeveledUp, Progress};
-use crate::skills::PlayingDead;
 use crate::level::{CurrentLevel, HostChoosesLevel};
 use crate::loot::GroundItem;
 use crate::message_log::LogMessage;
 use crate::mobs::{Dying, Mob};
-use crate::movement::{apply_movement, Dir8, Facing, Mover, SimPosition, SimSystems};
-use crate::player::{spawn_character, Player};
+use crate::movement::{Dir8, Facing, Mover, SimPosition, SimSystems, apply_movement};
+use crate::player::{Player, spawn_character};
+use crate::progression::{LeveledUp, Progress};
+use crate::skills::PlayingDead;
 use crate::sprite3d::{BlobShadowAssets, LayerRole, RestAnimation, SpriteAnimation, SpriteLayer};
-use protocol::{AnimSync, MemberInfo, PeerId, PlayerState, DEFAULT_PORT};
+use protocol::{AnimSync, DEFAULT_PORT, MemberInfo, PeerId, PlayerState};
 
 pub struct NetPlugin;
 
@@ -145,7 +145,13 @@ const CATCH_UP: f32 = 1.3;
 impl Puppet {
     /// Takes in a report: where the unit is, how it's moving and what it's doing. Returns the
     /// reported animation when it changed (for its rest pose).
-    pub fn report(&mut self, pos: [f32; 2], vel: [f32; 2], sync: AnimSync, anim: &mut SpriteAnimation) -> Option<&'static str> {
+    pub fn report(
+        &mut self,
+        pos: [f32; 2],
+        vel: [f32; 2],
+        sync: AnimSync,
+        anim: &mut SpriteAnimation,
+    ) -> Option<&'static str> {
         self.target = Vec2::from(pos);
         self.velocity = Vec2::from(vel);
         self.age = 0.0;
@@ -623,14 +629,23 @@ mod tests {
     fn puppets_walk_to_their_reports_and_jump_when_far() {
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
-            .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(std::time::Duration::from_millis(16)))
+            .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                std::time::Duration::from_millis(16),
+            ))
             .add_systems(Update, move_puppets);
         let mut puppet = Puppet::default();
         let mut anim = SpriteAnimation::new("idle");
         puppet.report([1.0, 0.0], [0.0, 0.0], AnimSync::default(), &mut anim);
         let unit = app
             .world_mut()
-            .spawn((puppet, SimPosition::at(Vec2::ZERO), Mover { speed: 5.0, radius: 0.4 }))
+            .spawn((
+                puppet,
+                SimPosition::at(Vec2::ZERO),
+                Mover {
+                    speed: 5.0,
+                    radius: 0.4,
+                },
+            ))
             .id();
         let pos = |app: &App| app.world().get::<SimPosition>(unit).unwrap().current;
         for _ in 0..60 {

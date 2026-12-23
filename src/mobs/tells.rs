@@ -11,8 +11,8 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 
 use bevy::{light::NotShadowCaster, prelude::*};
 
-use super::ai::{Exposed, Leaping, Telegraph};
 use super::SpecialKind;
+use super::ai::{Exposed, Leaping, Telegraph};
 use crate::combat::juice::{Flash, Lift};
 use crate::movement::Dash;
 use crate::world_curve::Flat;
@@ -149,7 +149,11 @@ fn show_warnings(
                 transform.scale = Vec3::new(shown, 1.0, LUNGE_WARNING_WIDTH);
             }
             SpecialKind::Leap => {
-                let radius = if warning.fill { LEAP_WARNING_RADIUS * progress } else { LEAP_WARNING_RADIUS };
+                let radius = if warning.fill {
+                    LEAP_WARNING_RADIUS * progress
+                } else {
+                    LEAP_WARNING_RADIUS
+                };
                 transform.translation = to;
                 transform.rotation = Quat::from_rotation_x(-FRAC_PI_2);
                 transform.scale = Vec3::splat(radius);

@@ -3,7 +3,7 @@
 //! building interiors. See PLAN.md §6.1 for the format.
 
 use bevy::{
-    asset::{io::Reader, AssetLoader, LoadContext, RenderAssetUsages},
+    asset::{AssetLoader, LoadContext, RenderAssetUsages, io::Reader},
     ecs::error::BevyError,
     gltf::Gltf,
     image::{CompressedImageFormats, ImageSampler, ImageType},
@@ -14,7 +14,7 @@ use std::path::Path;
 
 use crate::mobs::MobDef;
 use crate::movement::Dir8;
-use crate::npc::{dialogue::dialogue_path, guard::GuardDef, marker::NpcRole, NpcDef};
+use crate::npc::{NpcDef, dialogue::dialogue_path, guard::GuardDef, marker::NpcRole};
 
 /// A level, loaded from `assets/levels/<name>/<name>.level.ron`.
 #[derive(Asset, TypePath, Debug)]
@@ -500,7 +500,11 @@ pub fn validate(path: &Path, text: &str, assets: &Path) -> Vec<String> {
     }
     for s in &file.spawners {
         if !assets.join(mob_path(&s.mob)).is_file() {
-            problems.push(format!("spawner monster {:?} not found (assets/{})", s.mob, mob_path(&s.mob)));
+            problems.push(format!(
+                "spawner monster {:?} not found (assets/{})",
+                s.mob,
+                mob_path(&s.mob)
+            ));
         }
         if !inside(IVec2::from(s.center)) {
             problems.push(format!("spawner for {:?} is centred outside the grid", s.mob));
@@ -524,7 +528,12 @@ pub fn validate(path: &Path, text: &str, assets: &Path) -> Vec<String> {
             }
         }
         if !assets.join(dialogue_path(&n.dialogue)).is_file() {
-            problems.push(format!("NPC {:?}: dialogue {:?} not found (assets/{})", n.name, n.dialogue, dialogue_path(&n.dialogue)));
+            problems.push(format!(
+                "NPC {:?}: dialogue {:?} not found (assets/{})",
+                n.name,
+                n.dialogue,
+                dialogue_path(&n.dialogue)
+            ));
         }
         if !inside(IVec2::from(n.cell)) {
             problems.push(format!("NPC {:?} stands outside the grid", n.name));
@@ -557,26 +566,48 @@ pub fn validate(path: &Path, text: &str, assets: &Path) -> Vec<String> {
     for room in &file.interiors {
         let (room_min, room_size) = (IVec2::from(room.area.min), IVec2::from(room.area.size));
         if room_size.min_element() <= 0 {
-            problems.push(format!("interior {:?}: area size {room_size} must be positive", room.name));
+            problems.push(format!(
+                "interior {:?}: area size {room_size} must be positive",
+                room.name
+            ));
         } else if !inside(room_min) || !inside(room_min + room_size - 1) {
             problems.push(format!("interior {:?}: area reaches outside the grid", room.name));
         }
         if room.cutaway.is_empty() {
-            problems.push(format!("interior {:?}: no cutaway objects (the roof would hide the room)", room.name));
+            problems.push(format!(
+                "interior {:?}: no cutaway objects (the roof would hide the room)",
+                room.name
+            ));
         }
         for prefix in &room.cutaway {
             let quoted = format!("\"{prefix}");
-            if glb.as_ref().is_some_and(|bytes| !bytes.windows(quoted.len()).any(|w| w == quoted.as_bytes())) {
-                problems.push(format!("interior {:?}: no object in the glb is named {prefix:?}…", room.name));
+            if glb
+                .as_ref()
+                .is_some_and(|bytes| !bytes.windows(quoted.len()).any(|w| w == quoted.as_bytes()))
+            {
+                problems.push(format!(
+                    "interior {:?}: no object in the glb is named {prefix:?}…",
+                    room.name
+                ));
             }
         }
         if !(10.0..=80.0).contains(&room.camera.pitch) {
-            problems.push(format!("interior {:?}: camera pitch {} should be 10–80°", room.name, room.camera.pitch));
+            problems.push(format!(
+                "interior {:?}: camera pitch {} should be 10–80°",
+                room.name, room.camera.pitch
+            ));
         }
         if !(3.0..=35.0).contains(&room.camera.view_height) {
-            problems.push(format!("interior {:?}: view_height {} should be 3–35", room.name, room.camera.view_height));
+            problems.push(format!(
+                "interior {:?}: view_height {} should be 3–35",
+                room.name, room.camera.view_height
+            ));
         }
-        for (what, share) in [("sun", room.sun), ("ambient", room.ambient), ("camera follow", room.camera.follow)] {
+        for (what, share) in [
+            ("sun", room.sun),
+            ("ambient", room.ambient),
+            ("camera follow", room.camera.follow),
+        ] {
             if !(0.0..=1.0).contains(&share) {
                 problems.push(format!("interior {:?}: {what} {share} should be 0–1", room.name));
             }

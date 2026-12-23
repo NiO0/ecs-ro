@@ -6,7 +6,7 @@
 //! like the anchors in RO's `.act` files.
 
 use bevy::{
-    asset::{io::Reader, AssetLoader, LoadContext},
+    asset::{AssetLoader, LoadContext, io::Reader},
     ecs::error::BevyError,
     prelude::*,
 };
@@ -161,8 +161,12 @@ impl SpriteSheet {
             frame,
             mirrored,
             direction: anim.views.shown(view),
-            head: self.keyed(Part::Head, name, strip, index).or_else(|| self.default_head(anim, strip)),
-            weapon: self.keyed(Part::Weapon, name, strip, index).filter(|k| k.frame.is_some()),
+            head: self
+                .keyed(Part::Head, name, strip, index)
+                .or_else(|| self.default_head(anim, strip)),
+            weapon: self
+                .keyed(Part::Weapon, name, strip, index)
+                .filter(|k| k.frame.is_some()),
         })
     }
 
@@ -173,7 +177,12 @@ impl SpriteSheet {
 
     /// The head placement used where no per-frame key exists.
     fn default_head(&self, anim: &Animation, strip: usize) -> Option<AttachKey> {
-        let anchor = anim.head_anchors.get(strip).copied().or(anim.head_anchor).or(self.head_anchor)?;
+        let anchor = anim
+            .head_anchors
+            .get(strip)
+            .copied()
+            .or(anim.head_anchor)
+            .or(self.head_anchor)?;
         Some(AttachKey {
             x: anchor.x,
             y: anchor.y,
@@ -188,7 +197,12 @@ impl SpriteSheet {
 
     /// Number of columns in `row`.
     pub fn column_count(&self, row: u32) -> u32 {
-        self.frames.keys().filter(|&&(r, _)| r == row).map(|&(_, c)| c + 1).max().unwrap_or(0)
+        self.frames
+            .keys()
+            .filter(|&&(r, _)| r == row)
+            .map(|&(_, c)| c + 1)
+            .max()
+            .unwrap_or(0)
     }
 
     pub fn animation_names(&self) -> Vec<String> {
@@ -335,8 +349,7 @@ impl AssetLoader for SpriteSheetLoader {
         let def: SpriteSheetDef = ron::de::from_bytes(&bytes)?;
 
         let frames_path = load_context.path().resolve_embed_str(&def.frames)?;
-        let frames_file: FramesFile =
-            ron::de::from_bytes(&load_context.read_asset_bytes(frames_path).await?)?;
+        let frames_file: FramesFile = ron::de::from_bytes(&load_context.read_asset_bytes(frames_path).await?)?;
         let image_path = load_context.path().resolve_embed_str(&def.image)?;
         let image = load_context.load(image_path);
         // Optional per-frame head and weapon placement written by the sprite editor.
@@ -359,7 +372,13 @@ impl AssetLoader for SpriteSheetLoader {
                     PivotDef::Center => h as f32 / 2.0,
                 };
                 let rect = Rect::new(x as f32, y as f32, (x + w) as f32, (y + h) as f32);
-                ((row, col), Frame { rect, pivot: Vec2::new(cx, pivot_y) })
+                (
+                    (row, col),
+                    Frame {
+                        rect,
+                        pivot: Vec2::new(cx, pivot_y),
+                    },
+                )
             })
             .collect::<HashMap<_, _>>();
 
@@ -377,7 +396,10 @@ impl AssetLoader for SpriteSheetLoader {
             }
             for &(row, first, count) in &anim.strips {
                 if let Some(col) = (first..first + count).find(|&c| !frames.contains_key(&(row, c))) {
-                    warn!("{}: animation {name:?} uses missing frame {row}.{col}", load_context.path());
+                    warn!(
+                        "{}: animation {name:?} uses missing frame {row}.{col}",
+                        load_context.path()
+                    );
                 }
             }
             animations.insert(
@@ -425,7 +447,10 @@ pub fn validate(path: &Path, text: &str) -> Vec<String> {
     }
     let frames: Option<HashSet<(u32, u32)>> = match std::fs::read_to_string(dir.join(&def.frames)) {
         Err(_) => {
-            problems.push(format!("frames file {:?} not found (run tools/sprite_slicer.py)", def.frames));
+            problems.push(format!(
+                "frames file {:?} not found (run tools/sprite_slicer.py)",
+                def.frames
+            ));
             None
         }
         Ok(text) => match ron::from_str::<FramesFile>(&text) {
@@ -462,10 +487,17 @@ pub fn validate(path: &Path, text: &str) -> Vec<String> {
         if let Some(hit) = anim.hit_frame
             && hit >= shortest
         {
-            problems.push(format!("animation {name:?}: hit_frame {hit} is past its last frame ({})", shortest.saturating_sub(1)));
+            problems.push(format!(
+                "animation {name:?}: hit_frame {hit} is past its last frame ({})",
+                shortest.saturating_sub(1)
+            ));
         }
         if !anim.head_anchors.is_empty() && anim.head_anchors.len() != anim.strips.len() {
-            problems.push(format!("animation {name:?}: {} head_anchors for {} strips", anim.head_anchors.len(), anim.strips.len()));
+            problems.push(format!(
+                "animation {name:?}: {} head_anchors for {} strips",
+                anim.head_anchors.len(),
+                anim.strips.len()
+            ));
         }
     }
     let own = path.to_string_lossy();
@@ -474,7 +506,9 @@ pub fn validate(path: &Path, text: &str) -> Vec<String> {
         let Ok(text) = std::fs::read_to_string(&sidecar) else {
             continue;
         };
-        let file = Path::new(&sidecar).file_name().map_or(String::new(), |f| f.to_string_lossy().to_string());
+        let file = Path::new(&sidecar)
+            .file_name()
+            .map_or(String::new(), |f| f.to_string_lossy().to_string());
         match ron::from_str::<AttachTable>(&text) {
             Err(e) => problems.push(format!("{file} does not parse: {e}")),
             Ok(table) => {

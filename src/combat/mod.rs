@@ -16,8 +16,8 @@ pub mod element;
 mod feedback;
 pub mod formulas;
 pub mod juice;
-pub mod tactics;
 mod stance;
+pub mod tactics;
 
 pub use feedback::DisplayName;
 pub use formulas::{Combatant, HitOutcome, Size, Stats, Weapon, WeaponKind};
@@ -27,17 +27,17 @@ use bevy::{ecs::system::SystemParam, prelude::*};
 
 use crate::level::walk_grid::WalkGrid;
 use crate::mobs::ai::{Brain, Exposed, SpecialStrike};
-use crate::mobs::{kill, Dying, Mob, MobDef};
+use crate::mobs::{Dying, Mob, MobDef, kill};
 use crate::movement::{Facing, MoveIntent, SimPosition, SimSystems};
-use crate::stealth::Concealed;
-use element::Element;
-use tactics::{high_ground, is_behind, Edge, EdgeFlags};
 use crate::net::NetRole;
 use crate::player::Player;
-use crate::skills::{Casting, PlayingDead, SkillId, SkillOrder};
 use crate::rng::GameRng;
+use crate::skills::{Casting, PlayingDead, SkillId, SkillOrder};
 use crate::sprite3d::{BodySheet, RestAnimation, SpriteAnimation, SpriteSheet};
+use crate::stealth::Concealed;
+use element::Element;
 use formulas::{crit_damage, roll_attack, roll_hit_damage};
+use tactics::{Edge, EdgeFlags, high_ground, is_behind};
 
 pub struct CombatPlugin;
 
@@ -48,7 +48,13 @@ impl Plugin for CombatPlugin {
             .add_message::<Healed>()
             .add_systems(
                 FixedUpdate,
-                (tick_cooldowns, start_swings, resolve_swings, resolve_special_strikes, stance::update_stance)
+                (
+                    tick_cooldowns,
+                    start_swings,
+                    resolve_swings,
+                    resolve_special_strikes,
+                    stance::update_stance,
+                )
                     .chain()
                     .in_set(SimSystems::Combat),
             )
@@ -189,7 +195,12 @@ pub fn fall(commands: &mut Commands, entity: Entity, anim: &mut SpriteAnimation)
     anim.play("dead");
     commands
         .entity(entity)
-        .insert((Dead { respawn_in: RESPAWN_SECS }, MoveIntent::default()))
+        .insert((
+            Dead {
+                respawn_in: RESPAWN_SECS,
+            },
+            MoveIntent::default(),
+        ))
         .remove::<(AttackOrder, Engaged, Swing, RestAnimation, Casting, SkillOrder)>();
 }
 
@@ -240,7 +251,9 @@ fn start_swings(
         let release = hit_at / speed;
         let mut until_hit = release;
         if fighter.weapon.ranged() {
-            let distance = positions.get(engaged.0).map_or(0.0, |t| t.current.distance(pos.current));
+            let distance = positions
+                .get(engaged.0)
+                .map_or(0.0, |t| t.current.distance(pos.current));
             let flight = distance / arrows::ARROW_SPEED;
             until_hit += flight;
             arrows::shoot(&mut commands, &arrows, entity, engaged.0, release, flight);
@@ -303,7 +316,14 @@ pub fn land_hit(
     });
     let name = |e: Entity| names.get(e).map_or("?".to_string(), |n| n.to_string());
     let with = skill.map_or(String::new(), |s| format!(" [{}]", s.def().name));
-    info!("{} -> {}: {:?}{with} (HP {}/{})", name(attacker), name(target), outcome, health.current, health.max);
+    info!(
+        "{} -> {}: {:?}{with} (HP {}/{})",
+        name(attacker),
+        name(target),
+        outcome,
+        health.current,
+        health.max
+    );
 
     // Monsters fight back (unless already busy fighting or mid-special).
     if let Some(mut brain) = brain {
@@ -349,7 +369,10 @@ impl Edges<'_, '_> {
         else {
             return Edge::default();
         };
-        let ambush = self.units.get(attacker).is_ok_and(|(.., concealed)| concealed.is_some());
+        let ambush = self
+            .units
+            .get(attacker)
+            .is_ok_and(|(.., concealed)| concealed.is_some());
         let def = mob.and_then(|m| self.defs.get(&m.def));
         let behind = facing.is_some_and(|f| is_behind(at.current, f.0, from.current));
         let height = |p: &SimPosition| self.grid.as_ref().map_or(0.0, |g| g.height_at(p.current));
@@ -404,17 +427,44 @@ fn resolve_swings(
         let defender = *defender;
         // A weapon swing is Neutral; its position and moment may add to it.
         let edge = edges.edge(attacker, swing.target, Element::Neutral);
-        let fighter = Combatant { hit: fighter.hit + edge.hit_bonus(), ..*fighter };
+        let fighter = Combatant {
+            hit: fighter.hit + edge.hit_bonus(),
+            ..*fighter
+        };
         let roll = |rng: &mut GameRng| {
             let outcome = roll_attack(&fighter, &defender, rng);
-            edge.apply(outcome, || roll_hit_damage(&fighter, &defender, rng), || crit_damage(&fighter, &defender))
+            edge.apply(
+                outcome,
+                || roll_hit_damage(&fighter, &defender, rng),
+                || crit_damage(&fighter, &defender),
+            )
         };
         let outcome = roll(&mut rng);
-        land_hit(&mut commands, &mut targets, &mut damage_out, &names, attacker, swing.target, outcome, None, edge.flags());
+        land_hit(
+            &mut commands,
+            &mut targets,
+            &mut damage_out,
+            &names,
+            attacker,
+            swing.target,
+            outcome,
+            None,
+            edge.flags(),
+        );
         // A Thief's Double Attack: the dagger strikes again.
         if outcome != HitOutcome::Miss && fighter.double_attack > 0.0 && rng.unit() < fighter.double_attack {
             let again = roll(&mut rng);
-            land_hit(&mut commands, &mut targets, &mut damage_out, &names, attacker, swing.target, again, None, edge.flags());
+            land_hit(
+                &mut commands,
+                &mut targets,
+                &mut damage_out,
+                &names,
+                attacker,
+                swing.target,
+                again,
+                None,
+                edge.flags(),
+            );
         }
     }
 }
@@ -451,7 +501,17 @@ fn resolve_special_strikes(
             ..*monster
         };
         let outcome = roll_attack(&blow, &defender, &mut rng);
-        land_hit(&mut commands, &mut targets, &mut damage_out, &names, strike.attacker, strike.target, outcome, None, EdgeFlags::default());
+        land_hit(
+            &mut commands,
+            &mut targets,
+            &mut damage_out,
+            &names,
+            strike.attacker,
+            strike.target,
+            outcome,
+            None,
+            EdgeFlags::default(),
+        );
     }
 }
 
@@ -462,7 +522,15 @@ mod tests {
 
     use super::*;
 
-    const STATS: Stats = Stats { level: 5, str: 10, agi: 5, vit: 5, int: 1, dex: 10, luk: 1 };
+    const STATS: Stats = Stats {
+        level: 5,
+        str: 10,
+        agi: 5,
+        vit: 5,
+        int: 1,
+        dex: 10,
+        luk: 1,
+    };
 
     #[test]
     fn a_started_swing_lands_even_if_the_target_walked_away() {
@@ -490,7 +558,10 @@ mod tests {
             Name::new("Swinger"),
             Combatant::for_player(&STATS, None),
             SimPosition::at(Vec2::ZERO),
-            Swing { target, until_hit: 0.03 },
+            Swing {
+                target,
+                until_hit: 0.03,
+            },
         ));
         app.update();
         app.update();

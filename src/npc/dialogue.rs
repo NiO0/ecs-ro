@@ -3,7 +3,7 @@
 //! player, give items, teach skills, change their class or warp them to another level.
 
 use bevy::{
-    asset::{io::Reader, AssetLoader, LoadContext},
+    asset::{AssetLoader, LoadContext, io::Reader},
     ecs::error::BevyError,
     platform::collections::HashMap,
     prelude::*,
@@ -16,7 +16,7 @@ use crate::combat::{Health, Sp, Stats};
 use crate::equipment::Equipment;
 use crate::input::{Action, BlocksWorldPointer, LastInput, PadStyle};
 use crate::level::GoToLevel;
-use crate::loot::{item_path, Inventory, ItemDef};
+use crate::loot::{Inventory, ItemDef, item_path};
 use crate::message_log::LogMessage;
 use crate::player::Player;
 use crate::progression::tables::Job;
@@ -204,7 +204,9 @@ pub fn validate(_path: &Path, text: &str, assets: &Path) -> Vec<String> {
             Then::Menu(choices) => {
                 for (label, target) in choices {
                     if !exists(target) && target != CLOSE {
-                        problems.push(format!("node {name:?}: choice {label:?} leads to missing node {target:?}"));
+                        problems.push(format!(
+                            "node {name:?}: choice {label:?} leads to missing node {target:?}"
+                        ));
                     }
                 }
             }
@@ -346,7 +348,9 @@ pub fn dialogue_input(
                     let capacity = inventory.capacity(stats);
                     match inventory.try_add(item, *qty, capacity, &items) {
                         Ok(()) => log.write(LogMessage::loot(format!("You got {} x {qty}", def.name))),
-                        Err(_) => log.write(LogMessage::warn("You cannot carry more items because you are overweight.")),
+                        Err(_) => log.write(LogMessage::warn(
+                            "You cannot carry more items because you are overweight.",
+                        )),
                     };
                 }
                 Effect::Equip(item) => {
@@ -366,7 +370,9 @@ pub fn dialogue_input(
                     let owned = inventory.stacks.iter().any(|stack| stack.item == *item);
                     let capacity = inventory.capacity(stats);
                     if !owned && inventory.try_add(item, 1, capacity, &items).is_err() {
-                        log.write(LogMessage::warn("You cannot carry more items because you are overweight."));
+                        log.write(LogMessage::warn(
+                            "You cannot carry more items because you are overweight.",
+                        ));
                         continue;
                     }
                     if equipment.weapon.as_ref() != Some(item) {
@@ -380,7 +386,11 @@ pub fn dialogue_input(
                             "You are now a {}! Learn its skills in the skill window (K).",
                             job.name()
                         )));
-                        leveled.write(LeveledUp { entity, base: false, job: true });
+                        leveled.write(LeveledUp {
+                            entity,
+                            base: false,
+                            job: true,
+                        });
                         put_away_unusable(&mut equipment, *job, &items, &mut log);
                     }
                     Err(why) => {
@@ -400,7 +410,11 @@ pub fn dialogue_input(
                         job.name(),
                         progress.job_level
                     )));
-                    leveled.write(LeveledUp { entity, base: false, job: true });
+                    leveled.write(LeveledUp {
+                        entity,
+                        base: false,
+                        job: true,
+                    });
                     put_away_unusable(&mut equipment, *job, &items, &mut log);
                 }
                 Effect::Warp(level, cell) => {
@@ -473,7 +487,12 @@ pub fn dialogue_input(
 }
 
 /// A new class puts away a weapon it can't use.
-fn put_away_unusable(equipment: &mut Equipment, job: Job, items: &Assets<ItemDef>, log: &mut MessageWriter<LogMessage>) {
+fn put_away_unusable(
+    equipment: &mut Equipment,
+    job: Job,
+    items: &Assets<ItemDef>,
+    log: &mut MessageWriter<LogMessage>,
+) {
     if let Some(def) = equipment.weapon.as_ref().and_then(|w| items.get(w))
         && let Some(weapon) = &def.weapon
         && !job.can_use(weapon.kind)
@@ -594,7 +613,11 @@ fn spawn_box(commands: &mut Commands, talk: &Talk, node: &DialogueNode, pad: Opt
                 ));
                 panel
                     .spawn(Node {
-                        flex_direction: if is_menu { FlexDirection::Column } else { FlexDirection::Row },
+                        flex_direction: if is_menu {
+                            FlexDirection::Column
+                        } else {
+                            FlexDirection::Row
+                        },
                         justify_content: JustifyContent::FlexEnd,
                         row_gap: Val::Px(4.0),
                         margin: UiRect::top(Val::Px(4.0)),

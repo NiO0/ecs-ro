@@ -13,24 +13,22 @@ use crate::combat::{
     AttackCooldown, AttackOrder, CombatStance, Combatant, Dead, DisplayName, Engaged, Health, Sp, Stats, Swing,
 };
 use crate::equipment::{BaseLook, Equipment};
-use crate::progression::tables::Job;
+use crate::input::{Action, InputOverride};
+use crate::level::walk_grid::WalkGrid;
+use crate::level::{LevelEntered, PlayerSpawn, cell_center};
+use crate::loot::{Inventory, ItemDef, ItemStack, Look, PickupOrder};
+use crate::movement::{Dir8, Facing, MoveIntent, Mover, SimPosition, SimSystems, follow_path, into_waypoints, snap_8};
+use crate::npc::dialogue::no_dialogue;
 use crate::progression::Progress;
+use crate::progression::tables::Job;
 use crate::skills::buffs::{
-    apply_passives, carry_bonus, effective_stats, hp_regen_bonus, sp_regen_bonus, walk_speed_factor, Buffs,
+    Buffs, apply_passives, carry_bonus, effective_stats, hp_regen_bonus, sp_regen_bonus, walk_speed_factor,
 };
 use crate::skills::{Casting, PlayingDead, Sitting, SkillOrder, Skills};
-use crate::input::{Action, InputOverride};
-use crate::level::{cell_center, LevelEntered, PlayerSpawn};
-use crate::loot::{Inventory, ItemDef, ItemStack, Look, PickupOrder};
-use crate::npc::dialogue::no_dialogue;
-use crate::level::walk_grid::WalkGrid;
-use crate::movement::{
-    follow_path, into_waypoints, snap_8, Dir8, Facing, MoveIntent, Mover, SimPosition, SimSystems,
-};
 use crate::sprite3d::{
-    blob_shadow, BlobShadowAssets, BodySheet, LayerRole, RestAnimation, SpriteAnimation, SpriteLayer,
+    BlobShadowAssets, BodySheet, LayerRole, RestAnimation, SpriteAnimation, SpriteLayer, blob_shadow,
 };
-use crate::targeting::{screen_to_ground, Targeting};
+use crate::targeting::{Targeting, screen_to_ground};
 
 pub struct PlayerPlugin;
 
@@ -355,7 +353,15 @@ pub fn player_move_intent(
 fn refresh_combatant(
     items: Res<Assets<ItemDef>>,
     mut players: Query<
-        (&Stats, &Skills, &Buffs, &Equipment, &mut Combatant, &mut Mover, &mut Inventory),
+        (
+            &Stats,
+            &Skills,
+            &Buffs,
+            &Equipment,
+            &mut Combatant,
+            &mut Mover,
+            &mut Inventory,
+        ),
         With<Player>,
     >,
 ) {
@@ -379,7 +385,10 @@ fn refresh_combatant(
 fn refresh_pools(
     mut players: Query<
         (&Stats, &Progress, &Skills, &Buffs, &mut Health, &mut Sp),
-        (With<Player>, Or<(Changed<Stats>, Changed<Progress>, Changed<Buffs>, Changed<Skills>)>),
+        (
+            With<Player>,
+            Or<(Changed<Stats>, Changed<Progress>, Changed<Buffs>, Changed<Skills>)>,
+        ),
     >,
 ) {
     for (stats, progress, skills, buffs, mut health, mut sp) in &mut players {
@@ -429,7 +438,14 @@ fn respawn(
     time: Res<Time>,
     level_spawn: Res<PlayerSpawn>,
     mut players: Query<
-        (Entity, &mut Dead, &mut SimPosition, &mut Health, &mut SpriteAnimation, &mut Targeting),
+        (
+            Entity,
+            &mut Dead,
+            &mut SimPosition,
+            &mut Health,
+            &mut SpriteAnimation,
+            &mut Targeting,
+        ),
         With<Player>,
     >,
 ) {
@@ -443,9 +459,15 @@ fn respawn(
         health.current = (health.max / 2).max(1);
         anim.restart("idle");
         targeting.target = None;
-        commands
-            .entity(entity)
-            .remove::<(Dead, PickupOrder, crate::click_move::MoveOrder, Sitting, PlayingDead, Casting, SkillOrder)>();
+        commands.entity(entity).remove::<(
+            Dead,
+            PickupOrder,
+            crate::click_move::MoveOrder,
+            Sitting,
+            PlayingDead,
+            Casting,
+            SkillOrder,
+        )>();
         info!("Respawned at the spawn point with {}/{} HP", health.current, health.max);
     }
 }
@@ -459,7 +481,16 @@ fn enter_level(
     mut entered: MessageReader<LevelEntered>,
     grid: Option<Res<WalkGrid>>,
     level_spawn: Res<PlayerSpawn>,
-    player: Single<(Entity, &mut SimPosition, &mut Transform, &mut Targeting, &mut MoveIntent), With<Player>>,
+    player: Single<
+        (
+            Entity,
+            &mut SimPosition,
+            &mut Transform,
+            &mut Targeting,
+            &mut MoveIntent,
+        ),
+        With<Player>,
+    >,
     mut rig: Single<&mut CameraRig>,
 ) {
     let Some(message) = entered.read().last() else {
@@ -477,18 +508,16 @@ fn enter_level(
     intent.0 = Vec2::ZERO;
     targeting.target = None;
     rig.focus = spawn + Vec3::Y * FOCUS_HEIGHT;
-    commands
-        .entity(entity)
-        .remove::<(
-            AttackOrder,
-            RestAnimation,
-            Engaged,
-            Swing,
-            PickupOrder,
-            crate::click_move::MoveOrder,
-            Casting,
-            SkillOrder,
-        )>();
+    commands.entity(entity).remove::<(
+        AttackOrder,
+        RestAnimation,
+        Engaged,
+        Swing,
+        PickupOrder,
+        crate::click_move::MoveOrder,
+        Casting,
+        SkillOrder,
+    )>();
 }
 
 #[cfg(test)]

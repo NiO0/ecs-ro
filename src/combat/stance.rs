@@ -72,7 +72,11 @@ mod tests {
             .add_systems(Update, update_stance);
         let fighter = app
             .world_mut()
-            .spawn((CombatStance::default(), SpriteAnimation::new("idle"), Engaged(Entity::PLACEHOLDER)))
+            .spawn((
+                CombatStance::default(),
+                SpriteAnimation::new("idle"),
+                Engaged(Entity::PLACEHOLDER),
+            ))
             .id();
         app.update();
         assert!(app.world().get::<RestAnimation>(fighter).is_some(), "fighting: stance");

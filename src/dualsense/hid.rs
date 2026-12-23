@@ -97,23 +97,27 @@ pub fn crc32(parts: &[&[u8]]) -> u32 {
     for byte in parts.iter().flat_map(|p| p.iter()) {
         crc ^= u32::from(*byte);
         for _ in 0..8 {
-            crc = if crc & 1 != 0 { (crc >> 1) ^ 0xEDB8_8320 } else { crc >> 1 };
+            crc = if crc & 1 != 0 {
+                (crc >> 1) ^ 0xEDB8_8320
+            } else {
+                crc >> 1
+            };
         }
     }
     !crc
 }
 
 #[cfg(windows)]
-pub use windows::{find, Controller};
+pub use windows::{Controller, find};
 
 #[cfg(not(windows))]
-pub use elsewhere::{find, Controller};
+pub use elsewhere::{Controller, find};
 
 #[cfg(windows)]
 mod windows {
     use std::{ffi::c_void, io};
 
-    use super::{output_report, Outputs, Transport, DUALSENSE, DUALSENSE_EDGE, SONY};
+    use super::{DUALSENSE, DUALSENSE_EDGE, Outputs, SONY, Transport, output_report};
 
     #[repr(C)]
     #[derive(Clone, Copy, Default)]
@@ -162,7 +166,12 @@ mod windows {
 
     #[link(name = "setupapi", kind = "raw-dylib")]
     unsafe extern "system" {
-        fn SetupDiGetClassDevsW(class: *const Guid, enumerator: *const u16, parent: *mut c_void, flags: u32) -> *mut c_void;
+        fn SetupDiGetClassDevsW(
+            class: *const Guid,
+            enumerator: *const u16,
+            parent: *mut c_void,
+            flags: u32,
+        ) -> *mut c_void;
         fn SetupDiEnumDeviceInterfaces(
             set: *mut c_void,
             device: *const c_void,
@@ -201,7 +210,8 @@ mod windows {
             flags: u32,
             template: *mut c_void,
         ) -> *mut c_void;
-        fn WriteFile(file: *mut c_void, buffer: *const u8, len: u32, written: *mut u32, overlapped: *mut c_void) -> i32;
+        fn WriteFile(file: *mut c_void, buffer: *const u8, len: u32, written: *mut u32, overlapped: *mut c_void)
+        -> i32;
         fn CloseHandle(handle: *mut c_void) -> i32;
     }
 
@@ -235,7 +245,13 @@ mod windows {
             // SAFETY: the buffer outlives the call and its length is passed with it; the handle
             // is open (it is closed only on drop).
             let ok = unsafe {
-                WriteFile(self.handle, report.as_ptr(), report.len() as u32, &mut written, std::ptr::null_mut())
+                WriteFile(
+                    self.handle,
+                    report.as_ptr(),
+                    report.len() as u32,
+                    &mut written,
+                    std::ptr::null_mut(),
+                )
             };
             if ok == 0 {
                 return Err(io::Error::last_os_error());
@@ -246,7 +262,11 @@ mod windows {
     }
 
     fn wide(path: &[u16]) -> Vec<u16> {
-        path.iter().copied().take_while(|&c| c != 0).chain(std::iter::once(0)).collect()
+        path.iter()
+            .copied()
+            .take_while(|&c| c != 0)
+            .chain(std::iter::once(0))
+            .collect()
     }
 
     /// Opens the first DualSense (or Edge) that accepts output reports.
@@ -256,7 +276,12 @@ mod windows {
         // the device set is destroyed before returning and handles we don't keep are closed.
         unsafe {
             HidD_GetHidGuid(&mut guid);
-            let set = SetupDiGetClassDevsW(&guid, std::ptr::null(), std::ptr::null_mut(), DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
+            let set = SetupDiGetClassDevsW(
+                &guid,
+                std::ptr::null(),
+                std::ptr::null_mut(),
+                DIGCF_PRESENT | DIGCF_DEVICEINTERFACE,
+            );
             if set == INVALID {
                 return None;
             }
@@ -272,7 +297,14 @@ mod windows {
                     break;
                 }
                 let mut required = 0u32;
-                SetupDiGetDeviceInterfaceDetailW(set, &data, std::ptr::null_mut(), 0, &mut required, std::ptr::null_mut());
+                SetupDiGetDeviceInterfaceDetailW(
+                    set,
+                    &data,
+                    std::ptr::null_mut(),
+                    0,
+                    &mut required,
+                    std::ptr::null_mut(),
+                );
                 if required < 8 {
                     continue;
                 }
@@ -281,7 +313,15 @@ mod windows {
                 let mut buffer = vec![0u16; required as usize / 2 + 1];
                 let header = buffer.as_mut_ptr() as *mut u32;
                 *header = if cfg!(target_pointer_width = "64") { 8 } else { 6 };
-                if SetupDiGetDeviceInterfaceDetailW(set, &data, buffer.as_mut_ptr() as *mut c_void, required, std::ptr::null_mut(), std::ptr::null_mut()) == 0 {
+                if SetupDiGetDeviceInterfaceDetailW(
+                    set,
+                    &data,
+                    buffer.as_mut_ptr() as *mut c_void,
+                    required,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                ) == 0
+                {
                     continue;
                 }
                 let path = wide(&buffer[2..]);
@@ -387,7 +427,10 @@ mod tests {
         };
         let usb = output_report(&outputs, Transport::Usb, 0, true, 48);
         assert_eq!(usb.len(), 48);
-        assert_eq!((usb[0], usb[2], usb[44], &usb[45..48]), (0x02, FLAG1_LIGHTBAR | FLAG1_PLAYER_LEDS, 0b00100, &[10u8, 20, 30][..]));
+        assert_eq!(
+            (usb[0], usb[2], usb[44], &usb[45..48]),
+            (0x02, FLAG1_LIGHTBAR | FLAG1_PLAYER_LEDS, 0b00100, &[10u8, 20, 30][..])
+        );
         assert_eq!(usb[1], 0, "USB keeps the audio haptics: no rumble emulation");
         assert_eq!(usb[42], LIGHTBAR_SETUP_LIGHT_OUT);
 

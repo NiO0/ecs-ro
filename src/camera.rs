@@ -19,7 +19,7 @@ use bevy::{
 use bevy_egui::input::EguiWantsInput;
 use leafwing_input_manager::prelude::ActionState;
 
-use crate::input::{pointer_over_panel, Action, BlocksWorldPointer, InputOverride};
+use crate::input::{Action, BlocksWorldPointer, InputOverride, pointer_over_panel};
 use crate::look::LookSettings;
 
 pub struct CameraRigPlugin;
@@ -173,9 +173,7 @@ fn camera_input(
 
     // Right-drag: left / right turns the view, up / down lowers / raises the camera angle.
     // A drag only starts in the game view, not over the debug or game panels.
-    let over_ui = egui_input
-        .as_ref()
-        .is_some_and(|e| e.wants_any_pointer_input())
+    let over_ui = egui_input.as_ref().is_some_and(|e| e.wants_any_pointer_input())
         || pointer_over_panel(&input_override, &panels);
     if mouse.just_pressed(MouseButton::Right) {
         *dragging = !over_ui;
@@ -224,7 +222,12 @@ pub fn update_camera_rig(
     look: Res<LookSettings>,
     target: Option<Single<&Transform, (With<CameraTarget>, Without<MainCamera>)>>,
     camera: Single<
-        (&mut CameraRig, &mut Transform, Option<&mut DepthOfField>, Option<&mut DistanceFog>),
+        (
+            &mut CameraRig,
+            &mut Transform,
+            Option<&mut DepthOfField>,
+            Option<&mut DistanceFog>,
+        ),
         With<MainCamera>,
     >,
 ) {

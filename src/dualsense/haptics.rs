@@ -96,7 +96,11 @@ pub fn footstep(ground: Ground) -> Vec<f32> {
         Ground::Water => {
             let slosh = soft_noise(seconds(0.16), 90, 13);
             let len = slosh.len() as f32;
-            slosh.iter().enumerate().map(|(i, v)| v * 0.4 * (PI * i as f32 / len).sin()).collect()
+            slosh
+                .iter()
+                .enumerate()
+                .map(|(i, v)| v * 0.4 * (PI * i as f32 / len).sin())
+                .collect()
         }
     }
 }
@@ -107,7 +111,11 @@ pub fn grass_texture() -> Vec<f32> {
     let fine = soft_noise(len, 40, 21);
     // Slow swells, as blades catch and slip off the legs.
     let swell = soft_noise(len, 2400, 22);
-    let mut out: Vec<f32> = fine.iter().zip(&swell).map(|(f, s)| 0.4 * f * (0.55 + 0.45 * s.abs().min(1.0))).collect();
+    let mut out: Vec<f32> = fine
+        .iter()
+        .zip(&swell)
+        .map(|(f, s)| 0.4 * f * (0.55 + 0.45 * s.abs().min(1.0)))
+        .collect();
     // Cross-fade the ends so it loops without a seam.
     let fade = seconds(0.1);
     for i in 0..fade {
@@ -185,7 +193,14 @@ pub fn swell() -> Vec<f32> {
 mod tests {
     use super::*;
 
-    const GROUNDS: [Ground; 6] = [Ground::Grass, Ground::Dirt, Ground::Stone, Ground::Wood, Ground::Cloth, Ground::Water];
+    const GROUNDS: [Ground; 6] = [
+        Ground::Grass,
+        Ground::Dirt,
+        Ground::Stone,
+        Ground::Wood,
+        Ground::Cloth,
+        Ground::Water,
+    ];
 
     fn peak(samples: &[f32]) -> f32 {
         samples.iter().fold(0.0f32, |m, v| m.max(v.abs()))

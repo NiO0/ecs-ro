@@ -19,29 +19,29 @@
 
 use bevy::prelude::*;
 
-use super::buffs::{effective_stats, BuffKind, Buffs};
-use super::{Busy, PlayingDead, SkillFailed, SkillId, SkillKind, Sitting, Skills, Target, UseSkill, FIRST_AID_HEAL};
+use super::buffs::{BuffKind, Buffs, effective_stats};
+use super::{Busy, FIRST_AID_HEAL, PlayingDead, Sitting, SkillFailed, SkillId, SkillKind, Skills, Target, UseSkill};
 use crate::click_move::MoveOrder;
 use crate::combat::arrows::ARROW_SPEED;
 use crate::combat::formulas::{crit_damage, roll_attack, roll_hit_damage};
-use crate::combat::tactics::{is_behind, Edge};
+use crate::combat::tactics::{Edge, is_behind};
 use crate::combat::{
-    land_hit, AttackOrder, Combatant, DamageDealt, Dead, Edges, Engaged, Healed, Health, Hittable, HitOutcome, Sp,
-    Stats, Swing, WeaponKind,
+    AttackOrder, Combatant, DamageDealt, Dead, Edges, Engaged, Healed, Health, HitOutcome, Hittable, Sp, Stats, Swing,
+    WeaponKind, land_hit,
 };
 use crate::level::walk_grid::WalkGrid;
 use crate::loot::{Inventory, ItemDef, PickupOrder};
 use crate::message_log::LogMessage;
 use crate::mobs::ai::Leaping;
 use crate::mobs::{Dying, Mob, MobDef};
-use crate::movement::{follow_path, into_waypoints, Dash, Dir8, Facing, MoveIntent, Mover, SimPosition};
+use crate::movement::{Dash, Dir8, Facing, MoveIntent, Mover, SimPosition, follow_path, into_waypoints};
 use crate::net::NetRole;
 use crate::npc::TalkOrder;
 use crate::player::Player;
 use crate::rng::GameRng;
 use crate::sprite3d::{BodySheet, RestAnimation, SpriteAnimation, SpriteSheet};
-use crate::stealth::{Concealed, Hiding, ShadowGrace, SHADOW_GRACE_SECS};
-use crate::targeting::{cone_candidates, Targeting, CONE_HALF_ANGLE, CONE_RANGE};
+use crate::stealth::{Concealed, Hiding, SHADOW_GRACE_SECS, ShadowGrace};
+use crate::targeting::{CONE_HALF_ANGLE, CONE_RANGE, Targeting, cone_candidates};
 
 /// A target may step this far (cells) past the skill's range while it is cast.
 const RANGE_SLACK: f32 = 1.0;
@@ -148,9 +148,9 @@ pub struct PendingHits(Vec<(f32, SkillHit)>);
 pub fn strike_times(skill: SkillId, level: u8, distance: f32) -> Vec<f32> {
     let flight = distance / ARROW_SPEED;
     match skill {
-        SkillId::FireBolt | SkillId::ColdBolt | SkillId::LightningBolt => {
-            (0..skill.hits(level)).map(|i| BOLT_FIRST + f32::from(i) * BOLT_GAP).collect()
-        }
+        SkillId::FireBolt | SkillId::ColdBolt | SkillId::LightningBolt => (0..skill.hits(level))
+            .map(|i| BOLT_FIRST + f32::from(i) * BOLT_GAP)
+            .collect(),
         SkillId::DoubleStrafe => vec![BOW_RELEASE + flight, BOW_RELEASE + STRAFE_GAP + flight],
         SkillId::ArrowShower => vec![BOW_RELEASE + flight],
         SkillId::MagnumBreak | SkillId::NapalmBeat => vec![BLAST_SECS],
@@ -164,7 +164,15 @@ fn refuse(log: &mut MessageWriter<LogMessage>, failed: &mut MessageWriter<SkillF
 }
 
 /// Starts casting: drops whatever the character was doing (but lets a swing in progress land).
-fn start_cast(commands: &mut Commands, caster: Entity, skill: SkillId, level: u8, target: Option<Entity>, hp: i32, resume: bool) {
+fn start_cast(
+    commands: &mut Commands,
+    caster: Entity,
+    skill: SkillId,
+    level: u8,
+    target: Option<Entity>,
+    hp: i32,
+    resume: bool,
+) {
     let total = skill.cast_time(level);
     commands
         .entity(caster)
@@ -177,7 +185,15 @@ fn start_cast(commands: &mut Commands, caster: Entity, skill: SkillId, level: u8
             last_hp: hp,
             resume,
         })
-        .remove::<(AttackOrder, Engaged, MoveOrder, PickupOrder, TalkOrder, SkillOrder, Sitting)>();
+        .remove::<(
+            AttackOrder,
+            Engaged,
+            MoveOrder,
+            PickupOrder,
+            TalkOrder,
+            SkillOrder,
+            Sitting,
+        )>();
 }
 
 /// The player asked for a skill (hotkey, hotbar or skill window): check it, pick its target,
@@ -218,7 +234,10 @@ pub fn use_skills(
             continue;
         }
         if def.kind == SkillKind::Passive {
-            log.write(LogMessage::info(format!("{} is passive: it works on its own.", def.name)));
+            log.write(LogMessage::info(format!(
+                "{} is passive: it works on its own.",
+                def.name
+            )));
             continue;
         }
         // Getting up is free.
@@ -254,12 +273,20 @@ pub fn use_skills(
             continue;
         }
         if skill.needs_cover() && !concealed {
-            refuse(&mut log, &mut failed, format!("{} needs cover: stand in tall grass, or hide first.", def.name));
+            refuse(
+                &mut log,
+                &mut failed,
+                format!("{} needs cover: stand in tall grass, or hide first.", def.name),
+            );
             continue;
         }
         let cost = skill.sp(level);
         if sp.current < cost {
-            refuse(&mut log, &mut failed, format!("Not enough SP ({} needs {cost}).", def.name));
+            refuse(
+                &mut log,
+                &mut failed,
+                format!("Not enough SP ({} needs {cost}).", def.name),
+            );
             continue;
         }
         let range = skill.range(fighter.range);
@@ -270,7 +297,9 @@ pub fn use_skills(
                 let ahead = || {
                     let aim = targeting.aim.unwrap_or(facing.0.to_vec());
                     let units = monsters.iter().map(|(e, p, m)| (e, p.current, m.radius));
-                    cone_candidates(here, aim, CONE_HALF_ANGLE, CONE_RANGE, units).first().copied()
+                    cone_candidates(here, aim, CONE_HALF_ANGLE, CONE_RANGE, units)
+                        .first()
+                        .copied()
                 };
                 let nearest_in_range = || {
                     monsters
@@ -286,7 +315,11 @@ pub fn use_skills(
                     .or_else(ahead)
                     .or_else(nearest_in_range);
                 let Some(chosen) = chosen else {
-                    refuse(&mut log, &mut failed, format!("{}: no target. Click a monster or aim first.", def.name));
+                    refuse(
+                        &mut log,
+                        &mut failed,
+                        format!("{}: no target. Click a monster or aim first.", def.name),
+                    );
                     continue;
                 };
                 targeting.target = Some(chosen);
@@ -362,12 +395,12 @@ pub fn walk_to_cast(
         let here = pos.current;
         let to_target = target.current - here;
         // Back Stab goes round to the target's back first.
-        let behind = order
-            .skill
-            .needs_behind()
-            .then_some(target_facing)
-            .flatten()
-            .map(|f| (target.current - f.0.to_vec() * 0.9, is_behind(target.current, f.0, here)));
+        let behind = order.skill.needs_behind().then_some(target_facing).flatten().map(|f| {
+            (
+                target.current - f.0.to_vec() * 0.9,
+                is_behind(target.current, f.0, here),
+            )
+        });
         let goal = behind.map_or(target.current, |(spot, _)| spot);
         let placed = behind.is_none_or(|(spot, from_behind)| from_behind || here.distance(spot) <= BEHIND_REACH);
         if to_target.length() <= order.skill.range(fighter.range) && placed {
@@ -375,7 +408,15 @@ pub fn walk_to_cast(
             if let Some(dir) = Dir8::from_vec(to_target) {
                 facing.set_if_neq(Facing(dir));
             }
-            start_cast(&mut commands, entity, order.skill, order.level, Some(order.target), health.current, order.resume);
+            start_cast(
+                &mut commands,
+                entity,
+                order.skill,
+                order.level,
+                Some(order.target),
+                health.current,
+                order.resume,
+            );
             continue;
         }
         order.repath -= time.delta_secs();
@@ -421,7 +462,11 @@ pub fn advance_casts(
     {
         if health.current < cast.last_hp {
             commands.entity(entity).remove::<Casting>();
-            refuse(&mut log, &mut failed, format!("{} was interrupted!", cast.skill.def().name));
+            refuse(
+                &mut log,
+                &mut failed,
+                format!("{} was interrupted!", cast.skill.def().name),
+            );
             continue;
         }
         cast.last_hp = health.current;
@@ -430,11 +475,17 @@ pub fn advance_casts(
             continue;
         }
         commands.entity(entity).remove::<Casting>();
-        let Casting { skill, level, target, .. } = *cast;
+        let Casting {
+            skill, level, target, ..
+        } = *cast;
         let def = skill.def();
         let cost = skill.sp(level);
         if sp.current < cost {
-            refuse(&mut log, &mut failed, format!("Not enough SP ({} needs {cost}).", def.name));
+            refuse(
+                &mut log,
+                &mut failed,
+                format!("Not enough SP ({} needs {cost}).", def.name),
+            );
             continue;
         }
         let here = pos.current;
@@ -539,7 +590,10 @@ pub fn advance_casts(
                     if let Some(dir) = Dir8::from_vec(t - spot) {
                         facing.set_if_neq(Facing(dir));
                     }
-                    commands.entity(entity).insert(ShadowGrace(SHADOW_GRACE_SECS)).remove::<Orders>();
+                    commands
+                        .entity(entity)
+                        .insert(ShadowGrace(SHADOW_GRACE_SECS))
+                        .remove::<Orders>();
                 }
             }
             SkillId::Blessing | SkillId::IncreaseAgi | SkillId::LoudExclamation => {
@@ -599,7 +653,10 @@ pub fn spot_behind(target: Vec2, facing: Dir8, grid: Option<&WalkGrid>) -> Optio
 pub fn cast_pose(
     mut commands: Commands,
     sheets: Res<Assets<SpriteSheet>>,
-    casters: Query<(Entity, Option<&Casting>, Option<&RestAnimation>, &BodySheet), Or<(With<Casting>, With<RestAnimation>)>>,
+    casters: Query<
+        (Entity, Option<&Casting>, Option<&RestAnimation>, &BodySheet),
+        Or<(With<Casting>, With<RestAnimation>)>,
+    >,
 ) {
     for (entity, cast, rest, body) in &casters {
         let has_pose = sheets.get(&body.0).is_some_and(|s| s.animation("cast").is_some());
@@ -660,7 +717,11 @@ pub fn skill_outcome(
     if skill.magic() {
         let roll = rng.range_i32(caster.matk_min, caster.matk_max.max(caster.matk_min));
         let damage = ((roll as f32 * power).round() as i32).max(1);
-        return edge.apply(HitOutcome::Hit(damage), || damage, || (damage as f32 * MAGIC_CRIT).round() as i32);
+        return edge.apply(
+            HitOutcome::Hit(damage),
+            || damage,
+            || (damage as f32 * MAGIC_CRIT).round() as i32,
+        );
     }
     let scale = |atk: i32| (atk as f32 * power).round() as i32;
     let mut blow = Combatant {
@@ -673,12 +734,20 @@ pub fn skill_outcome(
     if skill == SkillId::Bash {
         blow.hit += 5 * i32::from(level);
     }
-    let poison = if skill == SkillId::Envenom { 15 * i32::from(level) } else { 0 };
+    let poison = if skill == SkillId::Envenom {
+        15 * i32::from(level)
+    } else {
+        0
+    };
     let mut outcome = roll_attack(&blow, defender, rng);
     if outcome == HitOutcome::Miss && skill.needs_behind() {
         outcome = HitOutcome::Hit(roll_hit_damage(&blow, defender, rng));
     }
-    match edge.apply(outcome, || roll_hit_damage(&blow, defender, rng), || crit_damage(&blow, defender)) {
+    match edge.apply(
+        outcome,
+        || roll_hit_damage(&blow, defender, rng),
+        || crit_damage(&blow, defender),
+    ) {
         HitOutcome::Miss => HitOutcome::Miss,
         HitOutcome::Hit(d) => HitOutcome::Hit(d + poison),
         HitOutcome::Crit(d) => HitOutcome::Crit(d + poison),
@@ -702,7 +771,11 @@ pub fn apply_skill_hits(
     mobs: Query<(Entity, &SimPosition, &Mob, Has<Stolen>), Without<Dying>>,
     (defs, players): (Res<Assets<MobDef>>, Query<(), With<Player>>),
     mut targets: Hittable,
-    (mut damage_out, mut stole, mut log): (MessageWriter<DamageDealt>, MessageWriter<Stole>, MessageWriter<LogMessage>),
+    (mut damage_out, mut stole, mut log): (
+        MessageWriter<DamageDealt>,
+        MessageWriter<Stole>,
+        MessageWriter<LogMessage>,
+    ),
     names: Query<&Name>,
     edges: Edges,
 ) {
@@ -715,7 +788,10 @@ pub fn apply_skill_hits(
         };
         let victims: Vec<Entity> = match hit.skill.area() {
             Some(radius) => {
-                let center = hit.target.and_then(|t| mobs.get(t).ok()).map_or(hit.at, |(_, p, ..)| p.current);
+                let center = hit
+                    .target
+                    .and_then(|t| mobs.get(t).ok())
+                    .map_or(hit.at, |(_, p, ..)| p.current);
                 mobs.iter()
                     .filter(|(_, p, ..)| p.current.distance(center) <= radius)
                     .map(|(e, ..)| e)
@@ -766,7 +842,17 @@ pub fn apply_skill_hits(
             let edge = edges.edge(hit.caster, victim, hit.skill.element());
             let outcome = skill_outcome(&caster, &defender, hit.skill, hit.level, &edge, &mut rng);
             let flags = edge.flags();
-            land_hit(&mut commands, &mut targets, &mut damage_out, &names, hit.caster, victim, outcome, Some(hit.skill), flags);
+            land_hit(
+                &mut commands,
+                &mut targets,
+                &mut damage_out,
+                &names,
+                hit.caster,
+                victim,
+                outcome,
+                Some(hit.skill),
+                flags,
+            );
         }
     }
 }
@@ -780,11 +866,15 @@ pub fn receive_stolen(
 ) {
     let (me, mut inventory, stats) = player.into_inner();
     for theft in stolen.read().filter(|s| s.thief == me) {
-        let name = items.get(&theft.item).map_or("something".to_string(), |d| d.name.clone());
+        let name = items
+            .get(&theft.item)
+            .map_or("something".to_string(), |d| d.name.clone());
         let capacity = inventory.capacity(stats);
         match inventory.try_add(&theft.item, 1, capacity, &items) {
             Ok(()) => log.write(LogMessage::loot(format!("You stole {name}!"))),
-            Err(_) => log.write(LogMessage::warn(format!("You stole {name}, but you're carrying too much to keep it."))),
+            Err(_) => log.write(LogMessage::warn(format!(
+                "You stole {name}, but you're carrying too much to keep it."
+            ))),
         };
     }
 }
@@ -794,30 +884,71 @@ mod tests {
     use super::*;
     use crate::combat::formulas::{Size, Weapon};
 
-    const MAGE: Stats = Stats { level: 20, str: 1, agi: 1, vit: 1, int: 35, dex: 10, luk: 1 };
+    const MAGE: Stats = Stats {
+        level: 20,
+        str: 1,
+        agi: 1,
+        vit: 1,
+        int: 35,
+        dex: 10,
+        luk: 1,
+    };
 
     #[test]
     fn spells_always_hit_for_matk_and_blows_scale_atk() {
         let mut rng = GameRng::seeded(7);
-        let mage = Combatant::for_player(&MAGE, Some(Weapon { kind: WeaponKind::Rod, atk: 15 }));
-        let dummy = Combatant { flee: 500, ..Combatant::for_monster(&MAGE, (5, 5), 50, 1.0, Size::Medium) };
+        let mage = Combatant::for_player(
+            &MAGE,
+            Some(Weapon {
+                kind: WeaponKind::Rod,
+                atk: 15,
+            }),
+        );
+        let dummy = Combatant {
+            flee: 500,
+            ..Combatant::for_monster(&MAGE, (5, 5), 50, 1.0, Size::Medium)
+        };
         for _ in 0..50 {
-            let HitOutcome::Hit(d) = skill_outcome(&mage, &dummy, SkillId::FireBolt, 1, &Edge::default(), &mut rng) else {
+            let HitOutcome::Hit(d) = skill_outcome(&mage, &dummy, SkillId::FireBolt, 1, &Edge::default(), &mut rng)
+            else {
                 panic!("magic missed");
             };
             assert!((mage.matk_min..=mage.matk_max).contains(&d), "{d}");
         }
         // Napalm Beat level 1 hits for 80% of MATK.
-        let HitOutcome::Hit(d) = skill_outcome(&mage, &dummy, SkillId::NapalmBeat, 1, &Edge::default(), &mut rng) else {
+        let HitOutcome::Hit(d) = skill_outcome(&mage, &dummy, SkillId::NapalmBeat, 1, &Edge::default(), &mut rng)
+        else {
             panic!()
         };
         assert!(d <= (mage.matk_max as f32 * 0.8).round() as i32);
 
-        let fighter = Combatant { hit: 1000, ..Combatant::for_player(&MAGE, Some(Weapon { kind: WeaponKind::Sword, atk: 100 })) };
+        let fighter = Combatant {
+            hit: 1000,
+            ..Combatant::for_player(
+                &MAGE,
+                Some(Weapon {
+                    kind: WeaponKind::Sword,
+                    atk: 100,
+                }),
+            )
+        };
         let soft = Combatant::for_monster(&MAGE, (1, 1), 0, 1.0, Size::Medium);
-        let plain: i32 = (0..40).map(|_| roll_attack(&Combatant { crit_percent: 0.0, ..fighter }, &soft, &mut rng).damage()).sum();
-        let bashed: i32 =
-            (0..40).map(|_| skill_outcome(&fighter, &soft, SkillId::Bash, 10, &Edge::default(), &mut rng).damage()).sum();
+        let plain: i32 = (0..40)
+            .map(|_| {
+                roll_attack(
+                    &Combatant {
+                        crit_percent: 0.0,
+                        ..fighter
+                    },
+                    &soft,
+                    &mut rng,
+                )
+                .damage()
+            })
+            .sum();
+        let bashed: i32 = (0..40)
+            .map(|_| skill_outcome(&fighter, &soft, SkillId::Bash, 10, &Edge::default(), &mut rng).damage())
+            .sum();
         // Bash 10 is 400% ATK.
         assert!(bashed > plain * 3, "{bashed} vs {plain}");
     }
@@ -825,21 +956,53 @@ mod tests {
     #[test]
     fn back_stab_never_misses_and_edges_scale_skills() {
         let mut rng = GameRng::seeded(3);
-        let thief = Combatant { hit: 0, ..Combatant::for_player(&MAGE, Some(Weapon { kind: WeaponKind::Dagger, atk: 30 })) };
-        let nimble = Combatant { flee: 1000, ..Combatant::for_monster(&MAGE, (5, 5), 0, 1.0, Size::Medium) };
+        let thief = Combatant {
+            hit: 0,
+            ..Combatant::for_player(
+                &MAGE,
+                Some(Weapon {
+                    kind: WeaponKind::Dagger,
+                    atk: 30,
+                }),
+            )
+        };
+        let nimble = Combatant {
+            flee: 1000,
+            ..Combatant::for_monster(&MAGE, (5, 5), 0, 1.0, Size::Medium)
+        };
         let none = Edge::default();
         for _ in 0..30 {
-            assert_ne!(skill_outcome(&thief, &nimble, SkillId::BackStab, 1, &none, &mut rng), HitOutcome::Miss);
+            assert_ne!(
+                skill_outcome(&thief, &nimble, SkillId::BackStab, 1, &none, &mut rng),
+                HitOutcome::Miss
+            );
         }
-        assert_eq!(skill_outcome(&thief, &nimble, SkillId::Envenom, 1, &none, &mut rng), HitOutcome::Miss);
+        assert_eq!(
+            skill_outcome(&thief, &nimble, SkillId::Envenom, 1, &none, &mut rng),
+            HitOutcome::Miss
+        );
 
         // Fire on a weak monster, and magic into an exposed one lands critically.
-        let mage = Combatant::for_player(&MAGE, Some(Weapon { kind: WeaponKind::Rod, atk: 15 }));
+        let mage = Combatant::for_player(
+            &MAGE,
+            Some(Weapon {
+                kind: WeaponKind::Rod,
+                atk: 15,
+            }),
+        );
         let weak = Edge { element: 2.0, ..none };
-        let HitOutcome::Hit(d) = skill_outcome(&mage, &nimble, SkillId::FireBolt, 1, &weak, &mut rng) else { panic!() };
+        let HitOutcome::Hit(d) = skill_outcome(&mage, &nimble, SkillId::FireBolt, 1, &weak, &mut rng) else {
+            panic!()
+        };
         assert!(d >= mage.matk_min * 2, "{d}");
-        let open = Edge { exposed: Some(1.5), ..none };
-        assert!(matches!(skill_outcome(&mage, &nimble, SkillId::FireBolt, 1, &open, &mut rng), HitOutcome::Crit(_)));
+        let open = Edge {
+            exposed: Some(1.5),
+            ..none
+        };
+        assert!(matches!(
+            skill_outcome(&mage, &nimble, SkillId::FireBolt, 1, &open, &mut rng),
+            HitOutcome::Crit(_)
+        ));
     }
 
     #[test]

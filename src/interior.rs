@@ -20,13 +20,13 @@ use std::f32::consts::TAU;
 
 use bevy::prelude::*;
 
-use crate::camera::{update_camera_rig, CameraRig, FOCUS_HEIGHT};
+use crate::camera::{CameraRig, FOCUS_HEIGHT, update_camera_rig};
 use crate::level::{
+    CurrentLevel, LevelEntered,
     def::{InteriorDef, LevelDef},
     walk_grid::WalkGrid,
-    CurrentLevel, LevelEntered,
 };
-use crate::look::{apply_look, LookSettings, Sun};
+use crate::look::{LookSettings, Sun, apply_look};
 use crate::movement::SimPosition;
 use crate::occlusion::Faded;
 use crate::player::Player;
@@ -40,7 +40,13 @@ impl Plugin for InteriorPlugin {
             Update,
             (
                 step_in_and_out,
-                (cut_away, light_the_room.after(apply_look), find_room_lamps, room_lamps, shroud_units),
+                (
+                    cut_away,
+                    light_the_room.after(apply_look),
+                    find_room_lamps,
+                    room_lamps,
+                    shroud_units,
+                ),
             )
                 .chain()
                 .before(update_camera_rig),
@@ -236,7 +242,11 @@ fn cut_away(
     // Find the room's cut-away meshes every frame while it's shown: a mesh only gets its curved
     // material a frame after the scene spawns, and the level may have just loaded.
     for (node, name) in &names {
-        if !def.cutaway.iter().any(|prefix| name.as_str().starts_with(prefix.as_str())) {
+        if !def
+            .cutaway
+            .iter()
+            .any(|prefix| name.as_str().starts_with(prefix.as_str()))
+        {
             continue;
         }
         for entity in std::iter::once(node).chain(children.iter_descendants(node)) {
@@ -272,7 +282,11 @@ fn cut_away(
             see_through.base.base_color.set_alpha(alpha);
         }
         // Fully gone: don't draw it at all (or let it shade the room).
-        visibility.set_if_neq(if alpha <= 0.0 { Visibility::Hidden } else { Visibility::Inherited });
+        visibility.set_if_neq(if alpha <= 0.0 {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        });
     }
 }
 
@@ -313,7 +327,10 @@ fn find_room_lamps(
     for (entity, light, transform) in &lamps {
         let at = transform.translation.xz();
         let inside = rooms.iter().position(|room| {
-            let (min, max) = (room.min.as_vec2() - WALL_MARGIN, (room.min + room.size).as_vec2() + WALL_MARGIN);
+            let (min, max) = (
+                room.min.as_vec2() - WALL_MARGIN,
+                (room.min + room.size).as_vec2() + WALL_MARGIN,
+            );
             at.cmpge(min).all() && at.cmple(max).all()
         });
         if let Some(room) = inside {
@@ -328,12 +345,20 @@ fn find_room_lamps(
 /// Room lamps fade in with the view going indoors and are off (not drawn at all) outdoors.
 fn room_lamps(indoors: Res<Indoors>, mut lamps: Query<(&RoomLamp, &mut PointLight, &mut Visibility)>) {
     for (lamp, mut light, mut visibility) in &mut lamps {
-        let share = if indoors.shown == Some(lamp.room) { ease(indoors.amount) } else { 0.0 };
+        let share = if indoors.shown == Some(lamp.room) {
+            ease(indoors.amount)
+        } else {
+            0.0
+        };
         let wanted = lamp.intensity * share;
         if light.intensity != wanted {
             light.intensity = wanted;
         }
-        visibility.set_if_neq(if share > 0.0 { Visibility::Inherited } else { Visibility::Hidden });
+        visibility.set_if_neq(if share > 0.0 {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
     }
 }
 

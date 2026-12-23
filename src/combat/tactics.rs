@@ -179,27 +179,46 @@ mod tests {
         let at = Vec2::ZERO;
         assert!(is_behind(at, Dir8::N, Vec2::new(0.0, 2.0)));
         assert!(is_behind(at, Dir8::N, Vec2::new(1.5, 1.5)));
-        assert!(!is_behind(at, Dir8::N, Vec2::new(2.0, 0.0)), "beside is a flank, not the back");
+        assert!(
+            !is_behind(at, Dir8::N, Vec2::new(2.0, 0.0)),
+            "beside is a flank, not the back"
+        );
         assert!(!is_behind(at, Dir8::N, Vec2::new(0.0, -2.0)));
         assert!(!is_behind(at, Dir8::N, at));
     }
 
     #[test]
     fn edges_multiply_and_make_blows_land() {
-        let back = Edge { back: Some(1.6), ..default() };
+        let back = Edge {
+            back: Some(1.6),
+            ..default()
+        };
         assert!((back.multiplier() - 1.6).abs() < 1e-6);
         assert!(back.sure_hit());
         // A sure hit turns a miss into a hit, then scales it.
         assert_eq!(back.apply(HitOutcome::Miss, || 10, || 99), HitOutcome::Hit(16));
         // An exposed target is struck critically.
-        let exposed = Edge { exposed: Some(2.0), ..default() };
+        let exposed = Edge {
+            exposed: Some(2.0),
+            ..default()
+        };
         assert_eq!(exposed.apply(HitOutcome::Hit(10), || 10, || 30), HitOutcome::Crit(60));
         // Elements and the rest stack.
-        let all = Edge { element: 1.5, back: Some(1.25), behind: true, high_ground: true, ambush: true, exposed: None };
+        let all = Edge {
+            element: 1.5,
+            back: Some(1.25),
+            behind: true,
+            high_ground: true,
+            ambush: true,
+            exposed: None,
+        };
         assert!((all.multiplier() - 1.5 * 1.25 * 1.2 * 1.5).abs() < 1e-5);
         assert_eq!(all.flags().labels(), vec!["AMBUSH!", "BACK!", "WEAK!", "HIGH GROUND"]);
         // A resisted element can still miss, and shows as resisted.
-        let resisted = Edge { element: 0.5, ..default() };
+        let resisted = Edge {
+            element: 0.5,
+            ..default()
+        };
         assert_eq!(resisted.apply(HitOutcome::Miss, || 10, || 30), HitOutcome::Miss);
         assert!(resisted.flags().has(EdgeFlags::RESIST));
         assert!(high_ground(2.0, 1.0) && !high_ground(1.2, 1.0));

@@ -53,7 +53,14 @@ pub enum Job {
 pub const JOB_CHANGE_LEVEL: u32 = 10;
 
 impl Job {
-    pub const FIRST_CLASSES: [Job; 6] = [Job::Swordman, Job::Mage, Job::Archer, Job::Acolyte, Job::Merchant, Job::Thief];
+    pub const FIRST_CLASSES: [Job; 6] = [
+        Job::Swordman,
+        Job::Mage,
+        Job::Archer,
+        Job::Acolyte,
+        Job::Merchant,
+        Job::Thief,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -81,7 +88,9 @@ impl Job {
     }
 
     pub fn from_key(key: &str) -> Option<Job> {
-        std::iter::once(Job::Novice).chain(Job::FIRST_CLASSES).find(|job| job.key() == key)
+        std::iter::once(Job::Novice)
+            .chain(Job::FIRST_CLASSES)
+            .find(|job| job.key() == key)
     }
 
     pub fn max_job_level(self) -> u32 {
@@ -158,7 +167,9 @@ pub fn base_exp_to_next(level: i32) -> Option<u64> {
 
 /// Job EXP needed to go from `job_level` to the next, or `None` at the top.
 pub fn job_exp_to_next(job: Job, job_level: u32) -> Option<u64> {
-    job.job_table().get(usize::try_from(job_level).ok()?.checked_sub(1)?).copied()
+    job.job_table()
+        .get(usize::try_from(job_level).ok()?.checked_sub(1)?)
+        .copied()
 }
 
 #[cfg(test)]

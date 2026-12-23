@@ -11,19 +11,19 @@ use bevy::{prelude::*, ui::RelativeCursorPosition, window::PrimaryWindow};
 use bevy_egui::input::EguiWantsInput;
 use leafwing_input_manager::prelude::*;
 
-use crate::world_curve::WorldCurve;
 use crate::combat::{AttackOrder, Dead, DisplayName, Engaged, Swing};
-use crate::input::{pointer_over_panel, Action, BlocksWorldPointer, InputOverride};
+use crate::input::{Action, BlocksWorldPointer, InputOverride, pointer_over_panel};
 use crate::level::{cell_center, walk_grid::WalkGrid};
 use crate::loot::PickupOrder;
-use crate::movement::{follow_path, into_waypoints, Dir8, Facing, MoveIntent, Mover, SimPosition, SimSystems};
-use crate::player::{player_move_intent, Player};
+use crate::movement::{Dir8, Facing, MoveIntent, Mover, SimPosition, SimSystems, follow_path, into_waypoints};
+use crate::player::{Player, player_move_intent};
 use crate::sprite3d::{
-    blob_shadow, BlobShadowAssets, BodySheet, LayerRole, RestAnimation, SpriteAnimation, SpriteLayer, SpriteQuad,
-    SpriteSheet,
+    BlobShadowAssets, BodySheet, LayerRole, RestAnimation, SpriteAnimation, SpriteLayer, SpriteQuad, SpriteSheet,
+    blob_shadow,
 };
-use crate::targeting::{point_in_quad, Hovered, TargetingSystems};
-use dialogue::{dialogue_input, no_dialogue, show_dialogue, ActiveDialogue, Dialogue, Talk};
+use crate::targeting::{Hovered, TargetingSystems, point_in_quad};
+use crate::world_curve::WorldCurve;
+use dialogue::{ActiveDialogue, Dialogue, Talk, dialogue_input, no_dialogue, show_dialogue};
 
 pub struct NpcPlugin;
 
@@ -41,14 +41,22 @@ impl Plugin for NpcPlugin {
                     .after(TargetingSystems),
             )
             .configure_sets(Update, (TargetingSystems, NpcSystems).in_set(GameplayInput))
-            .add_systems(Update, (dialogue_input, show_dialogue, rest_npcs).chain().after(GameplayInput))
-            .add_systems(Update, marker::sync_role_bubbles.after(crate::camera::update_camera_rig))
+            .add_systems(
+                Update,
+                (dialogue_input, show_dialogue, rest_npcs).chain().after(GameplayInput),
+            )
+            .add_systems(
+                Update,
+                marker::sync_role_bubbles.after(crate::camera::update_camera_rig),
+            )
             .add_systems(
                 FixedUpdate,
                 (
                     walk_to_npc.in_set(SimSystems::Intent).after(player_move_intent),
                     // Like monsters, guards only think on the host (or offline).
-                    guard::keep_watch.in_set(SimSystems::Intent).run_if(crate::net::has_authority),
+                    guard::keep_watch
+                        .in_set(SimSystems::Intent)
+                        .run_if(crate::net::has_authority),
                 ),
             );
     }
@@ -180,7 +188,11 @@ fn update_npc_hover(
     {
         return;
     }
-    let real_cursor = if input_override.scripted_mouse { None } else { window.cursor_position() };
+    let real_cursor = if input_override.scripted_mouse {
+        None
+    } else {
+        window.cursor_position()
+    };
     let Some(cursor) = input_override.cursor.or(real_cursor) else {
         return;
     };
@@ -223,7 +235,14 @@ fn click_npcs(
     {
         commands
             .entity(*player)
-            .remove::<(AttackOrder, RestAnimation, Engaged, Swing, PickupOrder, crate::click_move::MoveOrder)>()
+            .remove::<(
+                AttackOrder,
+                RestAnimation,
+                Engaged,
+                Swing,
+                PickupOrder,
+                crate::click_move::MoveOrder,
+            )>()
             .insert(TalkOrder {
                 npc,
                 path: Vec::new(),
@@ -252,7 +271,14 @@ fn interact_button(
     let nearest = npcs
         .iter_mut()
         .map(|(npc_entity, npc, name, npc_pos, npc_facing)| {
-            (npc_pos.current.distance(pos.current), npc_entity, npc, name, npc_pos.current, npc_facing)
+            (
+                npc_pos.current.distance(pos.current),
+                npc_entity,
+                npc,
+                name,
+                npc_pos.current,
+                npc_facing,
+            )
         })
         .filter(|(distance, ..)| *distance <= TALK_RANGE)
         .min_by(|a, b| a.0.total_cmp(&b.0));
@@ -298,9 +324,15 @@ fn begin_talk(
         npc_facing.0 = dir;
     }
     intent.0 = Vec2::ZERO;
-    commands
-        .entity(player)
-        .remove::<(AttackOrder, RestAnimation, Engaged, Swing, PickupOrder, TalkOrder, crate::click_move::MoveOrder)>();
+    commands.entity(player).remove::<(
+        AttackOrder,
+        RestAnimation,
+        Engaged,
+        Swing,
+        PickupOrder,
+        TalkOrder,
+        crate::click_move::MoveOrder,
+    )>();
     active.0 = Some(Talk::new(npc_entity, &name.0, npc.dialogue.clone(), &dialogue.start));
 }
 
@@ -314,7 +346,15 @@ fn walk_to_npc(
     mut active: ResMut<ActiveDialogue>,
     dialogues: Res<Assets<Dialogue>>,
     player: Single<
-        (Entity, &Mover, &SimPosition, &mut MoveIntent, &mut Facing, &mut TalkOrder, Has<AttackOrder>),
+        (
+            Entity,
+            &Mover,
+            &SimPosition,
+            &mut MoveIntent,
+            &mut Facing,
+            &mut TalkOrder,
+            Has<AttackOrder>,
+        ),
         (With<Player>, Without<Dead>, Without<Npc>),
     >,
     mut npcs: Query<(&Npc, &DisplayName, &SimPosition, &mut Facing), Without<Player>>,

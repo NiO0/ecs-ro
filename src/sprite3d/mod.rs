@@ -8,8 +8,8 @@
 mod asset;
 mod view;
 
-pub use asset::{validate as validate_sprite, AttachKey, Part, SpriteSheet};
-pub use view::{view_direction, Views};
+pub use asset::{AttachKey, Part, SpriteSheet, validate as validate_sprite};
+pub use view::{Views, view_direction};
 
 use bevy::{
     asset::RenderAssetUsages,
@@ -20,7 +20,7 @@ use bevy::{
     prelude::*,
 };
 
-use crate::camera::{update_camera_rig, CameraRig, MainCamera};
+use crate::camera::{CameraRig, MainCamera, update_camera_rig};
 use crate::level::textures::radial_gradient;
 use crate::movement::{Facing, HitStop, SimPosition};
 
