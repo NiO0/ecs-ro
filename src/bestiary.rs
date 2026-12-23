@@ -123,6 +123,9 @@ pub struct MonsterNotes {
     pub by_name: HashMap<String, Notes>,
     /// Monsters this game's player has struck (whose deaths count as their kills).
     fought: HashSet<Entity>,
+    /// Monsters that just died without having been struck by the player, as far as was known: the
+    /// blow that killed them is still to be read.
+    fell: HashSet<Entity>,
 }
 
 impl MonsterNotes {
@@ -161,24 +164,36 @@ fn note_targets(
     }
 }
 
-/// The player's blows show weaknesses, resistances and weak backs.
+/// The player's blows show weaknesses, resistances and weak backs. A monster that fell to the
+/// first one counts as a kill here.
 fn note_blows(
     mut blows: MessageReader<DamageDealt>,
     player: Single<Entity, With<Player>>,
-    mobs: Query<&Mob>,
+    mobs: Query<(&Mob, Has<Dying>)>,
     defs: Res<Assets<MobDef>>,
     mut notes: ResMut<MonsterNotes>,
     mut log: MessageWriter<LogMessage>,
 ) {
     for blow in blows.read().filter(|b| b.attacker == *player) {
-        let Some(def) = mobs.get(blow.target).ok().and_then(|m| defs.get(&m.def)) else {
+        let Ok((mob, dying)) = mobs.get(blow.target) else {
             continue;
         };
-        notes.fought.insert(blow.target);
+        let Some(def) = defs.get(&mob.def) else {
+            continue;
+        };
         let element = blow.skill.map_or(Element::Neutral, |s| s.element());
         for found in notes.page(&def.name).learn_from_blow(element, blow.edge) {
             announce(&mut log, def, found);
         }
+        if !dying {
+            notes.fought.insert(blow.target);
+        } else if notes.fell.remove(&blow.target) && notes.page(&def.name).learn_from_kill() {
+            announce(&mut log, def, Discovery::Element);
+        }
+    }
+    // Every blow so far has been read: the rest fell to someone else.
+    if !notes.fell.is_empty() {
+        notes.fell.clear();
     }
 }
 
@@ -191,6 +206,7 @@ fn note_kills(
     mut log: MessageWriter<LogMessage>,
 ) {
     if !notes.fought.remove(&dying.entity) {
+        notes.fell.insert(dying.entity);
         return;
     }
     let Some(def) = mobs.get(dying.entity).ok().and_then(|m| defs.get(&m.def)) else {
@@ -442,7 +458,12 @@ fn show_target_notes(
 
 #[cfg(test)]
 mod tests {
+    use bevy::ecs::system::RunSystemOnce;
+
     use super::*;
+    use crate::combat::HitOutcome;
+    use crate::mobs::{Aggro, kill};
+    use crate::sprite3d::SpriteAnimation;
 
     #[test]
     fn blows_and_kills_fill_the_notes_in_once() {
@@ -466,5 +487,78 @@ mod tests {
         assert!(!fresh.learn_from_kill() && !fresh.learn_from_kill());
         assert!(fresh.learn_from_kill(), "the third kill gives its element away");
         assert!(!fresh.learn_from_kill());
+    }
+
+    #[test]
+    fn every_kill_counts_once_however_many_blows_it_took() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<MobDef>()
+            .init_resource::<MonsterNotes>()
+            .add_message::<DamageDealt>()
+            .add_message::<LogMessage>()
+            .add_systems(Update, note_blows)
+            .add_observer(note_kills);
+        let def = app.world_mut().resource_mut::<Assets<MobDef>>().add(MobDef {
+            name: "Test Monster".into(),
+            sprite: Handle::default(),
+            level: 1,
+            hp: 10,
+            atk: (1, 2),
+            def: 0,
+            stats: default(),
+            attack_delay: 1.0,
+            speed: 2.0,
+            radius: 0.4,
+            aggro: Aggro::Passive,
+            view_range: 8.0,
+            shadow_radius: 0.5,
+            drops: Vec::new(),
+            base_exp: 0,
+            job_exp: 0,
+            size: default(),
+            element: default(),
+            back: 1.0,
+            detects_hidden: false,
+            pack: false,
+            skirmish: false,
+            flee_below: None,
+            turn_secs: 0.15,
+            special: None,
+        });
+        let me = app.world_mut().spawn(Player).id();
+        let someone_else = app.world_mut().spawn_empty().id();
+        // Blows are dealt, and kill, between two looks at them.
+        let mut strike = |attacker: Entity, blows: &[bool]| {
+            let mob = Mob {
+                def: def.clone(),
+                spawner: None,
+            };
+            let target = app.world_mut().spawn((mob, SpriteAnimation::new("idle"))).id();
+            for &kills in blows {
+                app.world_mut().write_message(DamageDealt {
+                    attacker,
+                    target,
+                    outcome: HitOutcome::Hit(5),
+                    skill: None,
+                    edge: EdgeFlags::default(),
+                });
+                if kills {
+                    app.world_mut()
+                        .run_system_once(move |mut commands: Commands, mut anims: Query<&mut SpriteAnimation>| {
+                            kill(&mut commands, target, &mut anims.get_mut(target).unwrap());
+                        })
+                        .unwrap();
+                }
+                app.update();
+            }
+            let notes = app.world().resource::<MonsterNotes>();
+            assert!(notes.fell.is_empty());
+            notes.by_name.get("Test Monster").map_or(0, |page| page.kills)
+        };
+        assert_eq!(strike(someone_else, &[true]), 0, "not the player's");
+        assert_eq!(strike(me, &[true]), 1, "in one blow");
+        assert_eq!(strike(me, &[false, true]), 2, "in two");
+        assert_eq!(strike(me, &[false]), 2, "still standing");
     }
 }
