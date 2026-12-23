@@ -1,0 +1,12 @@
+// Sandra, the angel NPC. Her body and wings are separate pieces on the ripped sheet, so
+// tools/compose_sandra.py joins them into sandra_composite.png first: row 0 is the front
+// (8 frames of hovering, wings flapping), row 1 the back.
+(
+    image: "sandra_composite.png",
+    frames: "sandra_composite.frames.ron",
+    pixels_per_unit: 32.0,
+    pivot: Feet,
+    animations: {
+        "idle": (views: Two, fps: 6.0, strips: [(0, 0, 8), (1, 0, 8)]),
+    },
+)

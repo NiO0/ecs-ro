@@ -9,9 +9,14 @@ impl Plugin for MessageLogPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<LogMessage>()
             .add_systems(Startup, spawn_log)
-            .add_systems(Update, (show_messages, fade_lines).chain());
+            .add_systems(Update, (show_messages, fade_lines, stay_above_floor).chain());
     }
 }
+
+/// A UI node at the bottom left (the help text) that the log stays just above, however many
+/// lines it wraps to.
+#[derive(Component)]
+pub struct LogFloor;
 
 /// A line for the message log.
 #[derive(Message, Clone, Debug)]
@@ -42,6 +47,14 @@ impl LogMessage {
             color: Color::srgb(0.6, 1.0, 0.55),
         }
     }
+
+    /// Party news (joins, leaves, the session), in RO's party-chat blue.
+    pub fn party(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            color: Color::srgb(0.55, 0.8, 1.0),
+        }
+    }
 }
 
 const MAX_LINES: usize = 7;
@@ -70,6 +83,24 @@ fn spawn_log(mut commands: Commands) {
             ..default()
         },
     ));
+}
+
+fn stay_above_floor(
+    floor: Query<(&ComputedNode, &Node), (With<LogFloor>, Without<MessageLog>)>,
+    mut log: Single<&mut Node, With<MessageLog>>,
+) {
+    let Some((computed, node)) = floor.iter().next() else {
+        return;
+    };
+    let below = match node.bottom {
+        Val::Px(px) => px,
+        _ => 0.0,
+    };
+    let height = computed.size().y * computed.inverse_scale_factor();
+    let bottom = Val::Px(below + height + 6.0);
+    if log.bottom != bottom {
+        log.bottom = bottom;
+    }
 }
 
 fn show_messages(

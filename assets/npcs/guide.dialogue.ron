@@ -1,0 +1,82 @@
+// An NPC conversation. Each node shows its lines in the dialogue box, runs its effects
+// (Heal, Give("item", qty), Warp("levels/<name>/<name>.level.ron", (x, z)), Learn("skill_id")),
+// then offers:
+//   Next("node")            a Next button
+//   Menu([("label", "node"), ...])   choices; a choice leading to "close" ends the talk
+//   End                     a Close button
+(
+    start: "hello",
+    nodes: {
+        "hello": (
+            say: [
+                "Welcome to the Test Field, adventurer!",
+                "Every corner of this place tests something. What would you like to know?",
+            ],
+            then: Menu([
+                ("Where am I?", "zones"),
+                ("How do I fight?", "fight"),
+                ("How do I loot?", "loot"),
+                ("How do I get stronger?", "grow"),
+                ("Any tips for staying alive?", "play_dead"),
+                ("Goodbye.", "bye"),
+            ]),
+        ),
+        "grow": (
+            say: [
+                "Every monster you defeat gives base and job experience.",
+                "Base levels give status points: press C to spend them on STR, AGI, VIT, INT, DEX and LUK.",
+                "Job levels give skill points: press K and put them into Basic Skill.",
+            ],
+            then: Next("grow_2"),
+        ),
+        "grow_2": (
+            say: [
+                "At Basic Skill 3 you can sit down with Insert or X. Resting heals you twice as fast.",
+                "The Healer can teach you First Aid, too.",
+            ],
+            then: Next("hello"),
+        ),
+        "play_dead": (
+            say: [
+                "When a fight goes badly, lie down and play dead! Monsters lose interest in a corpse.",
+                "You can't move while you do it, so pick your moment. Use the skill again to get up.",
+            ],
+            effects: [Learn("play_dead")],
+            then: Next("hello"),
+        ),
+        "zones": (
+            say: [
+                "North-east is the slime meadow: Drops wander there, and they are harmless until hit.",
+                "North-west is the wolf den, where Devilings lurk. They chase anyone they see.",
+                "West you'll find crates, pillars and walls for practicing your footwork.",
+            ],
+            then: Next("zones_2"),
+        ),
+        "zones_2": (
+            say: [
+                "The blue portal to the east leads to the Meadow.",
+                "And if a tall wall hides you from view, it turns see-through. Handy!",
+            ],
+            then: Next("hello"),
+        ),
+        "fight": (
+            say: [
+                "Click a monster to attack it, or aim with the right stick and press A.",
+                "L1 and R1 cycle through the monsters in front of you.",
+                "If you fall, you'll wake up back here with half your HP.",
+            ],
+            then: Next("hello"),
+        ),
+        "loot": (
+            say: [
+                "Monsters drop items when they fall. Click an item, or press F, to pick it up.",
+                "Press I to see your bag, and L to switch auto-loot on or off.",
+            ],
+            then: Next("hello"),
+        ),
+        "bye": (
+            say: ["Good luck out there!"],
+            then: End,
+        ),
+    },
+)

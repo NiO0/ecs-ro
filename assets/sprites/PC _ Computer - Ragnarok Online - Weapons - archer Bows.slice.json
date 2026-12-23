@@ -1,0 +1,15 @@
+{
+  "notes": "Slicing fixes for tools/sprite_slicer.py (run with --drop-ink). Rectangles are [x, y, w, h] in sheet pixels. The male Bow row (row 1) draws its upright bows with a gap where the hand holds them; each merge joins an upper and a lower half into one image, so the row has 14 whole bows.",
+  "merge": [
+    [226, 72, 24, 50],
+    [260, 72, 24, 50],
+    [292, 72, 24, 50],
+    [321, 72, 22, 50],
+    [348, 72, 26, 50],
+    [375, 70, 24, 56],
+    [402, 70, 26, 56],
+    [430, 80, 36, 40],
+    [479, 72, 26, 52],
+    [508, 72, 26, 52]
+  ]
+}

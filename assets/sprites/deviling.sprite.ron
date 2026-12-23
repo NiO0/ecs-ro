@@ -1,0 +1,16 @@
+// Deviling (the devil poring). Strips are (row, first_col, count) from the sheet's .preview.png:
+// rows 0-1 standing (front / back), rows 2-3 walking & attacking (front / back), row 4 hurt and
+// dying. The sheet's bat wings are a separate layer and aren't attached yet.
+(
+    image: "PC _ Computer - Ragnarok Online - Enemies - Deviling.png",
+    frames: "PC _ Computer - Ragnarok Online - Enemies - Deviling.frames.ron",
+    pixels_per_unit: 32.0,
+    pivot: Feet,
+    animations: {
+        "idle":   (views: Two, fps: 8.0, strips: [(0, 0, 8), (1, 0, 8)]),
+        "walk":   (views: Two, fps: 10.0, strips: [(2, 0, 6), (3, 0, 5)]),
+        "attack": (views: Two, fps: 10.0, looping: false, hit_frame: Some(3), strips: [(2, 0, 6), (3, 0, 5)]),
+        "hurt":   (views: Two, looping: false, strips: [(4, 0, 1), (4, 1, 1)]),
+        "dead":   (views: Two, fps: 6.0, looping: false, strips: [(4, 1, 2), (4, 1, 2)]),
+    },
+)

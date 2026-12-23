@@ -23,11 +23,13 @@ use leafwing_input_manager::prelude::*;
 pub use cone::{cone_candidates, point_in_quad};
 use cone::cycle;
 
+use crate::world_curve::{Flat, WorldCurve};
 use crate::camera::{update_camera_rig, CameraRig, MainCamera};
 use crate::combat::{AttackOrder, Dead, Engaged, Health};
 use crate::input::{pointer_over_panel, Action, BlocksWorldPointer, InputOverride};
 use crate::mobs::{Dying, Mob};
 use crate::movement::{Facing, Mover, SimPosition};
+use crate::npc::dialogue::no_dialogue;
 use crate::player::Player;
 use crate::sprite3d::{RestAnimation, SpriteQuad};
 
@@ -39,7 +41,7 @@ impl Plugin for TargetingPlugin {
             .add_systems(Startup, (spawn_markers, spawn_aim_indicator, spawn_target_frame))
             .add_systems(
                 Update,
-                (update_hover, update_targeting).chain().in_set(TargetingSystems),
+                (update_hover, update_targeting.run_if(no_dialogue)).chain().in_set(TargetingSystems),
             )
             .add_systems(
                 Update,
@@ -85,6 +87,7 @@ fn update_hover(
     egui_input: Option<Res<EguiWantsInput>>,
     panels: Query<&RelativeCursorPosition, With<BlocksWorldPointer>>,
     camera: Single<(&Camera, &GlobalTransform), With<MainCamera>>,
+    curve: Res<WorldCurve>,
     mobs: Query<(Entity, &Children), Targetable>,
     quads: Query<(&SpriteQuad, &GlobalTransform)>,
 ) {
@@ -107,7 +110,7 @@ fn update_hover(
             let screen: Vec<Vec2> = quad
                 .corners
                 .iter()
-                .filter_map(|&c| camera.world_to_viewport(camera_transform, origin + c).ok())
+                .filter_map(|&c| curve.to_viewport(camera, camera_transform, origin + c))
                 .collect();
             let Ok(corners) = <[Vec2; 4]>::try_from(screen) else {
                 continue;
@@ -252,6 +255,7 @@ fn spawn_markers(
     let attacking = materials.add(material(Color::srgba(1.0, 0.18, 0.12, 0.9)));
     commands.spawn((
         Name::new("Target Ring"),
+        Flat,
         TargetRing {
             choosing: choosing.clone(),
             attacking,
@@ -264,6 +268,7 @@ fn spawn_markers(
     ));
     commands.spawn((
         Name::new("Hover Ring"),
+        Flat,
         HoverRing,
         Mesh3d(ring),
         MeshMaterial3d(materials.add(material(Color::srgba(1.0, 1.0, 1.0, 0.45)))),
@@ -353,6 +358,7 @@ fn spawn_aim_indicator(
                 MeshMaterial3d(material.clone()),
                 Transform::from_xyz(0.0, 0.03, 0.0).with_rotation(flat),
                 NotShadowCaster,
+                Flat,
             ));
             // Arrowhead just outside the ring, pointing along the indicator's forward (-Z).
             indicator.spawn((
@@ -364,6 +370,7 @@ fn spawn_aim_indicator(
                 MeshMaterial3d(material),
                 Transform::from_xyz(0.0, 0.03, -(AIM_RING_RADIUS + 0.12)).with_rotation(flat),
                 NotShadowCaster,
+                Flat,
             ));
         });
 }
@@ -412,6 +419,10 @@ struct TargetName;
 
 #[derive(Component)]
 struct TargetHpFill;
+
+/// The target frame's line of Monster Notes about the target (filled in by `bestiary`).
+#[derive(Component)]
+pub struct TargetNotes;
 
 fn spawn_target_frame(mut commands: Commands) {
     commands
@@ -463,6 +474,12 @@ fn spawn_target_frame(mut commands: Commands) {
                             },
                             BackgroundColor(Color::srgb(0.85, 0.2, 0.15)),
                         ));
+                    panel.spawn((
+                        TargetNotes,
+                        Text::new(""),
+                        TextFont::from_font_size(12.0),
+                        TextColor(Color::srgb(0.75, 0.78, 0.85)),
+                    ));
                 });
         });
 }

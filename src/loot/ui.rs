@@ -1,12 +1,15 @@
 //! Loot UI: the inventory window (I / pad Y) with crisp item icons, counts, weight and an
-//! auto-loot switch, and the name of the ground item under the mouse.
+//! auto-loot switch, and the name of the ground item under the mouse. Double-clicking a weapon
+//! equips it (or puts it away); the equipped one is marked "E".
 
 use bevy::prelude::*;
 use leafwing_input_manager::prelude::*;
 
-use super::{max_weight, AutoLoot, GroundItem, HoveredItem, Inventory, ItemDef, ItemIcon};
+use super::{AutoLoot, GroundItem, HoveredItem, Inventory, ItemDef, ItemIcon};
+use crate::world_curve::WorldCurve;
 use crate::camera::{update_camera_rig, MainCamera};
 use crate::combat::Stats;
+use crate::equipment::{Equipment, ToggleEquip};
 use crate::input::{Action, BlocksWorldPointer};
 use crate::player::Player;
 use crate::sprite3d::SpriteQuad;
@@ -20,6 +23,7 @@ impl Plugin for LootUiPlugin {
             (
                 toggle_inventory,
                 auto_loot_button,
+                equip_on_double_click,
                 sync_inventory_window,
                 place_item_label.after(update_camera_rig),
             )
@@ -53,6 +57,13 @@ struct SlotIcon;
 
 #[derive(Component)]
 struct SlotCount;
+
+/// The "E" on the equipped item's slot.
+#[derive(Component)]
+struct SlotEquipped;
+
+/// Two clicks on the same slot within this many seconds are a double-click.
+const DOUBLE_CLICK_SECS: f32 = 0.4;
 
 #[derive(Component)]
 struct ItemInfo;
@@ -89,6 +100,7 @@ fn spawn_inventory_window(mut commands: Commands) {
             },
             BackgroundColor(PANEL),
             BorderColor::all(Color::srgba(1.0, 1.0, 1.0, 0.18)),
+            crate::ui_style::WINDOW_LAYER,
         ))
         .with_children(|window| {
             window
@@ -135,6 +147,21 @@ fn spawn_inventory_window(mut commands: Commands) {
                                     display: Display::None,
                                     ..default()
                                 },
+                            ));
+                            slot.spawn((
+                                SlotEquipped,
+                                text("E", 12.0, Color::srgb(1.0, 0.84, 0.35)),
+                                TextShadow {
+                                    offset: Vec2::splat(1.0),
+                                    color: Color::BLACK,
+                                },
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    left: Val::Px(3.0),
+                                    top: Val::Px(1.0),
+                                    ..default()
+                                },
+                                Visibility::Hidden,
                             ));
                             slot.spawn((
                                 SlotCount,
@@ -221,15 +248,41 @@ fn auto_loot_button(
     }
 }
 
+/// Double-clicking an item equips it (if it is a weapon) or puts the equipped one away.
+fn equip_on_double_click(
+    time: Res<Time>,
+    slots: Query<(&Interaction, &InventorySlot), Changed<Interaction>>,
+    player: Single<&Inventory, With<Player>>,
+    mut last_click: Local<Option<(usize, f32)>>,
+    mut equip: MessageWriter<ToggleEquip>,
+) {
+    let now = time.elapsed_secs();
+    for (interaction, slot) in &slots {
+        if *interaction != Interaction::Pressed {
+            continue;
+        }
+        let double = last_click.is_some_and(|(previous, at)| previous == slot.0 && now - at <= DOUBLE_CLICK_SECS);
+        if double {
+            *last_click = None;
+            if let Some(stack) = player.stacks.get(slot.0) {
+                equip.write(ToggleEquip(stack.item.clone()));
+            }
+        } else {
+            *last_click = Some((slot.0, now));
+        }
+    }
+}
+
 /// Fills the slots from the player's inventory (while the window is open).
 #[allow(clippy::type_complexity)]
 fn sync_inventory_window(
     window: Single<&Node, With<InventoryWindow>>,
-    player: Single<(&Inventory, &Stats), With<Player>>,
+    player: Single<(&Inventory, &Stats, &Equipment), With<Player>>,
     items: Res<Assets<ItemDef>>,
     auto_loot: Res<AutoLoot>,
     mut slots: Query<(&InventorySlot, &Interaction, &mut BackgroundColor, &Children), Without<AutoLootButton>>,
     mut icons: Query<(&mut ImageNode, &mut Node), (With<SlotIcon>, Without<InventoryWindow>)>,
+    mut marks: Query<&mut Visibility, With<SlotEquipped>>,
     mut texts: ParamSet<(
         Query<&mut Text, With<SlotCount>>,
         Single<&mut Text, With<WeightText>>,
@@ -241,7 +294,7 @@ fn sync_inventory_window(
     if window.display == Display::None {
         return;
     }
-    let (inventory, stats) = *player;
+    let (inventory, stats, equipment) = *player;
     let mut info = String::new();
     for (slot, interaction, mut background, children) in &mut slots {
         let stack = inventory.stacks.get(slot.0);
@@ -252,7 +305,17 @@ fn sync_inventory_window(
             && let (Some(stack), Some(def)) = (stack, def)
         {
             info = format!("{} x {}  (weight {} each)\n{}", def.name, stack.qty, def.weight, def.description);
+            if let Some(weapon) = &def.weapon {
+                let equipped = equipment.weapon.as_ref() == Some(&stack.item);
+                info += &format!(
+                    "\n{}, ATK {}. {}",
+                    weapon.kind.name(),
+                    weapon.atk,
+                    if equipped { "Equipped: double-click to put it away." } else { "Double-click to equip." }
+                );
+            }
         }
+        let equipped = stack.is_some_and(|s| equipment.weapon.as_ref() == Some(&s.item));
         for child in children.iter() {
             if let Ok((mut image, mut node)) = icons.get_mut(child) {
                 match def {
@@ -265,6 +328,9 @@ fn sync_inventory_window(
                     None => node.display = Display::None,
                 }
             }
+            if let Ok(mut mark) = marks.get_mut(child) {
+                mark.set_if_neq(if equipped { Visibility::Inherited } else { Visibility::Hidden });
+            }
             if let Ok(mut count) = texts.p0().get_mut(child) {
                 let wanted = stack.filter(|s| s.qty > 1).map_or(String::new(), |s| s.qty.to_string());
                 if count.0 != wanted {
@@ -273,7 +339,7 @@ fn sync_inventory_window(
             }
         }
     }
-    let weight = format!("Weight {} / {}", inventory.weight(&items), max_weight(stats));
+    let weight = format!("Weight {} / {}", inventory.weight(&items), inventory.capacity(stats));
     if texts.p1().0 != weight {
         texts.p1().0 = weight;
     }
@@ -296,6 +362,7 @@ fn sync_inventory_window(
 fn place_item_label(
     hovered: Res<HoveredItem>,
     camera: Single<(&Camera, &GlobalTransform), With<MainCamera>>,
+    curve: Res<WorldCurve>,
     ground: Query<(&GroundItem, &Children)>,
     icons: Query<(&SpriteQuad, &GlobalTransform), With<ItemIcon>>,
     items: Res<Assets<ItemDef>>,
@@ -307,7 +374,7 @@ fn place_item_label(
         let (ground_item, children) = ground.get(entity).ok()?;
         let (quad, transform) = children.iter().find_map(|c| icons.get(c).ok())?;
         let top = transform.translation() + (quad.corners[2] + quad.corners[3]) / 2.0;
-        let screen = camera.world_to_viewport(camera_transform, top).ok()?;
+        let screen = curve.to_viewport(camera, camera_transform, top)?;
         let name = &items.get(&ground_item.item)?.name;
         Some((screen, format!("{name}: {} ea.", ground_item.qty)))
     });

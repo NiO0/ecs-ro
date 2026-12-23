@@ -1,0 +1,16 @@
+// See knife.item.ron for what the weapon fields mean. `look` dresses whoever holds it as an
+// archer: the male Archer body and male heads, whose bow-drawing attack the male bow images
+// (row 1 of archer_bows) were drawn for.
+(
+    name: "Bow",
+    icon: "items/bow.png",
+    weight: 50,
+    description: "Shoots arrows from 5 cells away. Its damage grows with DEX rather than STR.",
+    weapon: Some((
+        kind: Bow,
+        atk: 15,
+        sprite: "sprites/archer_bows.sprite.ron",
+        row: 1,
+        look: Some((body: "sprites/archer_male_body.sprite.ron", head: "sprites/male_heads.sprite.ron")),
+    )),
+)

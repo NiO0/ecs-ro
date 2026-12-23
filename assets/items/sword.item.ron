@@ -1,0 +1,8 @@
+// See knife.item.ron for what the weapon fields mean.
+(
+    name: "Sword",
+    icon: "items/sword.png",
+    weight: 50,
+    description: "A plain one-handed sword. Best against medium-sized monsters.",
+    weapon: Some((kind: Sword, atk: 25, sprite: "sprites/thief_knight_swords.sprite.ron", row: 0)),
+)

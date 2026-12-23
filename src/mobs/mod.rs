@@ -1,7 +1,11 @@
 //! Monsters (PLAN.md M4): `.mob.ron` definitions, spawners that keep their area populated,
-//! and the AI brain in [`ai`].
+//! and the AI brain in [`ai`]. A definition also says what a monster is weak to and how it
+//! fights: its element, how fragile its back is, whether it sees through Hiding, runs with a
+//! pack, hits and runs, flees when hurt, how fast it turns, and its telegraphed special attack
+//! (see [`Special`]).
 
 pub mod ai;
+pub mod tells;
 
 use bevy::{
     asset::{io::Reader, AssetLoader, LoadContext},
@@ -9,11 +13,19 @@ use bevy::{
     prelude::*,
 };
 use serde::Deserialize;
+use std::path::Path;
 
-use crate::combat::{AttackCooldown, Combatant, DisplayName, Health, Stats};
-use crate::level::{cell_center, walk_grid::WalkGrid};
+use crate::combat::element::Element;
+use crate::combat::tactics::DEFAULT_BACK;
+use crate::combat::{AttackCooldown, Combatant, DisplayName, Health, HitBy, Size, Stats};
+use crate::level::{
+    cell_center,
+    walk_grid::{MonsterGrid, WalkGrid},
+    LevelScoped,
+};
 use crate::loot::{item_path, DropEntry};
-use crate::movement::{Dir8, Facing, MoveIntent, Mover, SimPosition};
+use crate::movement::{Dir8, Facing, MoveIntent, Mover, SimPosition, StaysOutdoors};
+use crate::net::has_authority;
 use crate::rng::GameRng;
 use crate::sprite3d::{
     blob_shadow, BlobShadowAssets, BodySheet, LayerRole, SpriteAnimation, SpriteLayer, SpriteSheet,
@@ -26,8 +38,9 @@ impl Plugin for MobsPlugin {
     fn build(&self, app: &mut App) {
         app.init_asset::<MobDef>()
             .init_asset_loader::<MobDefLoader>()
-            .add_systems(Update, (run_spawners, finish_dying))
-            .add_plugins(ai::AiPlugin);
+            // In co-op the host's spawners fill the world; a guest only shows the host's monsters.
+            .add_systems(Update, (run_spawners.run_if(has_authority), finish_dying))
+            .add_plugins((ai::AiPlugin, tells::TellsPlugin));
     }
 }
 
@@ -54,6 +67,68 @@ pub struct MobDef {
     pub view_range: f32,
     pub shadow_radius: f32,
     pub drops: Vec<DropEntry>,
+    /// EXP shared by whoever kills it (see `progression`).
+    pub base_exp: u64,
+    pub job_exp: u64,
+    /// Small, medium or large: weapons hit some sizes harder (see `combat::formulas::WeaponKind`).
+    pub size: Size,
+    /// Its element: attacks of some elements hurt it more, some less (see `combat::element`).
+    pub element: Element,
+    /// Damage multiplier for blows from behind (see `combat::tactics`).
+    pub back: f32,
+    /// Sees through the Hiding skill (RO's insects and demons do).
+    pub detects_hidden: bool,
+    /// Joins a fight its own kind starts nearby.
+    pub pack: bool,
+    /// After attacking, sometimes hops back and circles before coming in again.
+    pub skirmish: bool,
+    /// Runs off for a moment when its HP falls below this share.
+    pub flee_below: Option<f32>,
+    /// Seconds to turn 45°: it only attacks what it faces, so a quick foe can get round it.
+    pub turn_secs: f32,
+    pub special: Option<Special>,
+}
+
+/// A telegraphed special attack: the monster stops and winds up (a warning on the ground shows
+/// where it will strike), then strikes there, then is left **exposed** for a moment, taking more
+/// damage and every blow critically. Getting out of the way, then punishing it, is the point.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Special {
+    pub kind: SpecialKind,
+    /// The distances (cells) it uses it from.
+    pub range: (f32, f32),
+    /// Seconds of warning.
+    #[serde(default = "default_windup")]
+    pub windup: f32,
+    /// Seconds before it can use it again.
+    pub cooldown: f32,
+    /// Damage as a multiple of its normal attack.
+    pub power: f32,
+    /// Seconds it stays exposed afterwards, and its damage multiplier meanwhile.
+    pub exposed: f32,
+    pub exposed_bonus: f32,
+}
+
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpecialKind {
+    /// A straight dash at where the target stood, striking whoever is in the way.
+    Lunge,
+    /// A hop onto where the target stood, striking around where it lands.
+    Leap,
+}
+
+impl SpecialKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            SpecialKind::Lunge => "Lunge",
+            SpecialKind::Leap => "Leap",
+        }
+    }
+}
+
+fn default_windup() -> f32 {
+    0.7
 }
 
 #[derive(Deserialize, Reflect, Clone, Copy, Debug, PartialEq, Eq)]
@@ -130,7 +205,7 @@ impl Spawner {
 fn run_spawners(
     mut commands: Commands,
     time: Res<Time>,
-    grid: Option<Res<WalkGrid>>,
+    grid: MonsterGrid,
     defs: Res<Assets<MobDef>>,
     mut rng: ResMut<GameRng>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -138,7 +213,7 @@ fn run_spawners(
     mut spawners: Query<(Entity, &mut Spawner)>,
     mobs: Query<&Mob>,
 ) {
-    let Some(grid) = grid else {
+    let Some(grid) = grid.get() else {
         return;
     };
     for (spawner_entity, mut spawner) in &mut spawners {
@@ -157,7 +232,7 @@ fn run_spawners(
         let ready = spawner.pending.iter().filter(|t| **t <= 0.0).count();
         spawner.pending.retain(|t| *t > 0.0);
         for _ in 0..ready {
-            let Some(cell) = random_walkable_cell(&grid, &mut rng, spawner.center, spawner.radius) else {
+            let Some(cell) = random_walkable_cell(grid, &mut rng, spawner.center, spawner.radius) else {
                 continue;
             };
             spawn_mob(
@@ -202,15 +277,19 @@ pub fn spawn_mob(
             Name::new(format!("{} (Lv {})", def.name, def.level)),
             DisplayName(def.name.clone()),
             Mob { def: handle, spawner },
-            Health::full(def.hp),
-            Combatant::for_monster(&def.stats, def.atk, def.def, def.attack_delay),
+            LevelScoped,
+            (Health::full(def.hp), HitBy::default()),
+            Combatant::for_monster(&def.stats, def.atk, def.def, def.attack_delay, def.size),
             AttackCooldown::default(),
             BodySheet(def.sprite.clone()),
             Brain::new(home_cell, wander_radius, rng.range_f32(0.5, 3.0)),
-            Mover {
-                speed: def.speed,
-                radius: def.radius,
-            },
+            (
+                Mover {
+                    speed: def.speed,
+                    radius: def.radius,
+                },
+                StaysOutdoors,
+            ),
             Facing(facing),
             SimPosition::at(Vec2::new(pos.x, pos.z)),
             SpriteAnimation::new("idle"),
@@ -256,6 +335,35 @@ struct MobDefFile {
     /// `(item: "<id>", chance: <out of 10000>)`; the item is `assets/items/<id>.item.ron`.
     #[serde(default)]
     drops: Vec<DropFile>,
+    /// `(base, job)` EXP.
+    #[serde(default)]
+    exp: (u64, u64),
+    #[serde(default)]
+    size: Size,
+    #[serde(default)]
+    element: Element,
+    #[serde(default = "default_back")]
+    back: f32,
+    #[serde(default)]
+    detects_hidden: bool,
+    #[serde(default)]
+    pack: bool,
+    #[serde(default)]
+    skirmish: bool,
+    #[serde(default)]
+    flee_below: Option<f32>,
+    #[serde(default = "default_turn_secs")]
+    turn_secs: f32,
+    #[serde(default)]
+    special: Option<Special>,
+}
+
+fn default_back() -> f32 {
+    DEFAULT_BACK
+}
+
+fn default_turn_secs() -> f32 {
+    0.15
 }
 
 #[derive(Deserialize)]
@@ -316,10 +424,65 @@ impl AssetLoader for MobDefLoader {
                     chance: d.chance.min(10_000),
                 })
                 .collect(),
+            base_exp: file.exp.0,
+            job_exp: file.exp.1,
+            size: file.size,
+            element: file.element,
+            back: file.back,
+            detects_hidden: file.detects_hidden,
+            pack: file.pack,
+            skirmish: file.skirmish,
+            flee_below: file.flee_below,
+            turn_secs: file.turn_secs,
+            special: file.special,
         })
     }
 
     fn extensions(&self) -> &[&str] {
         &["mob.ron"]
     }
+}
+
+/// Checks a `.mob.ron` and the sprite and items it refers to (see `crate::validate`).
+pub fn validate(_path: &Path, text: &str, assets: &Path) -> Vec<String> {
+    let file: MobDefFile = match ron::from_str(text) {
+        Ok(file) => file,
+        Err(e) => return vec![format!("does not parse: {e}")],
+    };
+    let mut problems = Vec::new();
+    if !assets.join(&file.sprite).is_file() {
+        problems.push(format!("sprite {:?} not found", file.sprite));
+    }
+    if file.hp <= 0 {
+        problems.push(format!("hp {} must be positive", file.hp));
+    }
+    if file.atk.0 > file.atk.1 {
+        problems.push(format!("atk range {:?} is backwards", file.atk));
+    }
+    if file.speed <= 0.0 || file.attack_delay <= 0.0 {
+        problems.push("speed and attack_delay must be positive".into());
+    }
+    if file.back <= 0.0 {
+        problems.push(format!("back {} must be positive", file.back));
+    }
+    if file.flee_below.is_some_and(|f| !(0.0..1.0).contains(&f)) {
+        problems.push("flee_below must be a share of HP between 0 and 1".into());
+    }
+    if let Some(special) = file.special {
+        if special.range.0 < 0.0 || special.range.0 > special.range.1 {
+            problems.push(format!("special range {:?} must be (near, far)", special.range));
+        }
+        if special.windup <= 0.0 || special.cooldown <= 0.0 || special.exposed < 0.0 || special.power <= 0.0 {
+            problems.push("special windup, cooldown and power must be positive".into());
+        }
+    }
+    for drop in &file.drops {
+        if !assets.join(item_path(&drop.item)).is_file() {
+            problems.push(format!("drop {:?} not found (assets/{})", drop.item, item_path(&drop.item)));
+        }
+        if drop.chance > 10_000 {
+            problems.push(format!("drop {:?}: chance {} is over 10000 (100%)", drop.item, drop.chance));
+        }
+    }
+    problems
 }

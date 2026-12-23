@@ -1,6 +1,6 @@
 // Thief daggers, as held in the attack animation. Row 0 is the female Dagger's five images,
 // row 1 the male ones; a weapon layer's row_offset picks the row. Which image shows on which
-// body frame, and where, is keyed per frame in the body sheet's .weapons.ron (F9 editor).
+// body frame, and where, is keyed per frame in the body sheet's .weapons.ron (F10 weapon editor).
 (
     image: "PC _ Computer - Ragnarok Online - Weapons - Thief Daggers.png",
     frames: "PC _ Computer - Ragnarok Online - Weapons - Thief Daggers.frames.ron",

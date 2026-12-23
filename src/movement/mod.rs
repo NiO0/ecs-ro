@@ -11,7 +11,7 @@ pub use dir8::{snap_8, Dir8};
 
 use bevy::prelude::*;
 
-use crate::level::walk_grid::WalkGrid;
+use crate::level::walk_grid::{OutdoorGrid, WalkGrid};
 
 pub struct MovementPlugin;
 
@@ -21,12 +21,64 @@ impl Plugin for MovementPlugin {
             FixedUpdate,
             (SimSystems::Intent, SimSystems::Movement, SimSystems::Combat).chain(),
         )
-            .add_systems(FixedUpdate, apply_movement.in_set(SimSystems::Movement))
+            .add_systems(FixedUpdate, (apply_movement, run_dashes).chain().in_set(SimSystems::Movement))
             .add_systems(
                 RunFixedMainLoop,
                 interpolate_transforms.in_set(RunFixedMainLoopSystems::AfterFixedMainLoop),
             );
     }
+}
+
+/// A quick dash (a skill's leap, a monster's lunge): the unit moves at `velocity` (cells per
+/// second) for `remaining` cells, sliding along walls, instead of walking. It ends early at a
+/// wall.
+#[derive(Component, Debug, Clone, Copy)]
+pub struct Dash {
+    pub velocity: Vec2,
+    pub remaining: f32,
+}
+
+/// Moves dashing units after the walkers (a dash overrides walking for its moment).
+fn run_dashes(
+    mut commands: Commands,
+    time: Res<Time>,
+    grid: Option<Res<WalkGrid>>,
+    outdoor: Option<Res<OutdoorGrid>>,
+    mut dashers: Query<(Entity, &mut Dash, &Mover, &mut SimPosition, Has<StaysOutdoors>)>,
+) {
+    let dt = time.delta_secs();
+    for (entity, mut dash, mover, mut pos, stays_outdoors) in &mut dashers {
+        let grid = match (&outdoor, stays_outdoors) {
+            (Some(outdoor), true) => Some(&outdoor.0),
+            _ => grid.as_deref(),
+        };
+        let speed = dash.velocity.length();
+        let step = (speed * dt).min(dash.remaining);
+        if step <= 1e-4 || speed <= 1e-4 {
+            commands.entity(entity).remove::<Dash>();
+            continue;
+        }
+        let delta = dash.velocity / speed * step;
+        let from = pos.current;
+        pos.current = match grid {
+            Some(grid) => grid.slide(pos.current, delta, mover.radius),
+            None => pos.current + delta,
+        };
+        dash.remaining -= step;
+        // Stopped short by a wall: the dash is over.
+        if pos.current.distance(from) < step * 0.3 || dash.remaining <= 0.0 {
+            commands.entity(entity).remove::<Dash>();
+        }
+    }
+}
+
+/// Frozen for a moment by a blow landing (see `combat::juice`): the unit doesn't move and its
+/// sprite holds its frame, so the blow seems to land with weight.
+#[derive(Component, Debug, Clone, Copy)]
+pub struct HitStop {
+    pub remaining: f32,
+    /// The one struck trembles in place; the striker just holds still.
+    pub tremble: bool,
 }
 
 /// Ordering of the fixed-step simulation.
@@ -50,6 +102,11 @@ pub struct Mover {
     /// Collision circle radius in cells.
     pub radius: f32,
 }
+
+/// A unit that never steps into buildings (monsters): it collides with the
+/// [`OutdoorGrid`], where every room's cells are blocked.
+#[derive(Component, Default)]
+pub struct StaysOutdoors;
 
 /// Desired ground direction `(x, z)` for this step; zero means stand still.
 #[derive(Component, Reflect, Clone, Copy, Debug, Default)]
@@ -103,14 +160,22 @@ pub fn into_waypoints(mut cells: Vec<IVec2>) -> Vec<IVec2> {
     cells
 }
 
-fn apply_movement(
+pub fn apply_movement(
     time: Res<Time>,
     grid: Option<Res<WalkGrid>>,
-    mut movers: Query<(&Mover, &MoveIntent, &mut SimPosition, &mut Facing)>,
+    outdoor: Option<Res<OutdoorGrid>>,
+    mut movers: Query<(&Mover, &MoveIntent, &mut SimPosition, &mut Facing, Has<StaysOutdoors>, Has<HitStop>)>,
 ) {
     let dt = time.delta_secs();
-    for (mover, intent, mut pos, mut facing) in &mut movers {
+    for (mover, intent, mut pos, mut facing, stays_outdoors, frozen) in &mut movers {
+        let grid = match (&outdoor, stays_outdoors) {
+            (Some(outdoor), true) => Some(&outdoor.0),
+            _ => grid.as_deref(),
+        };
         pos.previous = pos.current;
+        if frozen {
+            continue;
+        }
         let Some(dir) = Dir8::from_vec(intent.0) else {
             continue;
         };
@@ -124,8 +189,10 @@ fn apply_movement(
     }
 }
 
+/// Places units between their last two simulated positions, standing on the floor there.
 fn interpolate_transforms(
     fixed_time: Res<Time<Fixed>>,
+    grid: Option<Res<WalkGrid>>,
     mut query: Query<(&SimPosition, &mut Transform)>,
 ) {
     let alpha = fixed_time.overstep_fraction();
@@ -133,6 +200,7 @@ fn interpolate_transforms(
         let p = pos.previous.lerp(pos.current, alpha);
         transform.translation.x = p.x;
         transform.translation.z = p.y;
+        transform.translation.y = grid.as_ref().map_or(0.0, |g| g.height_at(p));
     }
 }
 

@@ -3,11 +3,12 @@
 //!
 //! Each layer's quad is rebuilt on the CPU to face the camera, with its normals pointing
 //! straight up so sprites are lit like the ground they stand on from every camera angle.
+//! Quads stand upright (see [`billboard_axes`]) so they never lean back into walls.
 
 mod asset;
 mod view;
 
-pub use asset::{AttachKey, Part, SpriteSheet};
+pub use asset::{validate as validate_sprite, AttachKey, Part, SpriteSheet};
 pub use view::{view_direction, Views};
 
 use bevy::{
@@ -21,7 +22,7 @@ use bevy::{
 
 use crate::camera::{update_camera_rig, CameraRig, MainCamera};
 use crate::level::textures::radial_gradient;
-use crate::movement::{Facing, SimPosition};
+use crate::movement::{Facing, HitStop, SimPosition};
 
 pub struct Sprite3dPlugin;
 
@@ -73,6 +74,11 @@ impl SpriteAnimation {
     /// Plays `name` from its first frame, even if it is already playing.
     pub fn restart(&mut self, name: &str) {
         *self = Self::new(name);
+    }
+
+    /// In the middle of an attack (any weapon's: "attack", "attack_sword", ...).
+    pub fn is_attacking(&self) -> bool {
+        self.name.starts_with("attack") && !self.finished
     }
 }
 
@@ -164,15 +170,16 @@ pub fn blob_shadow(assets: &BlobShadowAssets, radius: f32) -> impl Bundle {
 }
 
 /// Animations that [`locomotion_animation`] may replace; anything else (attack, dead) plays out.
-const LOCOMOTION: [&str; 3] = ["idle", "walk", "stance"];
+const LOCOMOTION: [&str; 4] = ["idle", "walk", "stance", "cast"];
 
 /// Walk when the simulation moved the unit this step, otherwise its rest animation ("idle").
-/// One-off animations (attack, hurt) hand back once finished; "dead" stays.
+/// One-off animations (attack, hurt) hand back once finished; "dead" and "sit" stay until
+/// whoever started them ends them.
 fn locomotion_animation(
     mut query: Query<(&SimPosition, &mut SpriteAnimation, Option<&RestAnimation>), Without<AnimationLocked>>,
 ) {
     for (pos, mut anim, rest) in &mut query {
-        let one_off_done = anim.finished && anim.name != "dead";
+        let one_off_done = anim.finished && !matches!(anim.name.as_str(), "dead" | "sit");
         if one_off_done || LOCOMOTION.contains(&anim.name.as_str()) {
             let moving = pos.current != pos.previous;
             anim.play(if moving { "walk" } else { rest.map_or("idle", |r| r.0) });
@@ -183,7 +190,8 @@ fn locomotion_animation(
 fn advance_animations(
     time: Res<Time>,
     sheets: Res<Assets<SpriteSheet>>,
-    mut characters: Query<(&mut SpriteAnimation, &BodySheet), Without<AnimationLocked>>,
+    // A unit held by a hit stop keeps its frame.
+    mut characters: Query<(&mut SpriteAnimation, &BodySheet), (Without<AnimationLocked>, Without<HitStop>)>,
 ) {
     for (mut anim, body) in &mut characters {
         let Some(sheet) = sheets.get(&body.0) else {
@@ -228,6 +236,7 @@ fn draw_sprite_layers(
         &mut SpriteQuad,
         &mut Visibility,
         Has<MeshMaterial3d<StandardMaterial>>,
+        Has<MeshMaterial3d<crate::world_curve::CurvedMaterial>>,
     )>,
     sheets: Res<Assets<SpriteSheet>>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -235,9 +244,7 @@ fn draw_sprite_layers(
     mut sprite_materials: ResMut<SpriteMaterials>,
 ) {
     let (camera_transform, rig) = *camera;
-    let right = *camera_transform.right();
-    let up = *camera_transform.up();
-    let toward_camera = *camera_transform.back();
+    let (right, up, toward_camera) = billboard_axes(camera_transform);
 
     for (anim, facing, children) in &characters {
         let view = view_direction(facing.0, rig.yaw);
@@ -249,11 +256,12 @@ fn draw_sprite_layers(
         let mut shown_direction = view;
         for role in [LayerRole::Body, LayerRole::Head, LayerRole::Weapon] {
             for child in children.iter() {
-                let Ok((entity, layer, mesh, mut drawn, mut quad, mut visibility, has_material)) =
+                let Ok((entity, layer, mesh, mut drawn, mut quad, mut visibility, has_flat, has_curved)) =
                     layers.get_mut(child)
                 else {
                     continue;
                 };
+                let has_material = has_flat || has_curved;
                 if layer.role != role {
                     continue;
                 }
@@ -266,7 +274,8 @@ fn draw_sprite_layers(
                         .entry(sheet.image.id())
                         .or_insert_with(|| materials.add(sprite_material(sheet.image.clone())))
                         .clone();
-                    commands.entity(entity).insert(MeshMaterial3d(material));
+                    // The character may be gone by the time this applies (a level change).
+                    commands.entity(entity).try_insert(MeshMaterial3d(material));
                 }
 
                 // Where an attached part's pivot goes on the body frame, relative to the character.
@@ -336,6 +345,21 @@ fn draw_sprite_layers(
             }
         }
     }
+}
+
+/// Axes for upright billboards: (right, up, toward the camera).
+///
+/// A quad lying in the camera's plane leans back with the camera's pitch, so standing next to a
+/// wall its top half goes into the wall and disappears. Instead quads stand vertical, turned to
+/// the camera's heading, with "up" stretched by 1 / cos(pitch): seen from the camera they cover
+/// exactly the same pixels as a camera-facing quad would. "Toward the camera" is level too, so
+/// layers (body, head, weapon) stay in parallel upright planes.
+pub fn billboard_axes(camera: &Transform) -> (Vec3, Vec3, Vec3) {
+    let back = *camera.back();
+    let level = Vec3::new(back.x, 0.0, back.z);
+    // cos(pitch); clamped so a near top-down camera doesn't stretch sprites without bound.
+    let cos_pitch = level.length().max(0.25);
+    (*camera.right(), Vec3::Y / cos_pitch, level.normalize_or(Vec3::Z))
 }
 
 /// Alpha-masked, lit, double-sided material for pixel-art quads.

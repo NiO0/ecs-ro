@@ -4,3 +4,8 @@ linker = "rust-lld.exe"
 [alias]
 # Development run with Bevy dynamically linked for fast incremental builds.
 dev = "run --features dev"
+
+[env]
+# A bigger thread stack for the compiler: building bevy_render from scratch (after
+# `cargo clean`) can otherwise crash rustc on Windows with STATUS_STACK_BUFFER_OVERRUN.
+RUST_MIN_STACK = "33554432"

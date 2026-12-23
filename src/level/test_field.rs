@@ -1,5 +1,6 @@
-//! The Test Field: a flat 48×48-cell level with one zone per core system (PLAN.md §7).
-//! Built procedurally until the glTF level pipeline lands in M8.
+//! The Test Field: a flat 48×48-cell level with one zone per core system (PLAN.md §7), built in
+//! code. Its spawn, monster spawners and warps live in `levels/test_field/test_field.level.ron`
+//! (`source: Builtin("test_field")`); this file only makes the scenery and its obstacles.
 //!
 //! Scale follows RO: a cell is small (about half a metre), so a character is ~3 cells tall
 //! and props are sized against that.
@@ -7,7 +8,7 @@
 use std::f32::consts::{FRAC_PI_2, TAU};
 
 use bevy::{
-    light::{CascadeShadowConfigBuilder, NotShadowCaster},
+    light::NotShadowCaster,
     prelude::*,
 };
 
@@ -17,11 +18,9 @@ use super::{
     textures::{self, rand01},
     walk_grid::WalkGrid,
 };
-use crate::look::{Lamp, Sun};
-use crate::mobs::Spawner;
+use crate::look::Lamp;
 
-pub const HALF_SIZE: i32 = 24;
-pub const PLAYER_SPAWN: IVec2 = IVec2::new(0, 0);
+const HALF_SIZE: i32 = 24;
 const LAMP_CELL: IVec2 = IVec2::new(-3, -3);
 const DUMMY_CELL: IVec2 = IVec2::new(0, 13);
 
@@ -79,7 +78,7 @@ const BLOCKS: &[Block] = &[
 ];
 
 #[derive(Clone, Copy)]
-enum Ground {
+enum PatchKind {
     Plaza,
     Meadow,
     Dirt,
@@ -89,10 +88,10 @@ enum Ground {
 struct Patch {
     min: IVec2,
     size: IVec2,
-    ground: Ground,
+    ground: PatchKind,
 }
 
-const fn patch(x: i32, z: i32, w: i32, d: i32, ground: Ground) -> Patch {
+const fn patch(x: i32, z: i32, w: i32, d: i32, ground: PatchKind) -> Patch {
     Patch {
         min: IVec2::new(x, z),
         size: IVec2::new(w, d),
@@ -101,11 +100,11 @@ const fn patch(x: i32, z: i32, w: i32, d: i32, ground: Ground) -> Patch {
 }
 
 const PATCHES: &[Patch] = &[
-    patch(-4, -4, 8, 8, Ground::Plaza),     // spawn plaza
-    patch(6, -20, 15, 14, Ground::Meadow),  // slime meadow (NE)
-    patch(-20, -20, 14, 12, Ground::Dirt),  // wolf den (NW)
-    patch(-4, 10, 8, 6, Ground::Dirt),      // training dummy pad (S)
-    patch(6, 11, 4, 3, Ground::Slab),       // item test pad
+    patch(-4, -4, 8, 8, PatchKind::Plaza),     // spawn plaza
+    patch(6, -20, 15, 14, PatchKind::Meadow),  // slime meadow (NE)
+    patch(-20, -20, 14, 12, PatchKind::Dirt),  // wolf den (NW)
+    patch(-4, 10, 8, 6, PatchKind::Dirt),      // training dummy pad (S)
+    patch(6, 11, 4, 3, PatchKind::Slab),       // item test pad
 ];
 
 const TREES: &[(i32, i32)] = &[
@@ -115,20 +114,42 @@ const TREES: &[(i32, i32)] = &[
 ];
 const DEAD_TREES: &[(i32, i32)] = &[(-17, -17), (-10, -13), (-15, -10)];
 
-/// (monster, count, centre cell, radius, respawn seconds)
-const SPAWNERS: &[(&str, usize, IVec2, i32, f32)] = &[
-    // Slime meadow (NE): passive monsters for targeting and looting.
-    ("mobs/drops.mob.ron", 6, IVec2::new(13, -13), 6, 5.0),
-    // Wolf den (NW): aggressive monsters that chase around the dead trees and rocks.
-    ("mobs/angry_drops.mob.ron", 2, IVec2::new(-13, -14), 5, 8.0),
-];
 const ROCKS: &[(i32, i32)] = &[
     (-13, -17), (-8, -18), (-18, -12), (10, -16), (17, -9), (5, 18), (-12, 17),
 ];
 
-/// Bakes every blocking object (blocks, trees, rocks, lamp, dummy) into the walk grid.
-pub fn walk_grid() -> WalkGrid {
-    let mut grid = WalkGrid::new(IVec2::splat(-HALF_SIZE), IVec2::splat(HALF_SIZE * 2));
+/// The Test Field's ground (its patches over grass) and tree cover, for footsteps and the
+/// controller's sounds (see `level::ground`).
+pub fn ground_map(grid: &WalkGrid) -> super::ground::GroundMap {
+    use super::ground::{Ground, GroundMap};
+    let mut map = GroundMap::new(grid.min(), grid.size());
+    for p in PATCHES {
+        let ground = match p.ground {
+            PatchKind::Plaza | PatchKind::Slab => Ground::Stone,
+            PatchKind::Meadow => Ground::Grass,
+            PatchKind::Dirt => Ground::Dirt,
+        };
+        for z in p.min.y..p.min.y + p.size.y {
+            for x in p.min.x..p.min.x + p.size.x {
+                map.set_ground(IVec2::new(x, z), ground);
+            }
+        }
+    }
+    for &(x, z) in TREES {
+        for dz in -2..=2 {
+            for dx in -2..=2 {
+                let falloff = 1.0 - (dx * dx + dz * dz) as f32 / 9.0;
+                if falloff > 0.0 {
+                    map.add_canopy(IVec2::new(x + dx, z + dz), falloff);
+                }
+            }
+        }
+    }
+    map
+}
+
+/// Blocks every obstacle (blocks, trees, rocks, lamp, dummy) in the walk grid.
+fn block_obstacles(grid: &mut WalkGrid) {
     for b in BLOCKS {
         grid.block_rect(b.min, b.size);
     }
@@ -137,7 +158,6 @@ pub fn walk_grid() -> WalkGrid {
     }
     grid.block(LAMP_CELL);
     grid.block(DUMMY_CELL);
-    grid
 }
 
 struct Materials {
@@ -214,46 +234,17 @@ impl Materials {
     }
 }
 
-pub fn spawn_test_field(
-    mut commands: Commands,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-    mut images: ResMut<Assets<Image>>,
-    asset_server: Res<AssetServer>,
+/// Builds the Test Field's scenery under `root` and blocks its obstacles in `grid`.
+pub fn build(
+    commands: &mut Commands,
+    root: Entity,
+    grid: &mut WalkGrid,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+    images: &mut Assets<Image>,
 ) {
-    commands.insert_resource(walk_grid());
-    let mats = Materials::new(&mut materials, &mut images);
-    let root = commands
-        .spawn((Name::new("Test Field"), Transform::default(), Visibility::default()))
-        .id();
-
-    for &(mob, count, center, radius, respawn_secs) in SPAWNERS {
-        commands.spawn((
-            Name::new(format!("Spawner ({mob})")),
-            Spawner::new(asset_server.load(mob), count, center, radius, respawn_secs),
-            Transform::from_translation(cell_center(center)),
-            ChildOf(root),
-        ));
-    }
-
-    // Sun. Direction, colour and intensity are driven by LookSettings.
-    commands.spawn((
-        Name::new("Sun"),
-        Sun,
-        DirectionalLight {
-            shadow_maps_enabled: true,
-            ..default()
-        },
-        CascadeShadowConfigBuilder {
-            num_cascades: 2,
-            minimum_distance: 5.0,
-            first_cascade_far_bound: 45.0,
-            maximum_distance: 120.0,
-            ..default()
-        }
-        .build(),
-        ChildOf(root),
-    ));
+    block_obstacles(grid);
+    let mats = Materials::new(materials, images);
 
     // Ground: the playable field plus a darker field around it so the horizon is never empty.
     let size = (HALF_SIZE * 2) as f32;
@@ -283,10 +274,10 @@ pub fn spawn_test_field(
         let size = p.size.as_vec2();
         let center = Vec3::new(p.min.x as f32 + size.x / 2.0, 0.004, p.min.y as f32 + size.y / 2.0);
         let material = match p.ground {
-            Ground::Plaza => &mats.plaza,
-            Ground::Meadow => &mats.meadow,
-            Ground::Dirt => &mats.dirt,
-            Ground::Slab => &mats.slab,
+            PatchKind::Plaza => &mats.plaza,
+            PatchKind::Meadow => &mats.meadow,
+            PatchKind::Dirt => &mats.dirt,
+            PatchKind::Slab => &mats.slab,
         };
         commands.spawn((
             Name::new("Ground Patch"),
@@ -352,13 +343,13 @@ pub fn spawn_test_field(
             });
     };
     for (i, &(x, z)) in TREES.iter().enumerate() {
-        spawn_tree(&mut commands, cell_center(IVec2::new(x, z)), i as i32);
+        spawn_tree(commands, cell_center(IVec2::new(x, z)), i as i32);
     }
     for i in 0..70 {
         let angle = i as f32 / 70.0 * TAU + rand01(i, 3, 12) * 0.08;
         let radius = 29.0 + rand01(i, 4, 12) * 16.0;
         let pos = Vec3::new(angle.cos() * radius, 0.0, angle.sin() * radius);
-        spawn_tree(&mut commands, pos, 100 + i);
+        spawn_tree(commands, pos, 100 + i);
     }
 
     let branch = meshes.add(Cylinder::new(0.07, 0.9));
@@ -483,10 +474,16 @@ pub fn spawn_test_field(
 mod tests {
     use super::*;
 
+    fn walk_grid() -> WalkGrid {
+        let mut grid = WalkGrid::new(IVec2::splat(-HALF_SIZE), IVec2::splat(HALF_SIZE * 2));
+        block_obstacles(&mut grid);
+        grid
+    }
+
     #[test]
     fn walk_grid_matches_layout() {
         let grid = walk_grid();
-        assert!(grid.is_walkable(PLAYER_SPAWN));
+        assert!(grid.is_walkable(IVec2::ZERO));
         assert!(!grid.is_walkable(LAMP_CELL));
         assert!(!grid.is_walkable(DUMMY_CELL));
         // Diagonal-gap crates are blocked, the cells beside them are not.

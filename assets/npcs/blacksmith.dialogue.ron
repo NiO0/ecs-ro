@@ -1,0 +1,40 @@
+// The Blacksmith hands out one of each weapon type, for trying them out.
+(
+    start: "hello",
+    nodes: {
+        "hello": (
+            say: [
+                "Need something to swing? Every weapon fights differently.",
+                "Daggers are quick, but weak against big monsters. Swords hit medium-sized ones hardest.",
+                "A rod is even against every size. A bow shoots from afar and grows with DEX.",
+            ],
+            then: Menu([
+                ("A sword, please.", "sword"),
+                ("A rod, please.", "rod"),
+                ("A bow, please.", "bow"),
+                ("A spare knife, please.", "knife"),
+                ("Just looking.", "close"),
+            ]),
+        ),
+        "sword": (
+            say: ["Here's a sword. Double-click it in your bag (I) to take it in hand."],
+            effects: [Give("sword", 1)],
+            then: Next("hello"),
+        ),
+        "rod": (
+            say: ["Here's a rod. Double-click it in your bag (I) to take it in hand."],
+            effects: [Give("rod", 1)],
+            then: Next("hello"),
+        ),
+        "bow": (
+            say: ["Here's a bow. Double-click it in your bag (I) to take it in hand. Mind your DEX!"],
+            effects: [Give("bow", 1)],
+            then: Next("hello"),
+        ),
+        "knife": (
+            say: ["A knife: small, light and quick."],
+            effects: [Give("knife", 1)],
+            then: Next("hello"),
+        ),
+    },
+)

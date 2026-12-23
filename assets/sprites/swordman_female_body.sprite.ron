@@ -1,0 +1,25 @@
+// Female Swordman body (headless; pairs with female_heads.sprite.ron), worn by Swordman
+// characters (see player::class_body). Row 0: the five standing views, sitting (0.5-0.9), then
+// the front flinch (0.10-0.11) and fall (0.13); rows 1-5 walk S, SW, W, NW, N, with the back
+// flinch and fall at 1.8-1.11. The lunge is 4.8-4.13 (front) and 5.8-5.13 (back), the overhead
+// swing 2.11-2.14 and 3.11-3.14; the ready stance is 7.0-7.5 (front) and 2.8-2.10 (back).
+// Heads and weapons are placed per frame with F9 / F10.
+(
+    image: "PC _ Computer - Ragnarok Online - Classes (Female) - Swordsman.png",
+    frames: "PC _ Computer - Ragnarok Online - Classes (Female) - Swordsman.frames.ron",
+    pixels_per_unit: 32.0,
+    pivot: Feet,
+    head_anchor: Some((0.0, 2.0)),
+    animations: {
+        "idle":   (views: Five, strips: [(0, 0, 1), (0, 1, 1), (0, 2, 1), (0, 3, 1), (0, 4, 1)]),
+        "walk":   (views: Five, fps: 12.0, strips: [(1, 0, 8), (2, 0, 8), (3, 0, 8), (4, 0, 8), (5, 0, 8)]),
+        "sit":    (views: Five, strips: [(0, 5, 1), (0, 6, 1), (0, 7, 1), (0, 8, 1), (0, 9, 1)]),
+        "stance": (views: Two, fps: 6.0, strips: [(7, 0, 6), (2, 8, 3)]),
+        "attack":       (views: Two, fps: 12.0, looping: false, hit_frame: Some(3), strips: [(4, 8, 6), (5, 8, 6)]),
+        "attack_sword": (views: Two, fps: 12.0, looping: false, hit_frame: Some(3), strips: [(4, 8, 6), (5, 8, 6)]),
+        "attack_rod":   (views: Two, fps: 8.0, looping: false, hit_frame: Some(2), strips: [(2, 11, 4), (3, 11, 4)]),
+        "attack_bow":   (views: Two, fps: 12.0, looping: false, hit_frame: Some(3), strips: [(4, 8, 6), (5, 8, 6)]),
+        "hurt":   (views: Two, fps: 8.0, looping: false, strips: [(0, 10, 2), (1, 8, 2)]),
+        "dead":   (views: Two, looping: false, strips: [(0, 13, 1), (1, 11, 1)], head_anchors: [(28.0, 22.0), (24.0, 42.0)]),
+    },
+)

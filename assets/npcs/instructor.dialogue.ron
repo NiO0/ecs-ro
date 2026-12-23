@@ -1,0 +1,34 @@
+// The Training Area's instructor, at the south gate: a walkthrough of the map.
+(
+    start: "hello",
+    nodes: {
+        "hello": (
+            say: [
+                "Welcome to the Training Area, recruit!",
+                "Hunt Drops in the meadow until you feel ready, then cross the bridge.",
+            ],
+            then: Menu([
+                ("What's across the river?", "north"),
+                ("Any tips?", "tips"),
+                ("I'm ready.", "close"),
+            ]),
+        ),
+        "north": (
+            say: [
+                "The bridge climbs up to the castle plateau. There's no other way over the ravine.",
+                "A Deviling prowls up there. Bring potions, or learn to play dead.",
+                "The castle gate leads on to the Meadow.",
+            ],
+            then: Next("hello"),
+        ),
+        "tips": (
+            say: [
+                "Sit down (Insert) between fights: you recover twice as fast.",
+                "Spend your status points (C) after every level, and check your skills (K).",
+                "At job level 10 with Basic Skill 9, see the Job Master across the road to choose a class. She'll let you try one first.",
+                "Drag skills from the skill window onto your hotbar, and use them with keys 1 to 9.",
+            ],
+            then: Next("hello"),
+        ),
+    },
+)

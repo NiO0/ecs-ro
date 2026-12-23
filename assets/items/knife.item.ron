@@ -1,0 +1,10 @@
+// A weapon item: `weapon` makes it equippable (double-click it in the bag). `kind` sets the
+// attack speed, damage against small / medium / large monsters, range and attack animation
+// (see combat::formulas::WeaponKind); `sprite` and `row` pick the image held while attacking.
+(
+    name: "Knife",
+    icon: "items/knife.png",
+    weight: 40,
+    description: "A short, sharp blade. Fast, but weak against big monsters.",
+    weapon: Some((kind: Dagger, atk: 17, sprite: "sprites/thief_daggers.sprite.ron", row: 0)),
+)

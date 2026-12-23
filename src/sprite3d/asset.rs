@@ -11,7 +11,8 @@ use bevy::{
     prelude::*,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::Path;
 
 use super::view::Views;
 use crate::movement::Dir8;
@@ -408,4 +409,88 @@ impl AssetLoader for SpriteSheetLoader {
     fn extensions(&self) -> &[&str] {
         &["sprite.ron"]
     }
+}
+
+/// Checks a `.sprite.ron`, its image and frames, and its head / weapon sidecars (see
+/// `crate::validate`).
+pub fn validate(path: &Path, text: &str) -> Vec<String> {
+    let def: SpriteSheetDef = match ron::from_str(text) {
+        Ok(def) => def,
+        Err(e) => return vec![format!("does not parse: {e}")],
+    };
+    let mut problems = Vec::new();
+    let dir = path.parent().unwrap_or(Path::new(""));
+    if !dir.join(&def.image).is_file() {
+        problems.push(format!("image {:?} not found", def.image));
+    }
+    let frames: Option<HashSet<(u32, u32)>> = match std::fs::read_to_string(dir.join(&def.frames)) {
+        Err(_) => {
+            problems.push(format!("frames file {:?} not found (run tools/sprite_slicer.py)", def.frames));
+            None
+        }
+        Ok(text) => match ron::from_str::<FramesFile>(&text) {
+            Err(e) => {
+                problems.push(format!("frames file {:?} does not parse: {e}", def.frames));
+                None
+            }
+            Ok(file) => Some(file.frames.iter().map(|f| (f.0, f.1)).collect()),
+        },
+    };
+    if !def.animations.contains_key("idle") {
+        problems.push("no \"idle\" animation (missing animations fall back to it)".into());
+    }
+    let mut names: Vec<&String> = def.animations.keys().collect();
+    names.sort();
+    for name in names {
+        let anim = &def.animations[name];
+        if anim.strips.len() != anim.views.strip_count() {
+            problems.push(format!(
+                "animation {name:?}: {} strips but {:?} views need {}",
+                anim.strips.len(),
+                anim.views,
+                anim.views.strip_count()
+            ));
+        }
+        if let Some(frames) = &frames {
+            for &(row, first, count) in &anim.strips {
+                if let Some(col) = (first..first + count).find(|&c| !frames.contains(&(row, c))) {
+                    problems.push(format!("animation {name:?} uses missing frame {row}.{col}"));
+                }
+            }
+        }
+        let shortest = anim.strips.iter().map(|s| s.2).min().unwrap_or(0) as usize;
+        if let Some(hit) = anim.hit_frame
+            && hit >= shortest
+        {
+            problems.push(format!("animation {name:?}: hit_frame {hit} is past its last frame ({})", shortest.saturating_sub(1)));
+        }
+        if !anim.head_anchors.is_empty() && anim.head_anchors.len() != anim.strips.len() {
+            problems.push(format!("animation {name:?}: {} head_anchors for {} strips", anim.head_anchors.len(), anim.strips.len()));
+        }
+    }
+    let own = path.to_string_lossy();
+    for part in Part::ALL {
+        let sidecar = own.replace(".sprite.ron", part.extension());
+        let Ok(text) = std::fs::read_to_string(&sidecar) else {
+            continue;
+        };
+        let file = Path::new(&sidecar).file_name().map_or(String::new(), |f| f.to_string_lossy().to_string());
+        match ron::from_str::<AttachTable>(&text) {
+            Err(e) => problems.push(format!("{file} does not parse: {e}")),
+            Ok(table) => {
+                for (name, strips) in &table {
+                    match def.animations.get(name) {
+                        None => problems.push(format!("{file}: no animation {name:?} in the sheet")),
+                        Some(anim) if strips.len() > anim.strips.len() => problems.push(format!(
+                            "{file}: animation {name:?} has {} views of keys but only {} strips",
+                            strips.len(),
+                            anim.strips.len()
+                        )),
+                        Some(_) => {}
+                    }
+                }
+            }
+        }
+    }
+    problems
 }

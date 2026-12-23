@@ -8,6 +8,8 @@ use crate::combat::Stats;
 #[derive(Component, Debug, Default)]
 pub struct Inventory {
     pub stacks: Vec<ItemStack>,
+    /// Weight carried on top of what STR allows (Enlarge Weight Limit; see `skills::buffs`).
+    pub extra_capacity: u32,
 }
 
 #[derive(Debug, Clone)]
@@ -22,12 +24,23 @@ pub fn max_weight(stats: &Stats) -> u32 {
 }
 
 impl Inventory {
+    /// How much weight the character can carry: [`max_weight`] plus any skill's bonus.
+    pub fn capacity(&self, stats: &Stats) -> u32 {
+        max_weight(stats) + self.extra_capacity
+    }
+
     /// Total weight of everything carried (items still loading count as weightless).
     pub fn weight(&self, items: &Assets<ItemDef>) -> u32 {
         self.stacks
             .iter()
             .map(|s| items.get(&s.item).map_or(0, |def| def.weight * s.qty))
             .sum()
+    }
+
+    /// Whether `qty` more of an item keeps the total within `capacity`.
+    pub fn fits(&self, item: &Handle<ItemDef>, qty: u32, capacity: u32, items: &Assets<ItemDef>) -> bool {
+        let extra = items.get(item).map_or(0, |def| def.weight * qty);
+        self.weight(items) + extra <= capacity
     }
 
     /// Adds `qty` of an item if the total stays within `capacity`; same items share a stack.
@@ -38,8 +51,7 @@ impl Inventory {
         capacity: u32,
         items: &Assets<ItemDef>,
     ) -> Result<(), Overweight> {
-        let extra = items.get(item).map_or(0, |def| def.weight * qty);
-        if self.weight(items) + extra > capacity {
+        if !self.fits(item, qty, capacity, items) {
             return Err(Overweight);
         }
         match self.stacks.iter_mut().find(|s| s.item == *item) {
@@ -71,6 +83,7 @@ mod tests {
             icon: Handle::default(),
             weight,
             description: String::new(),
+            weapon: None,
         })
     }
 

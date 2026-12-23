@@ -11,7 +11,16 @@
     speed: 2.5,         // cells per second (RO: 400 ms per cell)
     radius: 0.4,        // collision radius in cells
     aggro: Passive,     // only fights back when attacked
+    size: Small,        // Small / Medium / Large: daggers do full damage to small monsters
     shadow_radius: 0.5,
     // chance is out of 10000, as in RO (7000 = 70%); items are assets/items/<id>.item.ron
     drops: [(item: "jellopy", chance: 7000)],
+    // (base, job) EXP, shared by everyone who hurt it
+    exp: (5, 4),
+    // What it's weak to, for the player to find out (see src/combat/tactics.rs):
+    element: Fire,      // Water (Cold Bolt) hurts it 150%; Fire barely scratches it
+    back: 1.0,          // a blob has no back to speak of
+    flee_below: Some(0.3),  // scurries off when badly hurt
+    // Hops onto you after a short wobble; a miss leaves it dazed (exposed) for a moment.
+    special: Some((kind: Leap, range: (1.5, 3.5), windup: 0.6, cooldown: 7.0, power: 1.4, exposed: 1.3, exposed_bonus: 1.6)),
 )

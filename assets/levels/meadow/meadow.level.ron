@@ -1,0 +1,35 @@
+// The Meadow: a second test level loaded from a glTF (tools/make_meadow_level.py writes it the
+// way Blender's exporter would). Walls, the pond, the turned hedge, crates, pillars and trees
+// block movement through their col_* boxes; a plateau with cliffs, two ramps and a raised
+// walkway over the pond test floor heights. Cells are (x, z), north is -z.
+(
+    name: "Meadow",
+    source: Gltf("meadow.glb"),
+    grid: (min: (-20, -12), size: (40, 24)),
+    // Floors come from the glb's floor_* meshes; neighbouring cells up to this far apart in
+    // height can be walked between (ramps), anything higher is a cliff.
+    max_step: 0.6,
+    music: Some("audio/bgm/meadow.wav"),  // "Wind over the Meadow" (tools/make_audio.py)
+    indoor_music: None,
+    // walkmap: Some("walkmap.png"),   // one pixel per cell, dark = blocked (replaces col_ boxes)
+    player_spawn: (-16, 0),
+    spawners: [
+        (mob: "drops", count: 5, center: (6, 2), radius: 6, respawn_secs: 6.0),
+        (mob: "deviling", count: 1, center: (13, -2), radius: 3, respawn_secs: 10.0),
+    ],
+    warps: [
+        // West end: back to the Test Field, next to its warp.
+        (cell: (-18, 0), to: "levels/test_field/test_field.level.ron", spawn: (17, 6)),
+        // East end: to the Training Area's castle gate.
+        (cell: (18, 0), to: "levels/training_area/training_area.level.ron", spawn: (0, -56)),
+    ],
+    lamps: [
+        (position: (-15.95, 2.7, -1.5), color: (1.0, 0.8, 0.55), intensity: 60000.0, range: 14.0, shadows: false),
+    ],
+    npcs: [
+        // Sandra (an angel, no separate head) watches from the plateau; take the south ramp.
+        (name: "Sandra", sprite: "sprites/sandra.sprite.ron", cell: (15, -8), facing: S, dialogue: "sandra", role: Some(Heal)),
+        (name: "Ranger", sprite: "sprites/gm_female_body.sprite.ron", head: Some("sprites/female_heads.sprite.ron"), hair: 5, cell: (-14, -3), facing: SE, dialogue: "ranger", role: Some(Talk)),
+    ],
+    interiors: [],
+)

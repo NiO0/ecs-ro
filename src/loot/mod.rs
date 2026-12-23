@@ -3,31 +3,40 @@
 //! Loot button (the nearest item, walking over if needed), or gets them straight away with
 //! auto-loot. Items go into a weight-limited inventory and every pickup is written to the
 //! message log. Ground items vanish after a minute, blinking at the end.
+//!
+//! In co-op the host rolls the drops, and they always land on the ground for anyone to take. A
+//! guest asks the host for an item with a [`PickupRequest`], and the first player to ask gets it.
 
 mod inventory;
 mod item;
 mod ui;
 
-pub use inventory::{max_weight, Inventory};
-pub use item::{item_path, ItemDef};
+pub use inventory::{Inventory, ItemStack};
+pub use item::{item_path, validate as validate_item, ItemDef, Look, WeaponDef};
 
 use bevy::{
-    camera::visibility::NoFrustumCulling, light::NotShadowCaster, platform::collections::HashMap, prelude::*,
-    ui::RelativeCursorPosition, window::PrimaryWindow,
+    camera::visibility::NoFrustumCulling, ecs::system::SystemParam, light::NotShadowCaster,
+    platform::collections::HashMap, prelude::*, ui::RelativeCursorPosition, window::PrimaryWindow,
 };
 use bevy_egui::input::EguiWantsInput;
 use leafwing_input_manager::prelude::*;
 
+use crate::world_curve::WorldCurve;
 use crate::camera::{update_camera_rig, MainCamera};
 use crate::combat::{AttackOrder, Dead, Engaged, Stats, Swing};
 use crate::input::{pointer_over_panel, Action, BlocksWorldPointer, InputOverride};
-use crate::level::walk_grid::WalkGrid;
+use crate::level::{walk_grid::WalkGrid, LevelScoped};
 use crate::message_log::LogMessage;
 use crate::mobs::{Dying, Mob, MobDef};
 use crate::movement::{cell_center_2d, follow_path, into_waypoints, Dir8, Facing, MoveIntent, Mover, SimPosition, SimSystems};
+use crate::net::NetRole;
 use crate::player::{player_move_intent, Player};
 use crate::rng::GameRng;
-use crate::sprite3d::{blob_shadow, quad_mesh, sprite_material, BlobShadowAssets, RestAnimation, SpriteAnimation, SpriteQuad};
+use crate::sprite3d::{
+    billboard_axes, blob_shadow, quad_mesh, sprite_material, BlobShadowAssets, RestAnimation, SpriteAnimation,
+    SpriteQuad,
+};
+use crate::npc::{dialogue::no_dialogue, GameplayInput, HoveredNpc, NpcSystems};
 use crate::targeting::{point_in_quad, Hovered, TargetingSystems};
 
 pub struct LootPlugin;
@@ -39,13 +48,19 @@ impl Plugin for LootPlugin {
             .init_resource::<AutoLoot>()
             .init_resource::<HoveredItem>()
             .init_resource::<ItemMaterials>()
+            .add_message::<PickupRequest>()
             .add_observer(drop_loot)
             .add_systems(
                 Update,
                 (
-                    (update_item_hover, click_items, loot_button, toggle_auto_loot)
-                        .chain()
-                        .after(TargetingSystems),
+                    (
+                    update_item_hover.in_set(ItemHoverSystems),
+                    (click_items, loot_button, toggle_auto_loot).run_if(no_dialogue),
+                )
+                    .chain()
+                    .in_set(GameplayInput)
+                    .after(TargetingSystems)
+                    .after(NpcSystems),
                     (animate_ground_items, expire_ground_items, draw_item_icons)
                         .chain()
                         .after(update_camera_rig),
@@ -59,6 +74,10 @@ impl Plugin for LootPlugin {
             .add_plugins(ui::LootUiPlugin);
     }
 }
+
+/// Finds the ground item under the cursor (other click handlers run after it).
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ItemHoverSystems;
 
 /// One line of a monster's drop table.
 #[derive(Debug, Clone)]
@@ -105,9 +124,9 @@ pub struct GroundItem {
 
 /// Flying out of a corpse onto its landing spot.
 #[derive(Component)]
-struct PopArc {
-    from: Vec3,
-    to: Vec3,
+pub struct PopArc {
+    pub from: Vec3,
+    pub to: Vec3,
     t: f32,
 }
 
@@ -131,12 +150,76 @@ pub struct PickupOrder {
 #[derive(Resource, Default)]
 pub struct HoveredItem(pub Option<Entity>);
 
+/// A co-op guest reached an item: it asks the host for it (see `net`).
+#[derive(Message, Clone, Copy, Debug)]
+pub struct PickupRequest {
+    pub item: Entity,
+}
+
 /// One material per icon image.
 #[derive(Resource, Default)]
-struct ItemMaterials(HashMap<AssetId<Image>, Handle<StandardMaterial>>);
+pub struct ItemMaterials(HashMap<AssetId<Image>, Handle<StandardMaterial>>);
+
+/// What putting an item on the ground takes.
+#[derive(SystemParam)]
+pub struct GroundItemSpawner<'w> {
+    pub meshes: ResMut<'w, Assets<Mesh>>,
+    materials: ResMut<'w, Assets<StandardMaterial>>,
+    item_materials: ResMut<'w, ItemMaterials>,
+    pub shadow: Res<'w, BlobShadowAssets>,
+}
+
+impl GroundItemSpawner<'_> {
+    /// An item popping out of `from` (a corpse) onto `to`, vanishing after `expires_in` seconds.
+    #[allow(clippy::too_many_arguments)]
+    pub fn spawn(
+        &mut self,
+        commands: &mut Commands,
+        item: Handle<ItemDef>,
+        def: &ItemDef,
+        qty: u32,
+        from: Vec3,
+        to: Vec3,
+        expires_in: f32,
+    ) -> Entity {
+        let materials = &mut self.materials;
+        let material = self
+            .item_materials
+            .0
+            .entry(def.icon.id())
+            .or_insert_with(|| materials.add(sprite_material(def.icon.clone())))
+            .clone();
+        let icon = self.meshes.add(quad_mesh([Vec3::ZERO; 4], [[0.0, 0.0]; 4]));
+        commands
+            .spawn((
+                Name::new(format!("Ground Item: {}", def.name)),
+                GroundItem { item, qty, expires_in },
+                PopArc { from, to, t: 0.0 },
+                Transform::from_translation(from),
+                Visibility::default(),
+            ))
+            .with_children(|ground| {
+                ground.spawn((
+                    ItemIcon {
+                        image: def.icon.clone(),
+                        drawn: None,
+                    },
+                    SpriteQuad::default(),
+                    Mesh3d(icon),
+                    MeshMaterial3d(material),
+                    Transform::default(),
+                    NotShadowCaster,
+                    NoFrustumCulling,
+                ));
+                ground.spawn(blob_shadow(&self.shadow, 0.22));
+            })
+            .id()
+    }
+}
 
 /// A monster started dying: roll its drops and throw them onto the ground (or, with auto-loot,
-/// into the player's bag while there's room).
+/// into the player's bag while there's room). Only the game that runs the world rolls; in co-op
+/// the drops always land on the ground, for whoever gets there first.
 #[allow(clippy::too_many_arguments)]
 fn drop_loot(
     dying: On<Add, Dying>,
@@ -145,72 +228,41 @@ fn drop_loot(
     mob_defs: Res<Assets<MobDef>>,
     items: Res<Assets<ItemDef>>,
     grid: Option<Res<WalkGrid>>,
-    auto_loot: Res<AutoLoot>,
+    (auto_loot, role): (Res<AutoLoot>, Res<NetRole>),
     mut rng: ResMut<GameRng>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-    mut item_materials: ResMut<ItemMaterials>,
-    shadow: Res<BlobShadowAssets>,
+    mut spawner: GroundItemSpawner,
     mut player: Query<(&mut Inventory, &Stats), With<Player>>,
     mut log: MessageWriter<LogMessage>,
 ) {
+    if !role.has_authority() {
+        return;
+    }
     let Ok((mob, pos)) = mobs.get(dying.entity) else {
         return;
     };
     let Some(def) = mob_defs.get(&mob.def) else {
         return;
     };
-    let corpse = Vec3::new(pos.current.x, 0.0, pos.current.y);
+    let floor = |p: Vec2| grid.as_deref().map_or(0.0, |g| g.height_at(p));
+    let corpse = Vec3::new(pos.current.x, floor(pos.current), pos.current.y);
     for item in roll_drops(&def.drops, &mut rng) {
         let Some(item_def) = items.get(&item) else {
             continue;
         };
         if auto_loot.0
+            && *role == NetRole::Offline
             && let Ok((mut inventory, stats)) = player.single_mut()
         {
-            if inventory.try_add(&item, 1, max_weight(stats), &items).is_ok() {
+            let capacity = inventory.capacity(stats);
+            if inventory.try_add(&item, 1, capacity, &items).is_ok() {
                 log.write(LogMessage::loot(format!("You got {} x 1 (auto-loot)", item_def.name)));
                 continue;
             }
             log.write(LogMessage::warn("You cannot carry more items because you are overweight."));
         }
         let landing = landing_spot(corpse, grid.as_deref(), &mut rng);
-        let material = item_materials
-            .0
-            .entry(item_def.icon.id())
-            .or_insert_with(|| materials.add(sprite_material(item_def.icon.clone())))
-            .clone();
-        commands
-            .spawn((
-                Name::new(format!("Ground Item: {}", item_def.name)),
-                GroundItem {
-                    item: item.clone(),
-                    qty: 1,
-                    expires_in: GROUND_SECS,
-                },
-                PopArc {
-                    from: corpse,
-                    to: landing,
-                    t: 0.0,
-                },
-                Transform::from_translation(corpse),
-                Visibility::default(),
-            ))
-            .with_children(|ground| {
-                ground.spawn((
-                    ItemIcon {
-                        image: item_def.icon.clone(),
-                        drawn: None,
-                    },
-                    SpriteQuad::default(),
-                    Mesh3d(meshes.add(quad_mesh([Vec3::ZERO; 4], [[0.0, 0.0]; 4]))),
-                    MeshMaterial3d(material),
-                    Transform::default(),
-                    NotShadowCaster,
-                    NoFrustumCulling,
-                ));
-                ground.spawn(blob_shadow(&shadow, 0.22));
-            });
+        let ground = spawner.spawn(&mut commands, item.clone(), item_def, 1, corpse, landing, GROUND_SECS);
+        commands.entity(ground).insert(LevelScoped);
     }
 }
 
@@ -219,10 +271,10 @@ fn landing_spot(corpse: Vec3, grid: Option<&WalkGrid>, rng: &mut GameRng) -> Vec
     let here = WalkGrid::cell_at(corpse.xz());
     let cell = (0..12)
         .map(|_| here + IVec2::new(rng.range_i32(-1, 1), rng.range_i32(-1, 1)))
-        .find(|&cell| grid.is_none_or(|g| g.is_walkable(cell)))
+        .find(|&cell| grid.is_none_or(|g| g.passable(here, cell)))
         .unwrap_or(here);
     let spot = cell_center_2d(cell) + Vec2::new(rng.range_f32(-0.2, 0.2), rng.range_f32(-0.2, 0.2));
-    Vec3::new(spot.x, 0.0, spot.y)
+    Vec3::new(spot.x, grid.map_or(0.0, |g| g.height_at(spot)), spot.y)
 }
 
 /// The pop: across the ground in a line, up and down in a parabola (the icon rises, the shadow
@@ -265,7 +317,7 @@ fn expire_ground_items(
     }
 }
 
-/// Icons face the camera like the sprites: the quad is rebuilt from the camera's axes (with
+/// Icons face the camera like the sprites: an upright quad rebuilt from the camera's axes (with
 /// normals pointing up so it is lit like the ground), standing on its bottom edge.
 fn draw_item_icons(
     camera: Single<&Transform, With<MainCamera>>,
@@ -273,7 +325,7 @@ fn draw_item_icons(
     mut meshes: ResMut<Assets<Mesh>>,
     mut icons: Query<(&mut ItemIcon, &Mesh3d, &mut SpriteQuad)>,
 ) {
-    let (right, up) = (*camera.right(), *camera.up());
+    let (right, up, _) = billboard_axes(&camera);
     for (mut icon, mesh, mut quad) in &mut icons {
         if icon.drawn == Some((right, up)) {
             continue;
@@ -295,15 +347,18 @@ fn draw_item_icons(
 fn update_item_hover(
     mut hovered_item: ResMut<HoveredItem>,
     hovered_mob: Res<Hovered>,
+    hovered_npc: Res<HoveredNpc>,
     input_override: Res<InputOverride>,
     window: Single<&Window, With<PrimaryWindow>>,
     egui_input: Option<Res<EguiWantsInput>>,
     panels: Query<&RelativeCursorPosition, With<BlocksWorldPointer>>,
     camera: Single<(&Camera, &GlobalTransform), With<MainCamera>>,
+    curve: Res<WorldCurve>,
     icons: Query<(&ChildOf, &SpriteQuad, &GlobalTransform), With<ItemIcon>>,
 ) {
     hovered_item.0 = None;
     if hovered_mob.0.is_some()
+        || hovered_npc.0.is_some()
         || egui_input.is_some_and(|e| e.wants_any_pointer_input())
         || pointer_over_panel(&input_override, &panels)
     {
@@ -325,7 +380,7 @@ fn update_item_hover(
         let screen: Vec<Vec2> = quad
             .corners
             .iter()
-            .filter_map(|&c| camera.world_to_viewport(camera_transform, origin + c).ok())
+            .filter_map(|&c| curve.to_viewport(camera, camera_transform, origin + c))
             .collect();
         let Ok(corners) = <[Vec2; 4]>::try_from(screen) else {
             continue;
@@ -344,7 +399,7 @@ fn update_item_hover(
 fn order_pickup(commands: &mut Commands, player: Entity, item: Entity) {
     commands
         .entity(player)
-        .remove::<(AttackOrder, RestAnimation, Engaged, Swing)>()
+        .remove::<(AttackOrder, RestAnimation, Engaged, Swing, crate::click_move::MoveOrder)>()
         .insert(PickupOrder {
             item,
             path: Vec::new(),
@@ -374,7 +429,7 @@ fn loot_button(
     mut log: MessageWriter<LogMessage>,
 ) {
     let (entity, actions, pos) = *player;
-    if !actions.just_pressed(&Action::Loot) {
+    if !actions.just_pressed(&Action::Interact) {
         return;
     }
     let nearest = items
@@ -393,21 +448,28 @@ fn loot_button(
 fn toggle_auto_loot(
     player: Single<&ActionState<Action>, With<Player>>,
     mut auto_loot: ResMut<AutoLoot>,
+    role: Res<NetRole>,
     mut log: MessageWriter<LogMessage>,
 ) {
     if player.just_pressed(&Action::ToggleAutoLoot) {
         auto_loot.0 = !auto_loot.0;
-        log.write(LogMessage::info(if auto_loot.0 { "Auto-loot on" } else { "Auto-loot off" }));
+        log.write(LogMessage::info(match (auto_loot.0, *role) {
+            (false, _) => "Auto-loot off",
+            (true, NetRole::Offline) => "Auto-loot on",
+            (true, _) => "Auto-loot on (paused in co-op: drops land on the ground for everyone)",
+        }));
     }
 }
 
-/// Walks to the ordered item and picks it up within reach. The move stick or a new attack
-/// cancels it; a swing in progress finishes first.
-#[allow(clippy::type_complexity)]
+/// Walks to the ordered item and picks it up within reach (a co-op guest asks the host for it).
+/// The move stick or a new attack cancels it; a swing in progress finishes first.
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn walk_to_pickup(
     mut commands: Commands,
     time: Res<Time>,
     grid: Option<Res<WalkGrid>>,
+    role: Res<NetRole>,
+    mut requests: MessageWriter<PickupRequest>,
     player: Single<
         (
             Entity,
@@ -434,7 +496,7 @@ fn walk_to_pickup(
         commands.entity(entity).remove::<PickupOrder>();
         return;
     }
-    if anim.name == "attack" && !anim.finished {
+    if anim.is_attacking() {
         return;
     }
     let Ok((ground_item, transform, popping)) = ground.get(order.item) else {
@@ -454,7 +516,16 @@ fn walk_to_pickup(
         let Some(def) = items.get(&ground_item.item) else {
             return;
         };
-        match inventory.try_add(&ground_item.item, ground_item.qty, max_weight(stats), &items) {
+        if !role.has_authority() {
+            if inventory.fits(&ground_item.item, ground_item.qty, inventory.capacity(stats), &items) {
+                requests.write(PickupRequest { item: order.item });
+            } else {
+                log.write(LogMessage::warn("You cannot carry more items because you are overweight."));
+            }
+            return;
+        }
+        let capacity = inventory.capacity(stats);
+        match inventory.try_add(&ground_item.item, ground_item.qty, capacity, &items) {
             Ok(()) => {
                 commands.entity(order.item).despawn();
                 log.write(LogMessage::loot(format!("You got {} x {}", def.name, ground_item.qty)));
@@ -526,6 +597,7 @@ mod tests {
                 icon: Handle::default(),
                 weight: 1,
                 description: String::new(),
+                weapon: None,
             })
         };
         let table = [
@@ -548,5 +620,286 @@ mod tests {
         assert!((140..=260).contains(&counts[1]), "{counts:?}");
         assert_eq!(counts[2], 0);
         assert_eq!(counts[3], kills);
+    }
+
+    // ---- Headless integration tests: a bare app (no window or renderer) running the real
+    // systems on hand-made monsters, items and players.
+
+    use bevy::ecs::system::RunSystemOnce;
+
+    use crate::combat::Stats;
+    use crate::mobs::{kill, Aggro};
+    use crate::movement::Dir8;
+
+    const STATS: Stats = Stats {
+        level: 1,
+        str: 1,
+        agi: 1,
+        vit: 1,
+        int: 1,
+        dex: 1,
+        luk: 1,
+    };
+
+    fn headless_app() -> App {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Image>()
+            .init_asset::<Mesh>()
+            .init_asset::<StandardMaterial>()
+            .init_asset::<MobDef>()
+            .init_asset::<ItemDef>()
+            .init_resource::<BlobShadowAssets>()
+            .init_resource::<ItemMaterials>()
+            .init_resource::<AutoLoot>()
+            .init_resource::<GameRng>()
+            .init_resource::<NetRole>()
+            .add_message::<LogMessage>()
+            .add_message::<PickupRequest>()
+            .add_observer(drop_loot);
+        app
+    }
+
+    fn add_item(app: &mut App, name: &str, weight: u32) -> Handle<ItemDef> {
+        app.world_mut().resource_mut::<Assets<ItemDef>>().add(ItemDef {
+            name: name.into(),
+            icon: Handle::default(),
+            weight,
+            description: String::new(),
+            weapon: None,
+        })
+    }
+
+    /// A monster at `at` that always drops `item`.
+    fn spawn_monster(app: &mut App, item: &Handle<ItemDef>, at: Vec2) -> Entity {
+        let def = app.world_mut().resource_mut::<Assets<MobDef>>().add(MobDef {
+            name: "Test Monster".into(),
+            sprite: Handle::default(),
+            level: 1,
+            hp: 10,
+            atk: (1, 2),
+            def: 0,
+            stats: STATS,
+            attack_delay: 1.0,
+            speed: 2.0,
+            radius: 0.4,
+            aggro: Aggro::Passive,
+            view_range: 8.0,
+            shadow_radius: 0.5,
+            drops: vec![DropEntry {
+                item: item.clone(),
+                chance: 10_000,
+            }],
+            base_exp: 0,
+            job_exp: 0,
+            size: Default::default(),
+            element: Default::default(),
+            back: 1.0,
+            detects_hidden: false,
+            pack: false,
+            skirmish: false,
+            flee_below: None,
+            turn_secs: 0.15,
+            special: None,
+        });
+        app.world_mut()
+            .spawn((Mob { def, spawner: None }, SimPosition::at(at), SpriteAnimation::new("idle")))
+            .id()
+    }
+
+    fn kill_monster(app: &mut App, monster: Entity) {
+        app.world_mut()
+            .run_system_once(move |mut commands: Commands, mut anims: Query<&mut SpriteAnimation>| {
+                let mut anim = anims.get_mut(monster).unwrap();
+                kill(&mut commands, monster, &mut anim);
+            })
+            .unwrap();
+    }
+
+    fn spawn_player(app: &mut App, at: Vec2) -> Entity {
+        app.world_mut()
+            .spawn((
+                Player,
+                STATS,
+                Inventory::default(),
+                Mover { speed: 6.0, radius: 0.35 },
+                SimPosition::at(at),
+                MoveIntent::default(),
+                Facing(Dir8::S),
+                SpriteAnimation::new("idle"),
+            ))
+            .id()
+    }
+
+    fn ground_items(app: &mut App) -> Vec<(Handle<ItemDef>, Vec3, bool)> {
+        let mut query = app.world_mut().query::<(&GroundItem, &Transform, Has<PopArc>)>();
+        query
+            .iter(app.world())
+            .map(|(g, t, popping)| (g.item.clone(), t.translation, popping))
+            .collect()
+    }
+
+    fn log_lines(app: &App) -> Vec<String> {
+        let messages = app.world().resource::<Messages<LogMessage>>();
+        messages.iter_current_update_messages().map(|m| m.text.clone()).collect()
+    }
+
+    #[test]
+    fn killing_a_monster_drops_its_loot_next_to_the_corpse() {
+        let mut app = headless_app();
+        let jellopy = add_item(&mut app, "Jellopy", 1);
+        let corpse = Vec2::new(3.5, 4.5);
+        let monster = spawn_monster(&mut app, &jellopy, corpse);
+        assert!(ground_items(&mut app).is_empty());
+
+        kill_monster(&mut app, monster);
+
+        let items = ground_items(&mut app);
+        assert_eq!(items.len(), 1, "one guaranteed drop");
+        let (item, at, popping) = &items[0];
+        assert_eq!(*item, jellopy);
+        assert!(*popping, "it pops out of the corpse");
+        assert_eq!(at.xz(), corpse, "the pop starts at the corpse");
+        // It lands on the corpse's cell or a neighbour.
+        let mut arcs = app.world_mut().query::<&PopArc>();
+        let landing = arcs.single(app.world()).unwrap().to.xz();
+        assert!((landing - corpse).abs().max_element() <= 1.0 + 0.2 + f32::EPSILON, "{landing}");
+    }
+
+    #[test]
+    fn auto_loot_puts_drops_straight_into_the_bag() {
+        let mut app = headless_app();
+        app.world_mut().resource_mut::<AutoLoot>().0 = true;
+        let jellopy = add_item(&mut app, "Jellopy", 1);
+        let player = spawn_player(&mut app, Vec2::ZERO);
+        let monster = spawn_monster(&mut app, &jellopy, Vec2::new(2.5, 0.5));
+
+        kill_monster(&mut app, monster);
+
+        assert!(ground_items(&mut app).is_empty());
+        let inventory = app.world().get::<Inventory>(player).unwrap();
+        assert_eq!(inventory.stacks.len(), 1);
+        assert_eq!((inventory.stacks[0].item.clone(), inventory.stacks[0].qty), (jellopy, 1));
+        assert!(log_lines(&app).iter().any(|l| l.contains("Jellopy")), "{:?}", log_lines(&app));
+    }
+
+    #[test]
+    fn auto_loot_drops_what_is_too_heavy() {
+        let mut app = headless_app();
+        app.world_mut().resource_mut::<AutoLoot>().0 = true;
+        let anvil = add_item(&mut app, "Anvil", 5000);
+        spawn_player(&mut app, Vec2::ZERO);
+        let monster = spawn_monster(&mut app, &anvil, Vec2::new(2.5, 0.5));
+
+        kill_monster(&mut app, monster);
+
+        assert_eq!(ground_items(&mut app).len(), 1, "the anvil stays on the ground");
+        assert!(log_lines(&app).iter().any(|l| l.contains("overweight")));
+    }
+
+    #[test]
+    fn a_pickup_order_collects_an_item_in_reach() {
+        let mut app = headless_app();
+        let jellopy = add_item(&mut app, "Jellopy", 1);
+        let player = spawn_player(&mut app, Vec2::new(0.5, 0.5));
+        let item = app
+            .world_mut()
+            .spawn((
+                GroundItem {
+                    item: jellopy.clone(),
+                    qty: 2,
+                    expires_in: GROUND_SECS,
+                },
+                Transform::from_xyz(1.5, 0.0, 0.5),
+            ))
+            .id();
+        app.world_mut().entity_mut(player).insert(PickupOrder {
+            item,
+            path: Vec::new(),
+            planned: false,
+        });
+
+        app.world_mut().run_system_once(walk_to_pickup).unwrap();
+
+        assert!(app.world().get_entity(item).is_err(), "picked up");
+        assert!(app.world().get::<PickupOrder>(player).is_none(), "order done");
+        let inventory = app.world().get::<Inventory>(player).unwrap();
+        assert_eq!(inventory.stacks[0].qty, 2);
+        assert_eq!(app.world().get::<Facing>(player).unwrap().0, Dir8::E, "turns to the item");
+    }
+
+    #[test]
+    fn a_co_op_guest_asks_the_host_for_the_item() {
+        let mut app = headless_app();
+        *app.world_mut().resource_mut::<NetRole>() = NetRole::Guest;
+        let jellopy = add_item(&mut app, "Jellopy", 1);
+        let player = spawn_player(&mut app, Vec2::new(0.5, 0.5));
+        let item = app
+            .world_mut()
+            .spawn((
+                GroundItem {
+                    item: jellopy,
+                    qty: 1,
+                    expires_in: GROUND_SECS,
+                },
+                Transform::from_xyz(1.5, 0.0, 0.5),
+            ))
+            .id();
+        app.world_mut().entity_mut(player).insert(PickupOrder {
+            item,
+            path: Vec::new(),
+            planned: false,
+        });
+
+        app.world_mut().run_system_once(walk_to_pickup).unwrap();
+
+        assert!(app.world().get_entity(item).is_ok(), "the host hands it over");
+        assert!(app.world().get::<PickupOrder>(player).is_none(), "order done");
+        assert!(app.world().get::<Inventory>(player).unwrap().stacks.is_empty());
+        let requests = app.world().resource::<Messages<PickupRequest>>();
+        let asked: Vec<Entity> = requests.iter_current_update_messages().map(|r| r.item).collect();
+        assert_eq!(asked, vec![item]);
+    }
+
+    #[test]
+    fn a_co_op_guest_rolls_no_drops() {
+        let mut app = headless_app();
+        *app.world_mut().resource_mut::<NetRole>() = NetRole::Guest;
+        let jellopy = add_item(&mut app, "Jellopy", 1);
+        let monster = spawn_monster(&mut app, &jellopy, Vec2::new(3.5, 4.5));
+
+        kill_monster(&mut app, monster);
+
+        assert!(ground_items(&mut app).is_empty(), "the host's drops arrive over the network");
+    }
+
+    #[test]
+    fn a_pickup_order_walks_to_a_distant_item() {
+        let mut app = headless_app();
+        let jellopy = add_item(&mut app, "Jellopy", 1);
+        let player = spawn_player(&mut app, Vec2::new(0.5, 0.5));
+        let item = app
+            .world_mut()
+            .spawn((
+                GroundItem {
+                    item: jellopy,
+                    qty: 1,
+                    expires_in: GROUND_SECS,
+                },
+                Transform::from_xyz(0.5, 0.0, -5.5),
+            ))
+            .id();
+        app.world_mut().entity_mut(player).insert(PickupOrder {
+            item,
+            path: Vec::new(),
+            planned: false,
+        });
+
+        app.world_mut().run_system_once(walk_to_pickup).unwrap();
+
+        assert!(app.world().get_entity(item).is_ok(), "still on the ground");
+        assert!(app.world().get::<PickupOrder>(player).is_some(), "still walking");
+        let intent = app.world().get::<MoveIntent>(player).unwrap().0;
+        assert!(intent.y < -0.9, "heads north to it: {intent}");
     }
 }

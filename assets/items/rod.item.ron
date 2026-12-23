@@ -1,0 +1,8 @@
+// See knife.item.ron for what the weapon fields mean.
+(
+    name: "Rod",
+    icon: "items/rod.png",
+    weight: 40,
+    description: "A wooden rod for spellcasters. Weak in melee, but even against every size.",
+    weapon: Some((kind: Rod, atk: 15, sprite: "sprites/wizard_rods.sprite.ron", row: 0)),
+)

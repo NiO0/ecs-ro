@@ -12,6 +12,11 @@ leafwing-input-manager = "0.21"
 pathfinding = "4"
 serde = { version = "1", features = ["derive"] }
 ron = "0.12"
+# Compact binary encoding for co-op network messages.
+postcard = { version = "1", default-features = false, features = ["alloc"] }
+# The DualSense's own audio device (its speaker and HD haptics); the same version and features
+# bevy_audio already builds, so it costs no extra compile.
+cpal = { version = "0.17", default-features = false }
 
 [features]
 # Faster iteration in development: `cargo dev` (see .cargo/config.toml).
@@ -21,10 +26,17 @@ dev = ["bevy/dynamic_linking", "bevy/file_watcher"]
 # Compile our own code with light optimization and dependencies fully optimized.
 [profile.dev]
 opt-level = 1
+# Incremental builds of the game crate run a dozen compiler threads with full debug info at
+# once and can run this PC out of memory (rustc "out of memory" / STATUS_STACK_BUFFER_OVERRUN).
+# Whole-crate builds take about as long here and need far less. Only affects our own crate.
+incremental = false
 
 [profile.dev.package."*"]
 opt-level = 3
 
 [profile.release]
-codegen-units = 1
-lto = "thin"
+opt-level = "z"         # Optimize aggressively for binary size ('s' is also a good alternative)
+lto = "thin"            # Good size reduction without extreme compile times
+codegen-units = 1       # Allows the compiler to optimize across the whole binary
+panic = "abort"         # Removes panic unwinding boilerplate
+strip = true            # Completely strips debug info and symbols

@@ -1,0 +1,28 @@
+// Female Mage body (headless; pairs with female_heads.sprite.ron), worn by Mage characters (see
+// player::class_body). Row 0: the five standing views, then sitting (0.6-0.10); rows 1-5 walk
+// S, SW, W, NW, N, with the flinch and the fall on rows 1-2 (front, back) and the ready stance on
+// rows 4-5 (front, back). Row 6 is casting (front 6.0-6.3, back 6.4-6.7); rows 7-9 are attacks
+// (front first, then back): an overhead swing (rod), a forward strike (dagger, bow, bare hands)
+// and a low swing (sword). Heads and weapons are placed per frame with F9 / F10.
+(
+    image: "PC _ Computer - Ragnarok Online - Classes (Female) - Mage.png",
+    frames: "PC _ Computer - Ragnarok Online - Classes (Female) - Mage.frames.ron",
+    pixels_per_unit: 32.0,
+    pivot: Feet,
+    head_anchor: Some((0.0, 2.0)),
+    animations: {
+        "idle":   (views: Five, strips: [(0, 0, 1), (0, 1, 1), (0, 2, 1), (0, 3, 1), (0, 4, 1)]),
+        "walk":   (views: Five, fps: 12.0, strips: [(1, 0, 8), (2, 0, 8), (3, 0, 8), (4, 0, 8), (5, 0, 8)]),
+        "sit":    (views: Five, strips: [(0, 6, 1), (0, 7, 1), (0, 8, 1), (0, 9, 1), (0, 10, 1)]),
+        "stance": (views: Two, fps: 6.0, strips: [(4, 8, 6), (5, 8, 6)]),
+        // Played while a spell's cast time runs (see skills::cast::cast_pose).
+        "cast":   (views: Two, fps: 6.0, strips: [(6, 0, 4), (6, 4, 4)]),
+        "attack":       (views: Two, fps: 10.0, looping: false, hit_frame: Some(3), strips: [(8, 0, 5), (8, 5, 5)]),
+        "attack_sword": (views: Two, fps: 10.0, looping: false, hit_frame: Some(3), strips: [(9, 0, 5), (9, 5, 5)]),
+        "attack_rod":   (views: Two, fps: 10.0, looping: false, hit_frame: Some(3), strips: [(7, 0, 5), (7, 5, 5)]),
+        "attack_bow":   (views: Two, fps: 10.0, looping: false, hit_frame: Some(3), strips: [(8, 0, 5), (8, 5, 5)]),
+        "hurt":   (views: Two, fps: 8.0, looping: false, strips: [(1, 8, 2), (2, 8, 2)]),
+        // Lying down with the shoulders to the right: the head goes past them.
+        "dead":   (views: Two, looping: false, strips: [(1, 11, 1), (2, 11, 1)], head_anchors: [(26.0, 22.0), (27.0, 36.0)]),
+    },
+)

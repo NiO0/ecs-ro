@@ -1,0 +1,13 @@
+// Bows, as held in the attack animation. Row 0 is the female Bow, row 1 the male Bow (its
+// upright bows are joined from two halves, see the .slice.json), row 2 the female Crossbow,
+// ...; a weapon item's `row` picks one. Placed per frame of the body's "attack_bow" animation
+// in its .weapons.ron (F10 weapon editor).
+(
+    image: "PC _ Computer - Ragnarok Online - Weapons - archer Bows.png",
+    frames: "PC _ Computer - Ragnarok Online - Weapons - archer Bows.frames.ron",
+    pixels_per_unit: 32.0,
+    pivot: Center,
+    animations: {
+        "idle": (views: One, strips: [(0, 0, 1)]),
+    },
+)

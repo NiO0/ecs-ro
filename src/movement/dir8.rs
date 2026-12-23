@@ -1,10 +1,11 @@
 use std::f32::consts::{FRAC_1_SQRT_2, FRAC_PI_4};
 
 use bevy::prelude::*;
+use serde::Deserialize;
 
 /// The eight movement/facing directions, in RO's sprite-row order (S first, clockwise on screen).
 /// Ground vectors are `(x, z)` with north = −Z.
-#[derive(Reflect, Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Reflect, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Dir8 {
     #[default]
     S,
@@ -42,6 +43,24 @@ impl Dir8 {
             Dir8::E => Vec2::new(1.0, 0.0),
             Dir8::SE => Vec2::new(d, d),
         }
+    }
+
+    /// One 45° step from this direction towards `goal` (the shorter way round), or `goal` itself.
+    pub fn turn_toward(self, goal: Dir8) -> Dir8 {
+        let (from, to) = (self as i32, goal as i32);
+        let diff = (to - from).rem_euclid(8);
+        let step = match diff {
+            0 => 0,
+            1..=4 => 1,
+            _ => -1,
+        };
+        Self::ALL[(from + step).rem_euclid(8) as usize]
+    }
+
+    /// How many 45° steps apart two directions are (0..=4).
+    pub fn steps_to(self, other: Dir8) -> i32 {
+        let diff = (other as i32 - self as i32).rem_euclid(8);
+        diff.min(8 - diff)
     }
 
     /// Nearest direction to a ground vector `(x, z)`, or `None` for a zero vector.

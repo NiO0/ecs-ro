@@ -1,15 +1,16 @@
-//! F9 sprite editor: places the head and the weapon on every body frame, the way RO's `.act`
-//! anchors do, because ripped sheets don't carry that data. The player is frozen in the chosen
-//! animation, view and frame; nudge the part with the arrow keys, pick its image, and save to the
-//! body sheet's `.heads.ron` / `.weapons.ron`.
+//! Sprite location editor: places the head (F9) and the weapon (F10) on every body frame, the
+//! way RO's `.act` anchors do, because ripped sheets don't carry that data. The player is frozen
+//! in the chosen animation, view and frame; drag the part with the mouse or nudge it with the
+//! arrow keys, pick its image from the thumbnails, and save to the body sheet's `.heads.ron` /
+//! `.weapons.ron`.
 //!
-//! Keys while open: arrows nudge 1 px, `[` / `]` previous / next frame, Tab switches part,
-//! F9 closes.
+//! Keys while open: arrows nudge 1 px (Shift: 5 px), `[` / `]` previous / next frame, Tab
+//! switches part, F9 / F10 switch to the head / weapon or close.
 
-use bevy::prelude::*;
-use bevy_egui::{egui, input::EguiWantsInput, EguiContexts, EguiPrimaryContextPass};
+use bevy::{prelude::*, window::PrimaryWindow};
+use bevy_egui::{egui, input::EguiWantsInput, EguiContexts, EguiPrimaryContextPass, EguiTextureHandle};
 
-use crate::camera::{update_camera_rig, CameraRig};
+use crate::camera::{update_camera_rig, CameraRig, MainCamera};
 use crate::debug::ScriptedInputSystems;
 use crate::input::InputOverride;
 use crate::movement::{Dir8, Facing};
@@ -17,6 +18,7 @@ use crate::player::Player;
 use crate::sprite3d::{
     AnimationLocked, BodySheet, LayerRole, Part, SpriteAnimation, SpriteLayer, SpriteSheet, Views,
 };
+use crate::targeting::TargetingSystems;
 
 pub struct SpriteEditorPlugin;
 
@@ -25,9 +27,10 @@ impl Plugin for SpriteEditorPlugin {
         app.init_resource::<SpriteEditor>()
             .add_systems(
                 Update,
-                (toggle_editor, editor_keys, pose_player)
+                (toggle_editor, editor_keys, drag_part, pose_player)
                     .chain()
                     .after(ScriptedInputSystems)
+                    .before(TargetingSystems)
                     .before(update_camera_rig),
             )
             .add_systems(EguiPrimaryContextPass, editor_panel.run_if(|e: Res<SpriteEditor>| e.open));
@@ -42,6 +45,10 @@ struct SpriteEditor {
     strip: usize,
     frame: usize,
     status: String,
+    /// Cursor position last frame while dragging the part.
+    drag_from: Option<Vec2>,
+    /// Drag distance (sprite px) not applied yet: the part moves in whole pixels.
+    drag_rest: Vec2,
 }
 
 impl Default for SpriteEditor {
@@ -53,6 +60,8 @@ impl Default for SpriteEditor {
             strip: 0,
             frame: 0,
             status: String::new(),
+            drag_from: None,
+            drag_rest: Vec2::ZERO,
         }
     }
 }
@@ -77,6 +86,9 @@ fn strip_view(views: Views, strip: usize) -> Dir8 {
     }
 }
 
+/// Thumbnails are scaled up by whole numbers to about this size.
+const THUMBNAIL_PX: f32 = 52.0;
+
 fn layer_role(part: Part) -> LayerRole {
     match part {
         Part::Head => LayerRole::Head,
@@ -91,17 +103,24 @@ fn toggle_editor(
     mut input_override: ResMut<InputOverride>,
     player: Single<(Entity, &mut SpriteAnimation), With<Player>>,
 ) {
-    if !keys.just_pressed(KeyCode::F9) {
+    // F9 edits the head, F10 the weapon; the key of the part being edited closes the editor.
+    let Some(part) = [(KeyCode::F9, Part::Head), (KeyCode::F10, Part::Weapon)]
+        .into_iter()
+        .find(|(key, _)| keys.just_pressed(*key))
+        .map(|(_, part)| part)
+    else {
         return;
-    }
+    };
     let (entity, mut anim) = player.into_inner();
-    editor.open = !editor.open;
-    if editor.open {
-        commands.entity(entity).insert(AnimationLocked);
-    } else {
+    if editor.open && editor.part == part {
+        editor.open = false;
         commands.entity(entity).remove::<AnimationLocked>();
         anim.restart("idle");
         input_override.stick = None;
+    } else {
+        editor.open = true;
+        editor.part = part;
+        commands.entity(entity).insert(AnimationLocked);
     }
 }
 
@@ -137,6 +156,7 @@ fn editor_keys(
     if keys.just_pressed(KeyCode::BracketLeft) {
         editor.frame = (editor.frame + count - 1) % count;
     }
+    let step = if keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]) { 5.0 } else { 1.0 };
     let nudge = [
         (KeyCode::ArrowLeft, Vec2::new(-1.0, 0.0)),
         (KeyCode::ArrowRight, Vec2::new(1.0, 0.0)),
@@ -145,13 +165,77 @@ fn editor_keys(
     ]
     .into_iter()
     .filter(|(key, _)| keys.just_pressed(*key))
-    .map(|(_, d)| d)
+    .map(|(_, d)| d * step)
     .sum::<Vec2>();
     if nudge != Vec2::ZERO {
-        let mut key = sheet.attach_key(editor.part, &editor.anim, editor.strip, editor.frame);
-        key.x += nudge.x;
-        key.y += nudge.y;
-        sheet.set_attach_key(editor.part, &editor.anim, editor.strip, editor.frame, key);
+        move_part(&mut sheet, &editor, nudge);
+    }
+}
+
+/// Moves the edited part on the edited frame by `px` sprite pixels (y down).
+fn move_part(sheet: &mut SpriteSheet, editor: &SpriteEditor, px: Vec2) {
+    let mut key = sheet.attach_key(editor.part, &editor.anim, editor.strip, editor.frame);
+    key.x += px.x;
+    key.y += px.y;
+    sheet.set_attach_key(editor.part, &editor.anim, editor.strip, editor.frame, key);
+}
+
+/// Dragging with the left mouse button anywhere in the world moves the edited part, in whole
+/// sprite pixels. The click is taken from the world, so it never targets or loots.
+#[allow(clippy::too_many_arguments)]
+fn drag_part(
+    mut editor: ResMut<SpriteEditor>,
+    mut mouse: ResMut<ButtonInput<MouseButton>>,
+    egui_input: Option<Res<EguiWantsInput>>,
+    input_override: Res<InputOverride>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    camera: Single<(&Camera, &GlobalTransform), With<MainCamera>>,
+    player: Single<(&BodySheet, &GlobalTransform), With<Player>>,
+    mut sheets: ResMut<Assets<SpriteSheet>>,
+) {
+    if !editor.open {
+        editor.drag_from = None;
+        return;
+    }
+    let real_cursor = if input_override.scripted_mouse { None } else { window.cursor_position() };
+    let cursor = input_override.cursor.or(real_cursor);
+    if mouse.just_pressed(MouseButton::Left) && !egui_input.is_some_and(|e| e.wants_any_pointer_input()) {
+        mouse.clear_just_pressed(MouseButton::Left);
+        editor.drag_from = cursor;
+        editor.drag_rest = Vec2::ZERO;
+    }
+    if !mouse.pressed(MouseButton::Left) {
+        editor.drag_from = None;
+        return;
+    }
+    let (Some(from), Some(to)) = (editor.drag_from, cursor) else {
+        return;
+    };
+    editor.drag_from = Some(to);
+    let (body, player_transform) = *player;
+    let Some(mut sheet) = sheets.get_mut(&body.0) else {
+        return;
+    };
+    // Screen pixels per sprite pixel: one sprite pixel along the camera's right axis, projected.
+    let (camera, camera_transform) = *camera;
+    let origin = player_transform.translation();
+    let one_px = origin + *camera_transform.right() / sheet.pixels_per_unit;
+    let (Ok(a), Ok(b)) = (
+        camera.world_to_viewport(camera_transform, origin),
+        camera.world_to_viewport(camera_transform, one_px),
+    ) else {
+        return;
+    };
+    let scale = a.distance(b);
+    if scale <= f32::EPSILON {
+        return;
+    }
+    // Screen y points down, like the keys' y.
+    editor.drag_rest += (to - from) / scale;
+    let whole = editor.drag_rest.trunc();
+    if whole != Vec2::ZERO {
+        editor.drag_rest -= whole;
+        move_part(&mut sheet, &editor, whole);
     }
 }
 
@@ -178,7 +262,7 @@ fn pose_player(
     }
     // view = facing turned by the camera's yaw steps, so facing = view turned back.
     let view = strip_view(views, editor.strip) as i32;
-    facing.set_if_neq(Facing(Dir8::ALL[(view - rig.yaw_step).rem_euclid(8) as usize]));
+    facing.set_if_neq(Facing(Dir8::ALL[(view - rig.yaw_step()).rem_euclid(8) as usize]));
 }
 
 fn editor_panel(
@@ -190,9 +274,27 @@ fn editor_panel(
 ) -> Result {
     let (body, children) = *player;
     let part = editor.part;
-    let part_columns = part_layer(part, children, &layers)
-        .and_then(|l| sheets.get(&l.sheet).map(|s| s.column_count(l.row_offset)))
-        .unwrap_or(0);
+    // The part's images as thumbnails: (column, uv rect, size), shown at a whole-number scale.
+    let mut thumbnails = Vec::new();
+    let mut texture = None;
+    if let Some(layer) = part_layer(part, children, &layers)
+        && let Some(part_sheet) = sheets.get(&layer.sheet)
+    {
+        texture = Some(contexts.add_image(EguiTextureHandle::Strong(part_sheet.image.clone())));
+        let size = part_sheet.image_size;
+        for col in 0..part_sheet.column_count(layer.row_offset) {
+            if let Some(frame) = part_sheet.frame_at(layer.row_offset, col) {
+                let (min, max) = (frame.rect.min / size, frame.rect.max / size);
+                let px = frame.rect.size();
+                let scale = (THUMBNAIL_PX / px.max_element()).floor().max(1.0);
+                thumbnails.push((
+                    col,
+                    egui::Rect::from_min_max(egui::pos2(min.x, min.y), egui::pos2(max.x, max.y)),
+                    egui::vec2(px.x, px.y) * scale,
+                ));
+            }
+        }
+    }
     let Some(sheet) = sheets.get(&body.0) else {
         return Ok(());
     };
@@ -209,10 +311,16 @@ fn editor_panel(
     let mut fill_view = false;
     let mut save = false;
     let editor = &mut *editor;
-    egui::Window::new("Sprite Editor (F9)")
+    let title = match part {
+        Part::Head => "Sprite Editor: Head (F9)",
+        Part::Weapon => "Sprite Editor: Weapon (F10)",
+    };
+    egui::Window::new("Sprite Editor")
+        .title_bar(false)
         .default_pos([12.0, 120.0])
-        .default_width(300.0)
+        .default_width(320.0)
         .show(contexts.ctx_mut()?, |ui| {
+            ui.strong(title);
             ui.horizontal(|ui| {
                 ui.label("Part:");
                 for p in Part::ALL {
@@ -263,14 +371,29 @@ fn editor_panel(
                 Part::Head => "auto",
                 Part::Weapon => "none",
             };
-            egui::ComboBox::from_label("Image")
-                .selected_text(key.frame.map_or(none_label.to_string(), |c| format!("column {c}")))
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut key.frame, None, none_label);
-                    for c in 0..part_columns {
-                        ui.selectable_value(&mut key.frame, Some(c), format!("column {c}"));
+            ui.label("Image:");
+            egui::ScrollArea::vertical().max_height(150.0).show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    if ui.add(egui::Button::new(none_label).selected(key.frame.is_none())).clicked() {
+                        key.frame = None;
+                    }
+                    let Some(texture) = texture else {
+                        return;
+                    };
+                    for &(col, uv, size) in &thumbnails {
+                        let image = egui::Image::new(egui::load::SizedTexture::new(texture, size)).uv(uv);
+                        let button = ui
+                            .add(egui::Button::image(image).selected(key.frame == Some(col)))
+                            .on_hover_text(format!("column {col}"));
+                        if button.clicked() {
+                            key.frame = Some(col);
+                        }
                     }
                 });
+            });
+            if part == Part::Weapon && key.frame.is_none() {
+                ui.weak("No weapon on this frame: pick an image to show one.");
+            }
             ui.horizontal(|ui| {
                 ui.checkbox(&mut key.flip, "Flip");
                 ui.checkbox(&mut key.behind, "Behind body");
@@ -292,7 +415,8 @@ fn editor_panel(
                 }
                 ui.label(&editor.status);
             });
-            ui.small("Arrows nudge 1 px · [ ] change frame · Tab switches part · F9 closes");
+            ui.small("Drag in the world or use the arrows to move (Shift: 5 px) · [ ] change frame");
+            ui.small("Tab switches part · F9 head · F10 weapon · same key closes");
         });
 
     let Some(mut sheet) = sheets.get_mut(&body.0) else {
@@ -308,7 +432,13 @@ fn editor_panel(
     }
     if save {
         let path = std::path::Path::new("assets").join(&save_path);
-        editor.status = match ron::ser::to_string_pretty(sheet.attachments(part), ron::ser::PrettyConfig::default())
+        // Whole tenths of a pixel, so nudging never leaves float noise like 7.6000004 in the file.
+        let mut table = sheet.attachments(part).clone();
+        for key in table.values_mut().flatten().flatten() {
+            key.x = (key.x * 10.0).round() / 10.0;
+            key.y = (key.y * 10.0).round() / 10.0;
+        }
+        editor.status = match ron::ser::to_string_pretty(&table, ron::ser::PrettyConfig::default())
             .map_err(|e| e.to_string())
             .and_then(|text| std::fs::write(&path, text).map_err(|e| e.to_string()))
         {

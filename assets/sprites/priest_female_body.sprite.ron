@@ -1,0 +1,15 @@
+// Female Priest body (headless; pairs with female_heads.sprite.ron). Same layout as the Game
+// Master sheet: row 0 has the five standing views, then the sitting ones; rows 1-5 walk S, SW,
+// W, NW, N. Used by the Healer NPC.
+(
+    image: "PC _ Computer - Ragnarok Online - Classes (Female) - Priest.png",
+    frames: "PC _ Computer - Ragnarok Online - Classes (Female) - Priest.frames.ron",
+    pixels_per_unit: 32.0,
+    pivot: Feet,
+    head_anchor: Some((0.0, 2.0)),
+    animations: {
+        "idle": (views: Five, strips: [(0, 0, 1), (0, 1, 1), (0, 2, 1), (0, 3, 1), (0, 4, 1)]),
+        "sit":  (views: Five, strips: [(0, 5, 1), (0, 6, 1), (0, 7, 1), (0, 8, 1), (0, 9, 1)]),
+        "walk": (views: Five, fps: 12.0, strips: [(1, 0, 8), (2, 0, 8), (3, 0, 8), (4, 0, 8), (5, 0, 8)]),
+    },
+)

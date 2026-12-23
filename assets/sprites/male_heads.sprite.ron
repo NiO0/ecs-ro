@@ -1,0 +1,15 @@
+// Male heads: one row per hairstyle (11), so a head layer's row_offset picks the style.
+// Columns 0-4 are S, SW, W, NW, N (used for every body animation without its own head
+// animation); columns 13-14 are the lying heads for "dead". Same layout as female_heads.
+(
+    image: "PC _ Computer - Ragnarok Online - Heads (Male) - White.png",
+    frames: "PC _ Computer - Ragnarok Online - Heads (Male) - White.frames.ron",
+    pixels_per_unit: 32.0,
+    // Neck point: px below the top of the hair (male hair is shorter than female).
+    pivot: FromTop(21.0),
+    animations: {
+        "idle": (views: Five, strips: [(0, 0, 1), (0, 1, 1), (0, 2, 1), (0, 3, 1), (0, 4, 1)]),
+        // Lying heads for the death pose: front, back.
+        "dead": (views: Two, strips: [(0, 13, 1), (0, 14, 1)]),
+    },
+)

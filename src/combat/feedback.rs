@@ -1,17 +1,22 @@
 //! Combat feedback: RO-style damage numbers drawn with the bitmap font in
-//! `ui/damage_font.png` (they pop up from the target, arc over and fall while shrinking and
-//! fading), HP bars under units (the player's always, a monster's once hurt), and name labels.
+//! `ui/damage_font.png` (they burst out big, arc over and fall while shrinking and fading; a crit
+//! bursts bigger and shudders), HP bars under units (the player's always, a monster's once hurt)
+//! with a pale trail of the HP just lost that drains after a moment, and name labels.
 
 use bevy::{
     image::{ImageLoaderSettings, ImageSampler},
     prelude::*,
 };
 
-use super::{DamageDealt, Health, HitOutcome};
+use super::{DamageDealt, Healed, Health, HitOutcome};
+use crate::interior::Shrouded;
+use crate::world_curve::WorldCurve;
 use crate::camera::{update_camera_rig, MainCamera};
 use crate::mobs::{Dying, Mob};
+use crate::net::RemotePlayer;
 use crate::player::Player;
 use crate::sprite3d::{LayerRole, SpriteLayer, SpriteQuad};
+use crate::targeting::{Hovered, Targeting};
 
 pub struct FeedbackPlugin;
 
@@ -32,6 +37,9 @@ impl Plugin for FeedbackPlugin {
 pub struct DisplayName(pub String);
 
 const BAR_WIDTH: f32 = 44.0;
+/// Monsters further than this from the player (cells) show no name, unless the mouse is over
+/// them or they're the target: a field full of names is noise.
+const MONSTER_NAME_RANGE: f32 = 10.0;
 const LABEL_WIDTH: f32 = 200.0;
 
 /// Glyphs in `ui/damage_font.png`: (x, width) of 0–9, then K and M; all 48 px tall at y = 2.
@@ -66,6 +74,15 @@ const GRAVITY: f32 = 380.0;
 const DRIFT_SPEED: f32 = 45.0;
 const END_SCALE: f32 = 0.4;
 const FADE_FROM: f32 = 0.35;
+/// Numbers burst out this much bigger (a crit more) and snap to size at `POP_RATE`.
+const POP: f32 = 0.55;
+const CRIT_POP: f32 = 0.9;
+const POP_RATE: f32 = 18.0;
+/// A crit's number shudders sideways for this long.
+const CRIT_SHUDDER_SECS: f32 = 0.18;
+/// The HP bar's trail of lost HP waits this long, then drains at this many percent a second.
+const TRAIL_HOLD_SECS: f32 = 0.35;
+const TRAIL_DRAIN: f32 = 90.0;
 
 #[derive(Resource)]
 struct DamageFont(Handle<Image>);
@@ -89,6 +106,9 @@ struct DamageNumber {
     drift: f32,
     /// Laid-out size at the start scale, for centring.
     size: Vec2,
+    /// How much bigger it bursts out (see [`POP`]), and whether it shudders (a crit).
+    pop: f32,
+    shudder: bool,
 }
 
 /// The glyphs for a damage value: the full number below 100 000, then K, then M.
@@ -109,24 +129,61 @@ fn damage_glyphs(damage: i32) -> Vec<usize> {
         .collect()
 }
 
+/// What a number shows.
+enum Shown {
+    Miss,
+    Value { value: i32, tint: Color, scale: f32, crit: bool },
+}
+
 #[allow(clippy::too_many_arguments)]
 fn spawn_damage_numbers(
     mut commands: Commands,
     font: Res<DamageFont>,
-    mut damage: MessageReader<DamageDealt>,
+    (mut damage, mut heals): (MessageReader<DamageDealt>, MessageReader<Healed>),
     mut count: Local<u32>,
     camera: Single<(&Camera, &GlobalTransform), With<MainCamera>>,
+    curve: Res<WorldCurve>,
     units: Query<(&Transform, &Children)>,
-    players: Query<(), With<Player>>,
+    players: Query<(), Or<(With<Player>, With<RemotePlayer>)>>,
     quads: Query<(&SpriteQuad, &SpriteLayer)>,
 ) {
     let (camera, camera_transform) = *camera;
-    for hit in damage.read() {
-        let Ok((transform, children)) = units.get(hit.target) else {
+    // Damage players take is red; damage they deal is white; crits are yellow and bigger; heals
+    // are green.
+    let hits = damage.read().map(|hit| {
+        let shown = match hit.outcome {
+            HitOutcome::Miss => Shown::Miss,
+            HitOutcome::Crit(value) => Shown::Value {
+                value,
+                tint: Color::srgb(1.0, 0.86, 0.25),
+                scale: CRIT_SCALE,
+                crit: true,
+            },
+            HitOutcome::Hit(value) => Shown::Value {
+                value,
+                tint: if players.contains(hit.target) { Color::srgb(1.0, 0.42, 0.38) } else { Color::WHITE },
+                scale: NORMAL_SCALE,
+                crit: false,
+            },
+        };
+        (hit.target, shown)
+    });
+    let healed = heals.read().map(|heal| {
+        let shown = Shown::Value {
+            value: heal.amount,
+            tint: Color::srgb(0.45, 1.0, 0.45),
+            scale: NORMAL_SCALE,
+            crit: false,
+        };
+        (heal.target, shown)
+    });
+    let numbers: Vec<(Entity, Shown)> = hits.chain(healed).collect();
+    for (target, shown) in numbers {
+        let Ok((transform, children)) = units.get(target) else {
             continue;
         };
         // Start on top of the target's sprite (not its swung weapon): the middle of its highest
-        // quad's top edge (the quads lean back with the camera, so this isn't straight above the feet).
+        // quad's top edge.
         let top = children
             .iter()
             .filter_map(|c| quads.get(c).ok())
@@ -139,16 +196,23 @@ fn spawn_damage_numbers(
         *count += 1;
         let side = if *count % 2 == 0 { 1.0 } else { -1.0 };
         let drift = side * (DRIFT_SPEED + (*count * 7 % 20) as f32);
-        let Ok(screen) = camera.world_to_viewport(camera_transform, anchor) else {
+        let Some(screen) = curve.to_viewport(camera, camera_transform, anchor) else {
             continue;
         };
 
-        let damage = match hit.outcome {
-            HitOutcome::Miss => {
+        let (damage, tint, scale, crit) = match shown {
+            Shown::Miss => {
                 let size = Vec2::new(80.0, 24.0);
                 commands.spawn((
                     Name::new("Damage Number"),
-                    DamageNumber { anchor, age: 0.0, drift, size },
+                    DamageNumber {
+                        anchor,
+                        age: 0.0,
+                        drift,
+                        size,
+                        pop: POP * 0.4,
+                        shudder: false,
+                    },
                     Text::new("Miss"),
                     TextFont::from_font_size(18.0),
                     TextColor(Color::srgb(0.85, 0.85, 0.9)),
@@ -165,15 +229,7 @@ fn spawn_damage_numbers(
                 ));
                 continue;
             }
-            HitOutcome::Hit(d) | HitOutcome::Crit(d) => d,
-        };
-
-        // Damage the player takes is red; damage the player deals is white; crits are yellow and bigger.
-        let taken = !players.contains(hit.attacker);
-        let (tint, scale) = match hit.outcome {
-            HitOutcome::Crit(_) => (Color::srgb(1.0, 0.86, 0.25), CRIT_SCALE),
-            _ if taken => (Color::srgb(1.0, 0.42, 0.38), NORMAL_SCALE),
-            _ => (Color::WHITE, NORMAL_SCALE),
+            Shown::Value { value, tint, scale, crit } => (value, tint, scale, crit),
         };
         let glyphs = damage_glyphs(damage);
         let width = glyphs.iter().map(|&g| GLYPHS[g].1).sum::<f32>()
@@ -182,7 +238,14 @@ fn spawn_damage_numbers(
         commands
             .spawn((
                 Name::new("Damage Number"),
-                DamageNumber { anchor, age: 0.0, drift, size },
+                DamageNumber {
+                    anchor,
+                    age: 0.0,
+                    drift,
+                    size,
+                    pop: if crit { CRIT_POP } else { POP },
+                    shudder: crit,
+                },
                 number_node(screen, size),
                 UiTransform::IDENTITY,
             ))
@@ -223,6 +286,7 @@ fn animate_damage_numbers(
     mut commands: Commands,
     time: Res<Time>,
     camera: Single<(&Camera, &GlobalTransform), With<MainCamera>>,
+    curve: Res<WorldCurve>,
     mut numbers: Query<(
         Entity,
         &mut DamageNumber,
@@ -241,16 +305,21 @@ fn animate_damage_numbers(
             commands.entity(entity).despawn();
             continue;
         }
-        let Ok(start) = camera.world_to_viewport(camera_transform, number.anchor) else {
+        let Some(start) = curve.to_viewport(camera, camera_transform, number.anchor) else {
             continue;
         };
         // Screen y points down: rise first, then gravity wins.
-        let offset = Vec2::new(number.drift * t, -RISE_SPEED * t + 0.5 * GRAVITY * t * t);
+        let mut offset = Vec2::new(number.drift * t, -RISE_SPEED * t + 0.5 * GRAVITY * t * t);
+        if number.shudder && t < CRIT_SHUDDER_SECS {
+            offset.x += (t * 120.0).sin() * 6.0 * (1.0 - t / CRIT_SHUDDER_SECS);
+        }
         let center = start + offset - Vec2::Y * number.size.y / 2.0;
         node.left = Val::Px(center.x - number.size.x / 2.0);
         node.top = Val::Px(center.y - number.size.y / 2.0);
         let progress = t / NUMBER_SECS;
-        transform.scale = Vec2::splat(1.0 + (END_SCALE - 1.0) * progress);
+        // It bursts out big and snaps to size, then shrinks as it falls.
+        let pop = 1.0 + number.pop * (-t * POP_RATE).exp();
+        transform.scale = Vec2::splat(pop * (1.0 + (END_SCALE - 1.0) * progress));
         let alpha = 1.0 - ((t - FADE_FROM) / (NUMBER_SECS - FADE_FROM)).clamp(0.0, 1.0);
         if let Some(mut color) = text_color {
             color.0.set_alpha(alpha);
@@ -264,8 +333,16 @@ fn animate_damage_numbers(
 }
 
 /// Positions an absolutely placed node of `width` centred under a world point.
-fn place(node: &mut Node, camera: &Camera, camera_transform: &GlobalTransform, world: Vec3, width: f32, dy: f32) {
-    if let Ok(screen) = camera.world_to_viewport(camera_transform, world) {
+fn place(
+    node: &mut Node,
+    curve: &WorldCurve,
+    camera: &Camera,
+    camera_transform: &GlobalTransform,
+    world: Vec3,
+    width: f32,
+    dy: f32,
+) {
+    if let Some(screen) = curve.to_viewport(camera, camera_transform, world) {
         node.left = Val::Px(screen.x - width / 2.0);
         node.top = Val::Px(screen.y + dy);
     }
@@ -279,6 +356,15 @@ struct HpBar {
 #[derive(Component)]
 struct HpBarFill;
 
+/// The pale trail behind an HP bar's fill: the HP just lost, draining after a moment.
+#[derive(Component)]
+struct HpBarTrail {
+    /// Percent shown, seconds before it starts draining, and the fill's percent last frame.
+    percent: f32,
+    hold: f32,
+    last: f32,
+}
+
 /// Links a unit to its HP bar node.
 #[derive(Component)]
 struct HasHpBar(Entity);
@@ -287,13 +373,21 @@ struct HasHpBar(Entity);
 fn sync_hp_bars(
     mut commands: Commands,
     camera: Single<(&Camera, &GlobalTransform), With<MainCamera>>,
-    units: Query<(Entity, &Health, &Transform, Option<&HasHpBar>, Has<Player>, Has<Dying>), Or<(With<Mob>, With<Player>)>>,
+    curve: Res<WorldCurve>,
+    units: Query<
+        (Entity, &Health, &Transform, Option<&HasHpBar>, Has<Player>, Has<RemotePlayer>, Has<Dying>, Has<Shrouded>),
+        Or<(With<Mob>, With<Player>, With<RemotePlayer>)>,
+    >,
     mut bars: Query<(Entity, &HpBar, &mut Node, &Children)>,
-    mut fills: Query<&mut Node, (With<HpBarFill>, Without<HpBar>)>,
+    mut fills: Query<&mut Node, (With<HpBarFill>, Without<HpBar>, Without<HpBarTrail>)>,
+    mut trails: Query<(&mut Node, &mut HpBarTrail), (Without<HpBar>, Without<HpBarFill>)>,
+    time: Res<Time>,
 ) {
     let (camera, camera_transform) = *camera;
 
-    for (entity, health, _, bar, is_player, dying) in &units {
+    for (entity, health, _, bar, local, remote, dying, _) in &units {
+        // Every player character (this one and the party's) shows its bar; monsters once hurt.
+        let is_player = local || remote;
         let show = is_player || (health.current < health.max && !dying);
         match (show, bar) {
             (true, None) => {
@@ -317,6 +411,22 @@ fn sync_hp_bars(
                         BorderColor::all(Color::srgb(0.02, 0.02, 0.03)),
                     ))
                     .with_child((
+                        HpBarTrail {
+                            percent: 100.0,
+                            hold: 0.0,
+                            last: 100.0,
+                        },
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: Val::Px(0.0),
+                            top: Val::Px(0.0),
+                            width: Val::Percent(100.0),
+                            height: Val::Percent(100.0),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgb(1.0, 0.92, 0.75)),
+                    ))
+                    .with_child((
                         HpBarFill,
                         Node {
                             width: Val::Percent(100.0),
@@ -337,16 +447,40 @@ fn sync_hp_bars(
     }
 
     for (bar_entity, bar, mut node, children) in &mut bars {
-        let Ok((_, health, transform, ..)) = units.get(bar.owner) else {
+        let Ok((_, health, transform, .., shrouded)) = units.get(bar.owner) else {
             commands.entity(bar_entity).despawn();
             continue;
         };
+        // Someone in another room (or indoors while you're out) shows no bar.
+        let display = if shrouded { Display::None } else { Display::Flex };
+        if node.display != display {
+            node.display = display;
+        }
         // Just under the unit's feet, like RO.
-        place(&mut node, camera, camera_transform, transform.translation, BAR_WIDTH, 8.0);
+        place(&mut node, &curve, camera, camera_transform, transform.translation, BAR_WIDTH, 8.0);
         let percent = 100.0 * health.current.max(0) as f32 / health.max.max(1) as f32;
         for child in children.iter() {
             if let Ok(mut fill) = fills.get_mut(child) {
                 fill.width = Val::Percent(percent);
+            }
+            if let Ok((mut node, mut trail)) = trails.get_mut(child) {
+                if percent >= trail.percent {
+                    // Healed (or new): no trail.
+                    trail.percent = percent;
+                    trail.hold = 0.0;
+                } else {
+                    // A fresh blow restarts the wait; then the trail drains down to the fill.
+                    if percent < trail.last {
+                        trail.hold = TRAIL_HOLD_SECS;
+                    }
+                    if trail.hold > 0.0 {
+                        trail.hold -= time.delta_secs();
+                    } else {
+                        trail.percent = (trail.percent - TRAIL_DRAIN * time.delta_secs()).max(percent);
+                    }
+                }
+                trail.last = percent;
+                node.width = Val::Percent(trail.percent);
             }
         }
     }
@@ -361,15 +495,22 @@ struct NameLabel {
 #[derive(Component)]
 struct HasNameLabel(Entity);
 
-/// Names under units, below the HP bar; a dying monster's name goes with it.
+/// Names under units, below the HP bar; a dying monster's name goes with it, and a far one's is
+/// hidden (see [`MONSTER_NAME_RANGE`]).
+#[allow(clippy::too_many_arguments)]
 fn sync_name_labels(
     mut commands: Commands,
     camera: Single<(&Camera, &GlobalTransform), With<MainCamera>>,
-    units: Query<(Entity, &DisplayName, &Transform, Option<&HasNameLabel>, Has<Dying>)>,
+    curve: Res<WorldCurve>,
+    units: Query<(Entity, &DisplayName, &Transform, Option<&HasNameLabel>, Has<Dying>, Has<Shrouded>)>,
     mut labels: Query<(Entity, &NameLabel, &mut Node, &mut Text)>,
+    monsters: Query<(), With<Mob>>,
+    player: Option<Single<(&Transform, &Targeting), With<Player>>>,
+    hovered: Res<Hovered>,
 ) {
+    let (player_at, target) = player.map_or((None, None), |p| (Some(p.0.translation), p.1.target));
     let (camera, camera_transform) = *camera;
-    for (entity, name, _, label, dying) in &units {
+    for (entity, name, _, label, dying, _) in &units {
         match (label, dying) {
             (None, false) => {
                 let label = commands
@@ -404,15 +545,23 @@ fn sync_name_labels(
         }
     }
     for (label_entity, label, mut node, mut text) in &mut labels {
-        let Ok((_, name, transform, ..)) = units.get(label.owner) else {
+        let Ok((_, name, transform, .., shrouded)) = units.get(label.owner) else {
             commands.entity(label_entity).despawn();
             continue;
         };
+        let far = monsters.contains(label.owner)
+            && player_at.is_some_and(|p| p.xz().distance(transform.translation.xz()) > MONSTER_NAME_RANGE)
+            && hovered.0 != Some(label.owner)
+            && target != Some(label.owner);
+        let display = if shrouded || far { Display::None } else { Display::Flex };
+        if node.display != display {
+            node.display = display;
+        }
         if text.0 != name.0 {
             text.0 = name.0.clone();
         }
         // Below the HP bar, which sits just under the feet.
-        place(&mut node, camera, camera_transform, transform.translation, LABEL_WIDTH, 16.0);
+        place(&mut node, &curve, camera, camera_transform, transform.translation, LABEL_WIDTH, 16.0);
     }
 }
 
