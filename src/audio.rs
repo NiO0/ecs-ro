@@ -128,7 +128,7 @@ pub fn parse_wav(bytes: &[u8]) -> Result<Wav, String> {
     if tag != 1 || bits != 16 {
         return Err(format!("only 16-bit PCM is supported (format {tag}, {bits} bits)"));
     }
-    let samples = data.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+    let samples = data.as_chunks::<2>().0.iter().map(|b| i16::from_le_bytes(*b)).collect();
     Ok(Wav {
         samples,
         channels: NonZero::new(channels).ok_or("no channels")?,

@@ -327,7 +327,7 @@ mod tests {
 
     #[test]
     fn derived_numbers() {
-        assert_eq!(status_atk(&NOVICE), 3 + 0 + 1 + 0);
+        assert_eq!(status_atk(&NOVICE), 3 + 1); // STR, DEX / 5
         assert_eq!(status_atk(&Stats { str: 25, ..NOVICE }), 25 + 4 + 1);
         assert_eq!(max_hp(&NOVICE, Job::Novice), 42);
         // Swordmen grow more HP than Mages, Mages far more SP.

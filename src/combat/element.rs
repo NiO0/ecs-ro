@@ -39,7 +39,8 @@ const TABLE: [[u16; 10]; 10] = [
 ];
 
 impl Element {
-    pub const ALL: [Element; 10] = [
+    #[cfg(test)]
+    const ALL: [Element; 10] = [
         Element::Neutral,
         Element::Water,
         Element::Earth,

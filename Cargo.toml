@@ -40,3 +40,8 @@ lto = "thin"            # Good size reduction without extreme compile times
 codegen-units = 1       # Allows the compiler to optimize across the whole binary
 panic = "abort"         # Removes panic unwinding boilerplate
 strip = true            # Completely strips debug info and symbols
+
+# Bevy systems take what they need as arguments, so these two flag nearly every system.
+[lints.clippy]
+too_many_arguments = "allow"
+type_complexity = "allow"

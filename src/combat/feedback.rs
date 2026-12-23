@@ -208,7 +208,7 @@ fn spawn_damage_numbers(
             .unwrap_or(Vec3::Y);
         let anchor = transform.translation + top + Vec3::Y * 0.1;
         *count += 1;
-        let side = if *count % 2 == 0 { 1.0 } else { -1.0 };
+        let side = if count.is_multiple_of(2) { 1.0 } else { -1.0 };
         let drift = side * (DRIFT_SPEED + (*count * 7 % 20) as f32);
         let Some(screen) = curve.to_viewport(camera, camera_transform, anchor) else {
             continue;

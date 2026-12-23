@@ -68,7 +68,7 @@ pub fn floor_triangles(
             Some(indices) => indices.iter().collect(),
             None => (0..points.len()).collect(),
         };
-        for tri in indices.chunks_exact(3) {
+        for tri in indices.as_chunks::<3>().0 {
             triangles.push([points[tri[0]], points[tri[1]], points[tri[2]]]);
         }
     });

@@ -204,7 +204,9 @@ fn triangles(world: Affine3A, mesh: &Mesh) -> Vec<[Vec3; 3]> {
         None => (0..points.len()).collect(),
     };
     indices
-        .chunks_exact(3)
+        .as_chunks::<3>()
+        .0
+        .iter()
         .map(|t| [points[t[0]], points[t[1]], points[t[2]]])
         .collect()
 }

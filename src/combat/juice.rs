@@ -220,7 +220,7 @@ fn react_to_blows(
         let weight = if mine || hurt_me { 1.0 } else { 0.6 };
 
         if kind.miss {
-            let side = if roll(&mut *seed) < 0.5 { 1.0 } else { -1.0 };
+            let side = if roll(&mut seed) < 0.5 { 1.0 } else { -1.0 };
             let aside = Vec3::new(-dir.z, 0.0, dir.x) * side;
             commands.entity(blow.target).try_insert(Recoil {
                 offset: aside * 0.22 * feel.recoil,
@@ -308,7 +308,7 @@ fn react_to_blows(
                 count,
                 tint,
                 kind.crit || kind.kill,
-                &mut *seed,
+                &mut seed,
             );
         }
 

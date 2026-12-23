@@ -170,7 +170,7 @@ impl WorldCurve {
     }
 
     /// Screen position of a world point as drawn on the bent world.
-    pub fn to_viewport(&self, camera: &Camera, camera_transform: &GlobalTransform, point: Vec3) -> Option<Vec2> {
+    pub fn to_viewport(self, camera: &Camera, camera_transform: &GlobalTransform, point: Vec3) -> Option<Vec2> {
         camera
             .world_to_viewport(camera_transform, self.bend(point, camera_transform))
             .ok()
@@ -332,7 +332,9 @@ pub fn subdivide(mesh: &Mesh, max_edge: f32) -> Option<Mesh> {
     };
     let pos = |i: usize| Vec3::from(positions[i]);
     let longest = indices
-        .chunks_exact(3)
+        .as_chunks::<3>()
+        .0
+        .iter()
         .map(|t| {
             pos(t[0])
                 .distance(pos(t[1]))
@@ -347,8 +349,8 @@ pub fn subdivide(mesh: &Mesh, max_edge: f32) -> Option<Mesh> {
     // Per output vertex: (triangle's three source vertices, barycentric weights).
     let mut sources: Vec<([usize; 3], [f32; 3])> = Vec::new();
     let mut out_indices: Vec<u32> = Vec::new();
-    for tri in indices.chunks_exact(3) {
-        let [a, b, c] = [tri[0], tri[1], tri[2]];
+    for tri in indices.as_chunks::<3>().0 {
+        let [a, b, c] = *tri;
         let edge = pos(a)
             .distance(pos(b))
             .max(pos(b).distance(pos(c)))
@@ -409,7 +411,7 @@ pub fn subdivide(mesh: &Mesh, max_edge: f32) -> Option<Mesh> {
             }
             _ => return None,
         };
-        fine.insert_attribute(attribute.clone(), values);
+        fine.insert_attribute(*attribute, values);
     }
     fine.insert_indices(Indices::U32(out_indices));
     Some(fine)
@@ -428,7 +430,7 @@ mod tests {
         };
         let indices: Vec<usize> = fine.indices().unwrap().iter().collect();
         let p = |i: usize| Vec3::from(positions[i]);
-        for t in indices.chunks_exact(3) {
+        for t in indices.as_chunks::<3>().0 {
             for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
                 assert!(p(a).distance(p(b)) <= 2.0 + 1e-4);
             }
@@ -437,7 +439,9 @@ mod tests {
         }
         // Covers the same area: 10 x 4.
         let area: f32 = indices
-            .chunks_exact(3)
+            .as_chunks::<3>()
+            .0
+            .iter()
             .map(|t| (p(t[1]) - p(t[0])).cross(p(t[2]) - p(t[0])).length() / 2.0)
             .sum();
         assert!((area - 40.0).abs() < 1e-3, "area {area}");

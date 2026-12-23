@@ -140,7 +140,8 @@ impl EdgeFlags {
         self.0 & bit != 0
     }
 
-    /// The words shown over the damage number, strongest first.
+    /// The words for the edges, strongest first, to show over the damage number (nothing does yet).
+    #[cfg_attr(not(test), expect(dead_code, reason = "damage numbers don't show the words yet"))]
     pub fn labels(self) -> Vec<&'static str> {
         [
             (Self::EXPOSED, "EXPOSED!"),
