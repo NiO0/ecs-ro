@@ -97,6 +97,6 @@ fn main() {
             stealth::StealthPlugin,
             bestiary::BestiaryPlugin,
         ))
-        .init_resource::<rng::GameRng>()
+        .insert_resource(rng::GameRng::for_launch())
         .run();
 }

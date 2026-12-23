@@ -1,5 +1,7 @@
-//! A small seeded random number generator for gameplay (spawns, wandering, later drops),
-//! so a run can be reproduced from its seed.
+//! A small seeded random number generator for gameplay (spawns, wandering, hits, drops). Every
+//! launch gets its own seed, written to the log; `--seed <number>` replays that launch's dice.
+
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use bevy::prelude::*;
 
@@ -16,6 +18,22 @@ impl Default for GameRng {
 impl GameRng {
     pub fn seeded(seed: u64) -> Self {
         Self(seed.max(1))
+    }
+
+    /// The dice for this launch: from `--seed <number>`, or a new seed from the clock.
+    pub fn for_launch() -> Self {
+        let mut args = std::env::args().skip_while(|a| a != "--seed").skip(1);
+        let seed = match args.next().map(|text| text.parse()) {
+            Some(Ok(seed)) => seed,
+            given => {
+                if given.is_some() {
+                    warn!("--seed needs a whole number; using a new seed");
+                }
+                clock_seed()
+            }
+        };
+        info!("Dice seed: {seed} (--seed {seed} replays these rolls)");
+        Self::seeded(seed)
     }
 
     pub fn next_u64(&mut self) -> u64 {
@@ -43,6 +61,20 @@ impl GameRng {
     }
 }
 
+/// A seed from the clock. Launches moments apart differ only in the last digits, so the bits are
+/// mixed (splitmix64) to give unrelated sequences.
+fn clock_seed() -> u64 {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    mix(now.as_nanos() as u64)
+}
+
+fn mix(x: u64) -> u64 {
+    let x = x.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    let x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    let x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    x ^ (x >> 31)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -59,6 +91,13 @@ mod tests {
             assert!((1.0..3.0).contains(&f));
         }
         assert!(seen.iter().all(|&s| s));
+    }
+
+    #[test]
+    fn launches_a_moment_apart_roll_differently() {
+        let (mut a, mut b) = (GameRng::seeded(mix(1_000)), GameRng::seeded(mix(1_001)));
+        let same = (0..100).filter(|_| a.range_i32(1, 100) == b.range_i32(1, 100)).count();
+        assert!(same < 10, "{same} of 100 rolls match");
     }
 
     #[test]
