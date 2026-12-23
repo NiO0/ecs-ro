@@ -1,5 +1,6 @@
 //! ECS RO: an HD-2D Ragnarok-style prototype. See PLAN.md for the roadmap.
 
+mod args;
 mod audio;
 mod bestiary;
 mod camera;
@@ -24,6 +25,7 @@ mod pacing;
 mod player;
 mod progression;
 mod rng;
+mod save;
 mod skills;
 mod sprite3d;
 mod sprite_editor;
@@ -64,6 +66,8 @@ fn main() {
                     ..default()
                 }),
         )
+        // Before the plugins whose settings it reads from the disk.
+        .add_plugins(save::SavePlugin)
         .add_plugins((
             input::ActionsPlugin,
             movement::MovementPlugin,

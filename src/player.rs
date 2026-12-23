@@ -53,11 +53,11 @@ const STICK_DEADZONE: f32 = 0.3;
 /// How often (seconds) the path to an attack target is recomputed while approaching.
 const APPROACH_REPATH_SECS: f32 = 0.4;
 /// The name shown under the player.
-const PLAYER_NAME: &str = "Player";
+pub const PLAYER_NAME: &str = "Player";
 const BODY_SPRITE: &str = "sprites/gm_female_body.sprite.ron";
 /// Starting stats: a level-1 character that kills a 10 HP Drops in about two hits.
 /// Edit them live in the F1 inspector; ATK, HIT, FLEE, ASPD and max HP follow.
-const START_STATS: Stats = Stats {
+pub const START_STATS: Stats = Stats {
     level: 1,
     str: 3,
     agi: 5,

@@ -410,7 +410,7 @@ RO pre-renewal's six first classes, simplified where the game lacks a system (no
   3. **Going off:** SP is spent and the after-cast delay starts. Self skills act at once: heals, buffs, Play Dead. A blow or a spell becomes one strike per hit, timed to its effect (an arrow's flight, each bolt falling). A blow used mid-fight goes back to attacking.
   4. **Rolling (on the authority):** magic always hits for MATK × power. A blow rolls to hit with ATK × power and never crits; Bash gets +5 HIT per level, Envenom adds 15 per level. Area skills hit every monster in the blast. Steal has a 10% + 6%/level chance at one of the monster's drops, once per monster.
   - **Buffs (`skills/buffs.rs`):** Blessing, Increase AGI (also 25% faster walking) and Loud Exclamation raise stats for a while. Passives change the fight numbers each step: Sword Mastery, Vulture's Eye, Improve Dodge, Divine Protection, Double Attack (dagger swings may strike twice), Owl's Eye. Enlarge Weight Limit raises the carry limit; Increase HP / SP Recovery add to each regeneration tick.
-  - **Co-op:** a guest's strikes go to the host to roll (`ToHost::Strike`); everyone sees everyone's skills go off (`Cast`), and stolen items reach the guest's bag. Protocol version 4.
+  - **Co-op:** a guest says which skill it used (`Cast`) and the host times and rolls the strikes; everyone sees everyone's skills go off, and stolen items reach the guest's bag.
 - **UI and feel:**
   - **Skill window (K):** the Novice's skills and the class's, each with its icon, level, cost now and what raising it needs ("Needs Bash 5."); [+] and Use. It is rebuilt when the class changes.
   - **Hotbar:** icons. Drag a skill from the window onto a slot, between slots to swap, off the bar (or right-click) to clear. A slot darkens while the delay runs and greys out without the SP.
@@ -449,6 +449,22 @@ The pad's buttons and sticks come through Bevy's gamepad input (gilrs sees it as
 - **Bluetooth:** no audio device, so the haptics fall back to the classic rumble (light motor for short effects, heavy for long ones).
 - **Settings:** F3 → Controller has the connection status, Haptics and Speaker volumes, and the lightbar switch. `--mute` silences the speaker; `--pad-prompts` shows the pad's prompts in scripted captures.
 
+### 5.15 Saving
+The game keeps the player's character and settings in text files (RON), in `%APPDATA%\ecs_ro` on Windows (`save/`):
+
+- **`characters/<name>.ron`:** name, hairstyle, level and stats, class, job level, EXP and points, HP and SP, skills, hotbar, bag, weapon, auto-loot, Monster Notes, and the level and cell the character stood on. Buffs, monsters and items on the ground aren't saved.
+- **`settings.ron`:** volumes, controller, graphics quality, frame limit and vsync, and the co-op port and address last typed. It holds only what the player changed, so a better default in a later version still reaches everyone else. The rest of the look (bloom, light, fog) belongs to the game and isn't saved.
+- **When:** every 10 seconds if something changed, on a level-up, and when the game closes. Writing happens on its own thread.
+- **Files that last:**
+  - Items and skills are stored by file and key, so adding or reordering them changes nothing. Fields a file lacks take a new character's values. `VERSION` goes up only when an existing field changes its meaning.
+  - A file is written beside the old one and then takes its place. A good file is copied to `<name>.backup.ron` when it's read.
+  - A damaged file is renamed (`<name>.damaged-<time>.ron`) and the backup used. A file from a newer version, or with a class this one lacks, is left alone and the player is told that nothing will be saved.
+  - Items and skills this version doesn't have stay in the file.
+- **Falling:** closing the game while down brings the character back at the level's spawn point with half its HP.
+- **Co-op:** a guest's character is saved on the guest's own PC as usual, but its place stays the last one in its own world.
+- **Flags:** `--character <name>` plays another character (a new name makes a new one), `--save-dir <folder>` keeps the files elsewhere, `--no-save` starts fresh and writes nothing. One character can be open in one copy of the game at a time: a second copy says so and doesn't save.
+- **Test runs:** `--screenshot` and the character flags (`--job`, `--stats`, ...) neither read nor write saves unless a `--save-dir` is given, so they always start the same and never touch the player's character.
+- **Class trial:** the Job Master's trial now lasts like everything else, so his text warns that it replaces the class you have.
 
 ---
 
@@ -735,7 +751,7 @@ Each milestone ends in a runnable build and has a clear "done when" check.
   - The Guide taught Play Dead: two attacking Devilings stopped and wandered off until the player got up.
   - Without Basic Skill 3, X explains that sitting needs it.
   - In co-op, a slime the host and a guest both hit paid them by damage share (+3/+2 to the host for 11 damage, +2/+1 to the guest for 8).
-  - **Not saved yet:** levels, stats, skills and the inventory reset when the game closes (save/load is next on the list).
+  - Levels, stats, skills and the bag are saved since (§5.15).
 - **M11 (co-op, §5.10):**
   - **Starting a session:** press P for the co-op window: your name, "Open my world" (port 7777) or "Join" (address), the party list with HP, and Leave. From the command line: `--host [port]`, `--join <address[:port]>`, `--name <name>`.
   - **Verified with two copies on one PC:**
@@ -857,7 +873,6 @@ Each milestone ends in a runnable build and has a clear "done when" check.
 - Layered character sprites and equipment visuals
 - Body sheets for the Archer, Acolyte, Merchant and Thief; head and weapon placement (F9 / F10) on the Mage and Swordman sheets
 - Elements, MDEF, skills on party members (Heal, Blessing), second classes
-- Save/load
 - Audio
 - Co-op over the internet without a VPN or port forwarding (a relay, or Steam networking), UDP for positions, loot priority for the top damage dealer
 

@@ -27,7 +27,7 @@ use crate::player::{Player, class_body, class_look};
 use crate::progression::{ExpEarned, LeveledUp, Progress};
 use crate::rng::GameRng;
 use crate::skills::buffs::Buffs;
-use crate::skills::{SkillId, SkillUsed, Skills};
+use crate::skills::{SkillUsed, Skills};
 use crate::sprite3d::{BlobShadowAssets, SpriteAnimation, SpriteLayer};
 
 pub struct GuestPlugin;
@@ -567,11 +567,7 @@ fn guest_send(
         let (stats, skills, buffs, equipment, progress) = *gear;
         let loadout = Loadout {
             stats: *stats,
-            skills: SkillId::ALL
-                .into_iter()
-                .filter(|id| skills.knows(*id))
-                .map(|id| (id, skills.level(id)))
-                .collect(),
+            skills: skills.learned().collect(),
             buffs: buffs.0.iter().map(|b| (b.kind, b.level)).collect(),
             weapon: weapon_path(equipment),
             job: progress.job,

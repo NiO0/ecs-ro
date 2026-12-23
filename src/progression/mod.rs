@@ -25,12 +25,14 @@ mod ui;
 
 use bevy::prelude::*;
 
+use crate::args;
 use crate::combat::formulas::{MAX_STAT, max_hp, max_sp, stat_raise_cost, status_points_at};
 use crate::combat::{Health, HitBy, Sp, Stats};
 use crate::message_log::LogMessage;
 use crate::mobs::{Dying, Mob, MobDef};
 use crate::net::{NetRole, RemotePlayer};
 use crate::player::Player;
+use crate::save::RestoreCharacter;
 use crate::skills::SkillId;
 use crate::skills::Skills;
 use crate::skills::buffs::{Buffs, effective_stats};
@@ -44,7 +46,7 @@ impl Plugin for ProgressionPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<ExpEarned>()
             .add_observer(share_exp)
-            .add_systems(PostStartup, apply_dev_flags)
+            .add_systems(PostStartup, apply_dev_flags.after(RestoreCharacter))
             .add_systems(Update, earn_exp)
             .add_plugins((effects::EffectsPlugin, ui::ProgressionUiPlugin));
     }
@@ -292,30 +294,29 @@ fn share_exp(
     }
 }
 
-/// The dev flags (see the module notes): start as a class, at a level, with stats and skills.
+/// Flags that change the character (see the module notes): start as a class, at a level, with
+/// stats and skills.
+pub const DEV_FLAGS: [&str; 5] = ["--job", "--job-level", "--base-level", "--stats", "--learn"];
+
 fn apply_dev_flags(player: Single<(&mut Progress, &mut Stats, &mut Skills, &mut Health, &mut Sp), With<Player>>) {
-    let args: Vec<String> = std::env::args().collect();
-    let value = |flag: &str| {
-        args.iter()
-            .position(|a| a == flag)
-            .and_then(|i| args.get(i + 1))
-            .cloned()
-    };
+    if !DEV_FLAGS.iter().any(|flag| args::has(flag)) {
+        return;
+    }
     let (mut progress, mut stats, mut skills, mut health, mut sp) = player.into_inner();
-    if let Some(key) = value("--job") {
+    if let Some(key) = args::value("--job") {
         match Job::from_key(&key) {
             Some(job) => progress.try_job(job, &mut skills),
             None => warn!("--job {key}: not a class (novice, swordman, mage, archer, acolyte, merchant, thief)"),
         }
     }
-    if let Some(level) = value("--job-level").and_then(|v| v.parse::<u32>().ok()) {
+    if let Some(level) = args::value("--job-level").and_then(|v| v.parse::<u32>().ok()) {
         progress.job_level = level.clamp(1, progress.job.max_job_level());
         progress.skill_points = progress.job_level - 1;
     }
-    if let Some(level) = value("--base-level").and_then(|v| v.parse::<i32>().ok()) {
+    if let Some(level) = args::value("--base-level").and_then(|v| v.parse::<i32>().ok()) {
         stats.level = level.clamp(1, tables::MAX_BASE_LEVEL);
     }
-    if let Some(list) = value("--stats") {
+    if let Some(list) = args::value("--stats") {
         let numbers: Vec<i32> = list.split(',').filter_map(|v| v.trim().parse().ok()).collect();
         if let [str, agi, vit, int, dex, luk] = numbers[..] {
             let clamp = |v: i32| v.clamp(1, MAX_STAT);
@@ -325,7 +326,7 @@ fn apply_dev_flags(player: Single<(&mut Progress, &mut Stats, &mut Skills, &mut 
             warn!("--stats {list}: give six numbers, STR,AGI,VIT,INT,DEX,LUK");
         }
     }
-    if let Some(list) = value("--learn") {
+    if let Some(list) = args::value("--learn") {
         for entry in list.split(',') {
             let (key, level) = entry.split_once(':').unwrap_or((entry, "99"));
             let level = level.parse().unwrap_or(99);

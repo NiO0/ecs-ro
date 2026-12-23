@@ -6,10 +6,7 @@
 use bevy::prelude::*;
 
 use super::protocol::PlayerState;
-use crate::combat::Stats;
-use crate::combat::formulas::MAX_STAT;
 use crate::level::walk_grid::WalkGrid;
-use crate::progression::tables::{Job, MAX_BASE_LEVEL};
 use crate::skills::buffs::{BuffKind, Buffs};
 use crate::skills::{SkillId, SkillKind, Skills};
 
@@ -45,32 +42,6 @@ pub fn state(report: &PlayerState, last: Option<&PlayerState>, grid: Option<&Wal
 /// A hairstyle number within reason (one that doesn't exist shows no hair).
 pub fn hair(style: u32) -> u32 {
     style.min(255)
-}
-
-/// Stats within what a character can reach.
-pub fn stats(stats: &Stats) -> Stats {
-    let stat = |value: i32| value.clamp(0, MAX_STAT);
-    Stats {
-        level: stats.level.clamp(1, MAX_BASE_LEVEL),
-        str: stat(stats.str),
-        agi: stat(stats.agi),
-        vit: stat(stats.vit),
-        int: stat(stats.int),
-        dex: stat(stats.dex),
-        luk: stat(stats.luk),
-    }
-}
-
-/// The skills a guest says it has learned: only the Novice's and its class's, up to their
-/// highest level.
-pub fn skills(learned: &[(SkillId, u8)], job: Job) -> Skills {
-    let mut skills = Skills::default();
-    for &(id, level) in learned {
-        if [Job::Novice, job].contains(&id.def().job) {
-            skills.set(id, level);
-        }
-    }
-    skills
 }
 
 /// The buffs a guest says are on it: only ones its skills can cast. The guest's game counts them
@@ -111,7 +82,7 @@ pub fn level(path: &str, known: &[String]) -> bool {
 
 /// Whether `path` could be one of the game's own files of this kind, e.g. an item
 /// (`items/knife.item.ron`): nothing outside the folder, and no web address.
-fn game_file(path: &str, folder: &str, ending: &str) -> bool {
+pub fn game_file(path: &str, folder: &str, ending: &str) -> bool {
     let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '/' | '_' | '-' | '.');
     path.starts_with(folder) && path.ends_with(ending) && path.chars().all(plain) && !path.contains("..")
 }
@@ -120,6 +91,9 @@ fn game_file(path: &str, folder: &str, ending: &str) -> bool {
 mod tests {
     use super::super::protocol::AnimSync;
     use super::*;
+    use crate::combat::Stats;
+    use crate::combat::formulas::MAX_STAT;
+    use crate::progression::tables::{Job, MAX_BASE_LEVEL};
 
     const REPORT: PlayerState = PlayerState {
         pos: [2.5, 2.5],
@@ -171,7 +145,7 @@ mod tests {
             dex: 5,
             luk: 5,
         };
-        let sane = stats(&huge);
+        let sane = huge.within_limits();
         assert_eq!(
             (sane.level, sane.str, sane.agi, sane.vit),
             (MAX_BASE_LEVEL, MAX_STAT, 0, 5)
@@ -181,12 +155,12 @@ mod tests {
     #[test]
     fn skills_and_buffs_are_only_what_the_class_can_learn() {
         let claimed = [(SkillId::Bash, 200), (SkillId::FireBolt, 10), (SkillId::FirstAid, 1)];
-        let known = skills(&claimed, Job::Swordman);
+        let known = Skills::of_class(claimed, Job::Swordman);
         assert_eq!(known.level(SkillId::Bash), SkillId::Bash.def().max_level);
         assert_eq!(known.level(SkillId::FireBolt), 0, "a Mage's");
         assert!(known.knows(SkillId::FirstAid));
 
-        let acolyte = skills(&[(SkillId::Blessing, 3)], Job::Acolyte);
+        let acolyte = Skills::of_class([(SkillId::Blessing, 3)], Job::Acolyte);
         let on = buffs(&[(BuffKind::Blessing, 10), (BuffKind::LoudExclamation, 1)], &acolyte);
         assert_eq!(on.level(BuffKind::Blessing), Some(3));
         assert_eq!(on.level(BuffKind::LoudExclamation), None, "never learned it");
@@ -194,7 +168,7 @@ mod tests {
 
     #[test]
     fn skills_need_learning_and_blows_need_reach() {
-        let mage = skills(&[(SkillId::FireBolt, 4), (SkillId::IncreaseSpRecovery, 5)], Job::Mage);
+        let mage = Skills::of_class([(SkillId::FireBolt, 4), (SkillId::IncreaseSpRecovery, 5)], Job::Mage);
         assert_eq!(skill_level(&mage, SkillId::FireBolt, 2), Some(2));
         assert_eq!(
             skill_level(&mage, SkillId::FireBolt, 255),

@@ -126,6 +126,7 @@
             say: [
                 "Here in the Training Area you may try any class at job level 40, with its weapon in hand.",
                 "Spend the skill points in the skill window (K). Switching again forgets the last class's skills.",
+                "Mind you, a trial takes the place of the class you have now: you won't get its level or skills back.",
             ],
             then: Menu([
                 ("Swordman", "try_swordman"),

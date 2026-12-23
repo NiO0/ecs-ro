@@ -244,7 +244,7 @@ fn host_accept(
             peer,
             name: clean_name(&name, peer),
             hair: vet::hair(hair),
-            stats: vet::stats(&stats),
+            stats: stats.within_limits(),
             weapon: vet::weapon(weapon),
             job,
         };
@@ -397,8 +397,8 @@ fn host_handle(
             }) => {
                 // Their hits are rolled here, with their latest numbers (see `host_fighters`);
                 // everyone sees the weapon in their hand, and their class.
-                guest.info.stats = vet::stats(stats);
-                guest.skills = vet::skills(skills, *job);
+                guest.info.stats = stats.within_limits();
+                guest.skills = Skills::of_class(skills.iter().copied(), *job);
                 guest.buffs = vet::buffs(buffs, &guest.skills);
                 let weapon = vet::weapon(weapon.clone());
                 let class_changed = guest.info.job != *job;

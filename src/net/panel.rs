@@ -28,11 +28,13 @@ impl Plugin for PanelPlugin {
     }
 }
 
-#[derive(Resource)]
-struct CoopPanel {
+/// The co-op window (P). The port and the friend's address last typed are kept in the settings
+/// file (see `save`).
+#[derive(Resource, Clone)]
+pub struct CoopPanel {
     open: bool,
-    port: String,
-    address: String,
+    pub port: String,
+    pub address: String,
     /// This PC's address on its local network, looked up when the window opens.
     local_ip: Option<String>,
 }

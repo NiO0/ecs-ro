@@ -17,6 +17,7 @@ use bevy::{
     prelude::*,
 };
 use leafwing_input_manager::prelude::*;
+use serde::{Deserialize, Serialize};
 
 use crate::combat::DamageDealt;
 use crate::combat::element::Element;
@@ -55,7 +56,8 @@ const KILLS_TO_KNOW: u32 = 3;
 const SEEN_FROM: f32 = 15.0;
 
 /// What the player knows about one kind of monster.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Notes {
     pub kills: u32,
     /// Its own element is known.

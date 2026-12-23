@@ -40,6 +40,7 @@ pub struct SkillsPlugin;
 impl Plugin for SkillsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Hotbar>()
+            .init_resource::<HotbarOffered>()
             .init_resource::<cast::PendingHits>()
             .add_message::<UseSkill>()
             .add_message::<SkillUsed>()
@@ -95,6 +96,26 @@ impl Skills {
 
     pub fn knows(&self, id: SkillId) -> bool {
         self.level(id) > 0
+    }
+
+    /// Every skill learned, with its level.
+    pub fn learned(&self) -> impl Iterator<Item = (SkillId, u8)> {
+        SkillId::ALL
+            .into_iter()
+            .map(|id| (id, self.level(id)))
+            .filter(|(_, level)| *level > 0)
+    }
+
+    /// Skills a character of class `job` can have, from a list that may hold others (a save file's
+    /// or a guest's): the Novice's and the class's own, up to their highest level.
+    pub fn of_class(learned: impl IntoIterator<Item = (SkillId, u8)>, job: Job) -> Self {
+        let mut skills = Self::default();
+        for (id, level) in learned {
+            if [Job::Novice, job].contains(&id.def().job) {
+                skills.set(id, level);
+            }
+        }
+        skills
     }
 
     /// Sets a skill's level outright (capped at its maximum): for tests, `--learn` and the
@@ -172,6 +193,10 @@ pub struct PlayingDead;
 #[derive(Resource, Default)]
 pub struct Hotbar(pub [Option<SkillId>; 9]);
 
+/// The skills that have had their chance to go on the hotbar by themselves (see [`fill_hotbar`]).
+#[derive(Resource, Default)]
+pub struct HotbarOffered(pub Skills);
+
 /// Use a skill (from a hotkey, the hotbar or the skill window).
 #[derive(Message, Clone, Copy, Debug)]
 pub struct UseSkill(pub SkillId);
@@ -235,7 +260,7 @@ fn toggle_sit(
 fn fill_hotbar(
     player: Query<&Skills, (With<Player>, Changed<Skills>)>,
     mut hotbar: ResMut<Hotbar>,
-    mut before: Local<Skills>,
+    mut offered: ResMut<HotbarOffered>,
 ) {
     for skills in &player {
         for slot in hotbar.0.iter_mut() {
@@ -245,9 +270,9 @@ fn fill_hotbar(
         }
         let learned: Vec<SkillId> = SkillId::ALL
             .into_iter()
-            .filter(|id| skills.knows(*id) && !before.knows(*id))
+            .filter(|id| skills.knows(*id) && !offered.0.knows(*id))
             .collect();
-        *before = skills.clone();
+        offered.0 = skills.clone();
         for id in learned {
             if id.def().kind != SkillKind::Active || hotbar.0.contains(&Some(id)) {
                 continue;
@@ -357,7 +382,9 @@ mod tests {
     #[test]
     fn the_hotbar_takes_new_skills_and_cleared_slots_stay_clear() {
         let mut app = App::new();
-        app.init_resource::<Hotbar>().add_systems(Update, fill_hotbar);
+        app.init_resource::<Hotbar>()
+            .init_resource::<HotbarOffered>()
+            .add_systems(Update, fill_hotbar);
         let mut skills = Skills::default();
         skills.set(SkillId::FirstAid, 1);
         skills.set(SkillId::BasicSkill, 3); // passive: never on the bar
@@ -375,6 +402,15 @@ mod tests {
         let bar = app.world().resource::<Hotbar>().0;
         assert_eq!(bar[0], Some(SkillId::PlayDead));
         assert!(!bar.contains(&Some(SkillId::FirstAid)));
+
+        // A saved bar comes back as it was: what it leaves off had its turn.
+        app.insert_resource(Hotbar::default());
+        let known = app.world().get::<Skills>(player).unwrap().clone();
+        app.insert_resource(HotbarOffered(known));
+        app.world_mut().get_mut::<Skills>(player).unwrap().set_changed();
+        app.update();
+        assert!(app.world().resource::<Hotbar>().0.iter().all(Option::is_none));
+        app.world_mut().resource_mut::<Hotbar>().0[3] = Some(SkillId::PlayDead);
 
         // Forgotten skills leave the bar.
         app.world_mut()

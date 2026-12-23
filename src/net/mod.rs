@@ -38,10 +38,13 @@ use crate::mobs::{Dying, Mob};
 use crate::movement::{Dir8, Facing, Mover, SimPosition, SimSystems, apply_movement};
 use crate::player::{Player, spawn_character};
 use crate::progression::{LeveledUp, Progress};
+use crate::save::RestoreCharacter;
 use crate::skills::PlayingDead;
 use crate::sprite3d::{BlobShadowAssets, LayerRole, RestAnimation, SpriteAnimation, SpriteLayer};
 use crate::stealth::{Hiding, ShadowGrace};
+pub use panel::CoopPanel;
 use protocol::{AnimSync, DEFAULT_PORT, MemberInfo, PeerId, PlayerState};
+pub use vet::game_file;
 
 pub struct NetPlugin;
 
@@ -58,7 +61,7 @@ impl Plugin for NetPlugin {
             .add_observer(forget_net_id)
             .add_observer(count_swings)
             .add_systems(Startup, commands_from_args)
-            .add_systems(PostStartup, name_from_args)
+            .add_systems(PostStartup, name_from_args.after(RestoreCharacter))
             // The network goes first in each frame, so whatever it spawns or despawns is settled
             // before the game's own systems look at the world.
             .add_systems(PreUpdate, (run_net_commands, end_sessions).chain())

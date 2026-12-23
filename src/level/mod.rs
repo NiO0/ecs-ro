@@ -24,6 +24,7 @@ use bevy::{
     prelude::*,
 };
 
+use crate::args;
 use crate::look::Sun;
 use crate::mobs::Spawner;
 use crate::movement::SimPosition;
@@ -190,12 +191,24 @@ fn spawn_fade_overlay(mut commands: Commands) {
     ));
 }
 
-fn start_level(mut go: MessageWriter<GoToLevel>) {
-    let args: Vec<String> = std::env::args().collect();
-    let flag = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1));
-    let path = flag("--level").cloned().unwrap_or_else(|| START_LEVEL.to_string());
-    let spawn = flag("--at").and_then(|at| parse_cell(at));
-    go.write(GoToLevel { path, spawn });
+/// Where the game starts instead of [`START_LEVEL`]: where the saved character last was. The
+/// flags `--level` and `--at` win over it.
+#[derive(Resource, Clone, Debug)]
+pub struct ResumeAt(pub GoToLevel);
+
+fn start_level(mut go: MessageWriter<GoToLevel>, resume: Option<Res<ResumeAt>>) {
+    let (level, at) = (args::value("--level"), args::value("--at"));
+    if let Some(resume) = resume
+        && level.is_none()
+        && at.is_none()
+    {
+        go.write(resume.0.clone());
+        return;
+    }
+    go.write(GoToLevel {
+        path: level.unwrap_or_else(|| START_LEVEL.to_string()),
+        spawn: at.and_then(|at| parse_cell(&at)),
+    });
 }
 
 /// A cell written `x,z` (as `--at` takes it).

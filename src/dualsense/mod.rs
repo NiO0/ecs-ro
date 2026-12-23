@@ -30,6 +30,7 @@ use std::{
 
 use bevy::{platform::collections::HashMap, prelude::*};
 
+use crate::args;
 use crate::audio::Wav;
 use crate::camera::CameraRig;
 use crate::combat::{DamageDealt, Dead, Health, HitOutcome};
@@ -48,11 +49,7 @@ pub struct DualSensePlugin;
 
 impl Plugin for DualSensePlugin {
     fn build(&self, app: &mut App) {
-        let mut settings = ControllerSettings::default();
-        if std::env::args().any(|a| a == "--mute") {
-            settings.speaker = 0.0;
-        }
-        app.insert_resource(settings)
+        app.init_resource::<ControllerSettings>()
             .insert_resource(DualSense::start())
             .add_systems(Startup, load_speaker_sounds)
             .add_systems(
@@ -70,6 +67,9 @@ impl Plugin for DualSensePlugin {
                     .chain(),
             )
             .add_systems(Last, hand_back_on_exit);
+        if args::has("--mute") {
+            app.world_mut().resource_mut::<ControllerSettings>().speaker = 0.0;
+        }
     }
 }
 

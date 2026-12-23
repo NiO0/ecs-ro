@@ -3,12 +3,13 @@
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::progression::tables::Job;
+use crate::progression::tables::{Job, MAX_BASE_LEVEL};
 use crate::rng::GameRng;
 
 /// RO's base stats plus level.
 #[derive(Component, Reflect, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[reflect(Component)]
+#[serde(default)]
 pub struct Stats {
     pub level: i32,
     pub str: i32,
@@ -17,6 +18,37 @@ pub struct Stats {
     pub int: i32,
     pub dex: i32,
     pub luk: i32,
+}
+
+impl Default for Stats {
+    /// Level 1 with 1 in everything: what a save file from before a stat existed gets for it.
+    fn default() -> Self {
+        Self {
+            level: 1,
+            str: 1,
+            agi: 1,
+            vit: 1,
+            int: 1,
+            dex: 1,
+            luk: 1,
+        }
+    }
+}
+
+impl Stats {
+    /// Each number brought within what a character can have (from a save file or a guest).
+    pub fn within_limits(&self) -> Self {
+        let stat = |value: i32| value.clamp(0, MAX_STAT);
+        Self {
+            level: self.level.clamp(1, MAX_BASE_LEVEL),
+            str: stat(self.str),
+            agi: stat(self.agi),
+            vit: stat(self.vit),
+            int: stat(self.int),
+            dex: stat(self.dex),
+            luk: stat(self.luk),
+        }
+    }
 }
 
 /// How big a unit is. Weapons hit some sizes better than others (see [`WeaponKind`]).
