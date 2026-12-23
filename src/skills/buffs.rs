@@ -8,12 +8,13 @@
 //! - [`walk_speed_factor`], [`carry_bonus`], [`hp_regen_bonus`], [`sp_regen_bonus`].
 
 use bevy::prelude::*;
+use serde::{Deserialize, Serialize};
 
 use super::{SkillId, Skills};
 use crate::combat::formulas::{Combatant, Stats, WeaponKind};
 use crate::message_log::LogMessage;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BuffKind {
     Blessing,
     IncreaseAgi,

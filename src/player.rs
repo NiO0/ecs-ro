@@ -8,7 +8,7 @@ use bevy::prelude::*;
 use leafwing_input_manager::prelude::*;
 
 use crate::camera::{CameraRig, CameraTarget, FOCUS_HEIGHT};
-use crate::combat::formulas::{max_hp, max_sp, sp_regen};
+use crate::combat::formulas::{Weapon, max_hp, max_sp, sp_regen};
 use crate::combat::{AttackCooldown, CombatStance, Combatant, Dead, DisplayName, Engaged, Health, Sp, Stats};
 use crate::equipment::{BaseLook, Equipment};
 use crate::input::{Action, InputOverride};
@@ -336,6 +336,13 @@ pub fn player_move_intent(
     }
 }
 
+/// A player character's combat numbers, from its stats, skills, buffs and the weapon in hand.
+pub fn fighter(stats: &Stats, skills: &Skills, buffs: &Buffs, weapon: Option<Weapon>) -> Combatant {
+    let mut fighter = Combatant::for_player(&effective_stats(stats, skills, buffs), weapon);
+    apply_passives(&mut fighter, skills);
+    fighter
+}
+
 /// Keeps ATK, HIT, FLEE, ASPD, reach and the rest in step with stats (buffs included),
 /// passive skills and the weapon in hand (stats raised in the status window or edited in the
 /// inspector, weapons swapped in the bag). Increase AGI quickens the walk; Enlarge Weight Limit
@@ -357,9 +364,7 @@ fn refresh_combatant(
     >,
 ) {
     for (stats, skills, buffs, equipment, mut combatant, mut mover, mut inventory) in &mut players {
-        let mut fresh = Combatant::for_player(&effective_stats(stats, skills, buffs), equipment.weapon(&items));
-        apply_passives(&mut fresh, skills);
-        combatant.set_if_neq(fresh);
+        combatant.set_if_neq(fighter(stats, skills, buffs, equipment.weapon(&items)));
         let speed = PLAYER_SPEED * walk_speed_factor(buffs);
         if mover.speed != speed {
             mover.speed = speed;
@@ -489,7 +494,11 @@ fn enter_level(
     if still_fine {
         return;
     }
-    let spawn = cell_center(message.spawn.unwrap_or(level_spawn.0));
+    // A spot nobody can stand on (a warp that points into a wall) counts as none.
+    let asked = message
+        .spawn
+        .filter(|cell| grid.as_ref().is_none_or(|g| g.is_walkable(*cell)));
+    let spawn = cell_center(asked.unwrap_or(level_spawn.0));
     *pos = SimPosition::at(Vec2::new(spawn.x, spawn.z));
     transform.translation = spawn;
     intent.0 = Vec2::ZERO;

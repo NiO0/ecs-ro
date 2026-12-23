@@ -17,13 +17,14 @@
 //! - Other players' characters are [`RemotePlayer`] puppets.
 //!
 //! `host.rs` and `guest.rs` hold each side. `protocol.rs` lists the messages, `transport.rs`
-//! moves them over TCP, and `panel.rs` is the co-op window.
+//! moves them over TCP, `vet.rs` checks what guests send, and `panel.rs` is the co-op window.
 
 mod guest;
 mod host;
 mod panel;
 pub mod protocol;
 mod transport;
+mod vet;
 
 use bevy::{platform::collections::HashMap, prelude::*};
 
@@ -39,6 +40,7 @@ use crate::player::{Player, spawn_character};
 use crate::progression::{LeveledUp, Progress};
 use crate::skills::PlayingDead;
 use crate::sprite3d::{BlobShadowAssets, LayerRole, RestAnimation, SpriteAnimation, SpriteLayer};
+use crate::stealth::{Hiding, ShadowGrace};
 use protocol::{AnimSync, DEFAULT_PORT, MemberInfo, PeerId, PlayerState};
 
 pub struct NetPlugin;
@@ -117,6 +119,8 @@ pub struct RemotePlayer {
     pub peer: PeerId,
     /// Their base and job level at the last report (none before the first).
     pub levels: Option<(u8, u8)>,
+    /// Hiding, or just out of the shadows, at the last report (see `stealth`).
+    pub hidden: bool,
 }
 
 /// A unit this game shows but doesn't simulate: it follows the reports of the game that does
@@ -190,7 +194,7 @@ impl Puppet {
 pub struct SwingCount(pub u8);
 
 /// Animations that travel over the network, by index.
-pub const ANIMS: [&str; 10] = [
+pub const ANIMS: [&str; 11] = [
     "idle",
     "walk",
     "stance",
@@ -201,6 +205,7 @@ pub const ANIMS: [&str; 10] = [
     "attack_sword",
     "attack_rod",
     "attack_bow",
+    "cast",
 ];
 
 pub fn anim_sync(anim: &SpriteAnimation, swings: Option<&SwingCount>) -> AnimSync {
@@ -270,12 +275,13 @@ pub fn spawn_remote_player(
         RemotePlayer {
             peer: info.peer,
             levels: None,
+            hidden: false,
         },
         Puppet::default(),
         // Their game reports the real maximum (it knows their class).
         Health::full(max_hp(&info.stats, info.job)),
-        // The host rolls their hits and the monsters' hits on them with it; their game sends
-        // the real numbers (with their weapon) as soon as they're in.
+        // The host rolls their hits and the monsters' hits on them with it, and works out the
+        // real numbers once their game says what they fight with (see `host::host_fighters`).
         Combatant::for_player(&info.stats, None),
         weapon_equipment(asset_server, &info.weapon),
         crate::player::class_look(asset_server, info.job),
@@ -309,8 +315,8 @@ pub type ReportQuery = (
     &'static Health,
     &'static Stats,
     &'static Progress,
-    Has<Dead>,
-    Has<PlayingDead>,
+    (Has<Dead>, Has<PlayingDead>),
+    (Has<Hiding>, Has<ShadowGrace>),
 );
 
 /// ...and what that query hands back.
@@ -322,13 +328,13 @@ pub type Report<'a> = (
     &'a Health,
     &'a Stats,
     &'a Progress,
-    bool,
-    bool,
+    (bool, bool),
+    (bool, bool),
 );
 
 /// A player character's report, from the game that moves it. `step` is the simulation step.
 pub fn player_state(
-    (pos, facing, anim, swings, health, stats, progress, dead, playing_dead): Report,
+    (pos, facing, anim, swings, health, stats, progress, (dead, playing_dead), (hiding, in_shadow)): Report,
     step: f32,
 ) -> PlayerState {
     PlayerState {
@@ -339,6 +345,7 @@ pub fn player_state(
         hp: health.current,
         max_hp: health.max,
         dead: dead || playing_dead,
+        hidden: hiding || in_shadow,
         level: stats.level.clamp(0, 255) as u8,
         job_level: progress.job_level.min(255) as u8,
     }
@@ -364,6 +371,7 @@ fn show_player_state(
         (up.base || up.job).then_some(up)
     });
     remote.levels = Some(levels);
+    remote.hidden = state.hidden;
     let reported = puppet.report(state.pos, state.vel, state.anim, anim);
     set_rest_pose(commands, entity, reported);
     if facing.0 != facing_from(state.facing) {
@@ -393,8 +401,8 @@ pub fn hair_of(children: &Children, layers: &Query<&SpriteLayer>) -> u32 {
 /// The rest pose a puppet shows when standing still.
 fn set_rest_pose(commands: &mut Commands, entity: Entity, reported: Option<&'static str>) {
     match reported {
-        Some("stance") => {
-            commands.entity(entity).try_insert(RestAnimation("stance"));
+        Some(pose @ ("stance" | "cast")) => {
+            commands.entity(entity).try_insert(RestAnimation(pose));
         }
         Some("idle") => {
             commands.entity(entity).try_remove::<RestAnimation>();

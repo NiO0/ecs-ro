@@ -11,7 +11,8 @@
 //! 3. [`apply_skill_hits`] rolls the strikes on the authority, like swings (see `combat`): magic
 //!    always hits for MATK × power; a blow rolls to hit with ATK × power. Either takes the
 //!    strike's edge (its element against the monster's, from behind, from cover...: see
-//!    `combat::tactics`). In co-op a guest's strikes go to the host to roll (see `net`).
+//!    `combat::tactics`). In co-op the host times and rolls a guest's strikes itself, from word
+//!    of the skill they used (see `net::host`).
 //!
 //! The Thief's moves take effect as they go off: Back Slide leaps back ([`Dash`]), Hiding hides
 //! (see `stealth`), Shadow Step steps out of the shadows behind the target, and Back Stab only
@@ -34,7 +35,7 @@ use crate::message_log::LogMessage;
 use crate::mobs::ai::Leaping;
 use crate::mobs::{Dying, Mob, MobDef};
 use crate::movement::{Dash, Dir8, Facing, MoveIntent, Mover, SimPosition, follow_path, into_waypoints};
-use crate::net::NetRole;
+use crate::net::{NetRole, Puppet};
 use crate::orders::{PlayerOrder, cancel_order, give_order};
 use crate::player::Player;
 use crate::rng::GameRng;
@@ -136,12 +137,29 @@ pub struct Stole {
     pub item: Handle<ItemDef>,
 }
 
+/// A Steal came to nothing, and why.
+#[derive(Message, Clone, Debug)]
+pub struct StealFailed {
+    pub thief: Entity,
+    pub text: String,
+}
+
 /// Strikes on their way, with the seconds until each lands.
 #[derive(Resource, Default)]
 pub struct PendingHits(Vec<(f32, SkillHit)>);
 
+impl PendingHits {
+    /// Sends every strike of a skill that just went off on its way to a target `distance` cells
+    /// off.
+    pub fn send(&mut self, hit: SkillHit, distance: f32) {
+        let times = strike_times(hit.skill, hit.level, distance);
+        self.0.extend(times.into_iter().map(|wait| (wait, hit)));
+    }
+}
+
 /// When each of a skill's strikes lands, in seconds after it goes off, for a target `distance`
-/// cells away. The effects (see `fx`) are timed the same way.
+/// cells away (none for the skills that strike nobody). The effects (see `fx`) are timed the
+/// same way.
 pub fn strike_times(skill: SkillId, level: u8, distance: f32) -> Vec<f32> {
     let flight = distance / ARROW_SPEED;
     match skill {
@@ -151,6 +169,15 @@ pub fn strike_times(skill: SkillId, level: u8, distance: f32) -> Vec<f32> {
         SkillId::DoubleStrafe => vec![BOW_RELEASE + flight, BOW_RELEASE + STRAFE_GAP + flight],
         SkillId::ArrowShower => vec![BOW_RELEASE + flight],
         SkillId::MagnumBreak | SkillId::NapalmBeat => vec![BLAST_SECS],
+        SkillId::FirstAid
+        | SkillId::PlayDead
+        | SkillId::Heal
+        | SkillId::Blessing
+        | SkillId::IncreaseAgi
+        | SkillId::LoudExclamation
+        | SkillId::BackSlide
+        | SkillId::Hiding
+        | SkillId::ShadowStep => Vec::new(),
         _ => vec![BLOW_SECS],
     }
 }
@@ -603,19 +630,14 @@ pub fn advance_casts(
                 // land as the effect reaches the target.
                 anim.restart(fighter.weapon.attack_animation());
                 anim.speed = 1.5;
-                let distance = at.distance(here);
-                for wait in strike_times(skill, level, distance) {
-                    pending.0.push((
-                        wait,
-                        SkillHit {
-                            caster: entity,
-                            skill,
-                            level,
-                            target,
-                            at,
-                        },
-                    ));
-                }
+                let hit = SkillHit {
+                    caster: entity,
+                    skill,
+                    level,
+                    target,
+                    at,
+                };
+                pending.send(hit, at.distance(here));
                 if cast.resume
                     && let Some(target) = target
                 {
@@ -639,14 +661,15 @@ pub fn spot_behind(target: Vec2, facing: Dir8, grid: Option<&WalkGrid>) -> Optio
 }
 
 /// While a cast time runs, a body sheet with a "cast" animation stands in it (arms raised)
-/// instead of the fighting stance; afterwards the stance comes back.
+/// instead of the fighting stance; afterwards the stance comes back. (Other players' poses come
+/// with their reports: see `net`.)
 #[allow(clippy::type_complexity)]
 pub fn cast_pose(
     mut commands: Commands,
     sheets: Res<Assets<SpriteSheet>>,
     casters: Query<
         (Entity, Option<&Casting>, Option<&RestAnimation>, &BodySheet),
-        Or<(With<Casting>, With<RestAnimation>)>,
+        (Or<(With<Casting>, With<RestAnimation>)>, Without<Puppet>),
     >,
 ) {
     for (entity, cast, rest, body) in &casters {
@@ -675,8 +698,7 @@ pub fn tick_delays(time: Res<Time>, mut delays: Query<&mut SkillDelay>) {
     }
 }
 
-/// Sends strikes on their way once they're due: rolled here on the authority, otherwise sent
-/// to the host (see `net`).
+/// Lands the strikes that are due (see [`apply_skill_hits`]).
 pub fn release_hits(time: Res<Time>, mut pending: ResMut<PendingHits>, mut out: MessageWriter<SkillHit>) {
     let dt = time.delta_secs();
     pending.0.retain_mut(|(wait, hit)| {
@@ -760,12 +782,12 @@ pub fn apply_skill_hits(
     mut hits: MessageReader<SkillHit>,
     fighters: Query<&Combatant>,
     mobs: Query<(Entity, &SimPosition, &Mob, Has<Stolen>), Without<Dying>>,
-    (defs, players): (Res<Assets<MobDef>>, Query<(), With<Player>>),
+    defs: Res<Assets<MobDef>>,
     mut targets: Hittable,
-    (mut damage_out, mut stole, mut log): (
+    (mut damage_out, mut stole, mut missed): (
         MessageWriter<DamageDealt>,
         MessageWriter<Stole>,
-        MessageWriter<LogMessage>,
+        MessageWriter<StealFailed>,
     ),
     names: Query<&Name>,
     edges: Edges,
@@ -790,7 +812,6 @@ pub fn apply_skill_hits(
             }
             None => hit.target.into_iter().collect(),
         };
-        let mine = players.contains(hit.caster);
         for victim in victims {
             if hit.skill == SkillId::Steal {
                 let Ok((_, _, mob, stolen)) = mobs.get(victim) else {
@@ -819,10 +840,11 @@ pub fn apply_skill_hits(
                         Ok(())
                     }
                 };
-                if let Err(text) = text
-                    && mine
-                {
-                    log.write(LogMessage::warn(text));
+                if let Err(text) = text {
+                    missed.write(StealFailed {
+                        thief: hit.caster,
+                        text,
+                    });
                 }
                 continue;
             }
@@ -848,14 +870,17 @@ pub fn apply_skill_hits(
     }
 }
 
-/// This game's player takes in what they stole.
+/// This game's player takes in what they stole, or hears why they didn't.
 pub fn receive_stolen(
-    mut stolen: MessageReader<Stole>,
+    (mut stolen, mut missed): (MessageReader<Stole>, MessageReader<StealFailed>),
     player: Single<(Entity, &mut Inventory, &Stats), With<Player>>,
     items: Res<Assets<ItemDef>>,
     mut log: MessageWriter<LogMessage>,
 ) {
     let (me, mut inventory, stats) = player.into_inner();
+    for miss in missed.read().filter(|m| m.thief == me) {
+        log.write(LogMessage::warn(miss.text.clone()));
+    }
     for theft in stolen.read().filter(|s| s.thief == me) {
         let name = items
             .get(&theft.item)

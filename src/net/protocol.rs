@@ -6,12 +6,13 @@
 use serde::{Deserialize, Serialize};
 
 use crate::combat::tactics::EdgeFlags;
-use crate::combat::{Combatant, HitOutcome, Stats};
+use crate::combat::{HitOutcome, Stats};
 use crate::progression::tables::Job;
 use crate::skills::SkillId;
+use crate::skills::buffs::BuffKind;
 
 /// Bumped whenever a message changes; a guest must match the host.
-pub const VERSION: u32 = 5;
+pub const VERSION: u32 = 6;
 pub const DEFAULT_PORT: u16 = 7777;
 /// The host plus up to seven guests.
 pub const MAX_PARTY: usize = 8;
@@ -57,6 +58,9 @@ pub struct PlayerState {
     pub max_hp: i32,
     /// Fallen, or playing dead: monsters leave them alone.
     pub dead: bool,
+    /// Unseen: hiding, or just out of the shadows (Shadow Step). Tall grass isn't in it: every
+    /// game sees for itself who stands in some.
+    pub hidden: bool,
     /// Base and job level (a rise shows the level-up effect).
     pub level: u8,
     pub job_level: u8,
@@ -116,6 +120,18 @@ pub enum Unit {
     Player(PeerId),
 }
 
+/// What a guest's character fights with. The host works out its combat numbers from this.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Loadout {
+    /// Before buffs and passive skills.
+    pub stats: Stats,
+    /// The skills learned, with their levels.
+    pub skills: Vec<(SkillId, u8)>,
+    pub buffs: Vec<(BuffKind, u8)>,
+    pub weapon: Option<String>,
+    pub job: Job,
+}
+
 /// Guest to host.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub enum ToHost {
@@ -129,25 +145,15 @@ pub enum ToHost {
         job: Job,
     },
     State(PlayerState),
-    /// My stats, weapon or class changed: roll my hits with this, and show this weapon and class.
-    Gear {
-        stats: Stats,
-        fighter: Combatant,
-        weapon: Option<String>,
-        job: Job,
-    },
+    /// My stats, skills, buffs, weapon or class changed: roll my hits with this, and show this
+    /// weapon and class.
+    Gear(Loadout),
     /// My swing at this monster reached its hit frame: roll it.
     Hit {
         mob: u32,
     },
-    /// One strike of my skill is due (on this monster, or around `at`): roll it.
-    Strike {
-        skill: SkillId,
-        level: u8,
-        mob: Option<u32>,
-        at: [f32; 2],
-    },
-    /// I used a skill: show the others.
+    /// I used a skill (on this monster, or around `at`): show the others, and roll its strikes
+    /// as they land.
     Cast {
         skill: SkillId,
         level: u8,
@@ -211,6 +217,10 @@ pub enum ToGuest {
     ItemGranted {
         item: String,
         qty: u32,
+    },
+    /// Something for your message log: why your Steal came to nothing.
+    Notice {
+        text: String,
     },
     /// Your share of a kill's EXP.
     Exp {
@@ -303,8 +313,17 @@ mod tests {
             weapon: None,
             job: Job::Novice,
         };
-        let bytes = postcard::to_allocvec(&hello).unwrap();
-        assert_eq!(postcard::from_bytes::<ToHost>(&bytes).unwrap(), hello);
+        let gear = ToHost::Gear(Loadout {
+            stats,
+            skills: vec![(SkillId::BasicSkill, 9), (SkillId::Blessing, 3)],
+            buffs: vec![(BuffKind::Blessing, 3)],
+            weapon: Some("items/rod.item.ron".into()),
+            job: Job::Acolyte,
+        });
+        for message in [hello, gear] {
+            let bytes = postcard::to_allocvec(&message).unwrap();
+            assert_eq!(postcard::from_bytes::<ToHost>(&bytes).unwrap(), message);
+        }
     }
 
     #[test]

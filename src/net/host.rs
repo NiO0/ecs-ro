@@ -1,6 +1,9 @@
 //! Hosting: this game runs the world, and guests connect straight to it (see `net`). At the
 //! start of each frame the host takes new connections, reads what guests sent, and tells
 //! everyone what changed in the last frame. Positions go out about 20 times a second.
+//!
+//! What guests send is checked before it counts (see `vet`), and their combat numbers are worked
+//! out here ([`host_fighters`]).
 
 use std::io;
 use std::net::TcpListener;
@@ -8,25 +11,27 @@ use std::net::TcpListener;
 use bevy::{platform::collections::HashSet, prelude::*};
 
 use super::protocol::{
-    ItemDrop, MAX_PARTY, MemberInfo, MobSpawn, MobState, MobTell, PeerId, PlayerState, ToGuest, ToHost, Unit, VERSION,
+    ItemDrop, Loadout, MAX_PARTY, MemberInfo, MobSpawn, MobState, MobTell, PeerId, PlayerState, ToGuest, ToHost, Unit,
+    VERSION,
 };
 use super::transport::Link;
 use super::{
     NetId, NetIds, Party, PartyMember, Puppet, RemotePlayer, ReportQuery, SwingCount, anim_sync, facing_code, hair_of,
-    player_state, show_player_state, spawn_remote_player, velocity, weapon_equipment, weapon_path,
+    player_state, show_player_state, spawn_remote_player, velocity, vet, weapon_equipment, weapon_path,
 };
 use crate::combat::{Combatant, DamageDealt, Dead, DisplayName, Health, Stats, Swing};
 use crate::equipment::{BaseLook, Equipment};
-use crate::level::{CurrentLevel, GoToLevel};
-use crate::loot::{GroundItem, PopArc};
+use crate::level::{CurrentLevel, GoToLevel, level_paths, walk_grid::WalkGrid};
+use crate::loot::{GroundItem, ItemDef, PopArc};
 use crate::message_log::LogMessage;
 use crate::mobs::ai::{Exposed, Telegraph};
 use crate::mobs::{Dying, Mob, SpecialKind};
 use crate::movement::{Facing, SimPosition};
-use crate::player::{Player, class_look};
+use crate::player::{Player, class_look, fighter};
 use crate::progression::tables::Job;
 use crate::progression::{ExpEarned, LeveledUp, Progress};
-use crate::skills::{SkillHit, SkillUsed, Stole};
+use crate::skills::buffs::Buffs;
+use crate::skills::{PendingHits, SkillHit, SkillUsed, Skills, StealFailed, Stole};
 use crate::sprite3d::{BlobShadowAssets, SpriteAnimation, SpriteLayer};
 
 pub struct HostPlugin;
@@ -35,7 +40,7 @@ impl Plugin for HostPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<GuestSaid>().add_systems(
             PreUpdate,
-            (host_accept, host_poll, host_handle, host_send)
+            (host_accept, host_poll, host_handle, host_fighters, host_send)
                 .chain()
                 .run_if(resource_exists::<HostSession>),
         );
@@ -70,6 +75,8 @@ struct Guest {
     entity: Entity,
     /// Their last report, passed on to everyone.
     state: Option<PlayerState>,
+    skills: Skills,
+    buffs: Buffs,
 }
 
 impl HostSession {
@@ -236,9 +243,9 @@ fn host_accept(
         let info = MemberInfo {
             peer,
             name: clean_name(&name, peer),
-            hair,
-            stats,
-            weapon,
+            hair: vet::hair(hair),
+            stats: vet::stats(&stats),
+            weapon: vet::weapon(weapon),
             job,
         };
         let entity = spawn_remote_player(&mut commands, &asset_server, &mut meshes, &shadow, &info);
@@ -284,6 +291,8 @@ fn host_accept(
             link,
             entity,
             state: None,
+            skills: Skills::default(),
+            buffs: Buffs::default(),
         });
     }
 }
@@ -319,16 +328,17 @@ fn host_poll(
 }
 
 /// Acts on the guests' messages: their reports move their characters here, their hits land
-/// here, and their pickups and warps happen here.
+/// here, and their pickups and warps happen here. Whatever breaks the rules is left out (see
+/// `vet`).
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn host_handle(
     mut commands: Commands,
     mut said: MessageReader<GuestSaid>,
     mut session: ResMut<HostSession>,
     ids: Res<NetIds>,
-    current: Res<CurrentLevel>,
+    (current, grid): (Res<CurrentLevel>, Option<Res<WalkGrid>>),
     (mut go, mut leveled): (MessageWriter<GoToLevel>, MessageWriter<LeveledUp>),
-    (mut strikes, mut casts): (MessageWriter<SkillHit>, MessageWriter<SkillUsed>),
+    (mut pending, mut casts): (ResMut<PendingHits>, MessageWriter<SkillUsed>),
     mut members: Query<(
         &SimPosition,
         &mut Puppet,
@@ -336,13 +346,13 @@ fn host_handle(
         &mut Facing,
         &mut Health,
         &mut RemotePlayer,
-        &mut Combatant,
+        &Combatant,
         &mut Equipment,
         Has<Dead>,
     )>,
     asset_server: Res<AssetServer>,
     mut looks: Query<&mut BaseLook, With<RemotePlayer>>,
-    targets: Query<(), (With<Mob>, Without<Dying>)>,
+    targets: Query<&SimPosition, (With<Mob>, Without<Dying>)>,
     items: Query<(&GroundItem, &Transform), Without<PopArc>>,
 ) {
     let mut taken: HashSet<Entity> = HashSet::default();
@@ -351,15 +361,26 @@ fn host_handle(
         let Some(guest) = session.guests.iter_mut().find(|g| g.info.peer == *peer) else {
             continue;
         };
+        // Where they stand, their reach, and whether they're down.
+        let Ok((from, reach, down)) = members
+            .get(guest.entity)
+            .map(|(pos, .., fighter, _, dead)| (pos.current, fighter.range, dead))
+        else {
+            continue;
+        };
+        let from = guest.state.map_or(from, |s| Vec2::from(s.pos));
         match message {
-            ToHost::State(state) => {
-                guest.state = Some(*state);
+            ToHost::State(report) => {
+                let Some(state) = vet::state(report, guest.state.as_ref(), grid.as_deref()) else {
+                    continue;
+                };
+                guest.state = Some(state);
                 if let Ok((_, mut puppet, mut anim, mut facing, mut health, mut remote, _, _, dead)) =
                     members.get_mut(guest.entity)
                     && let Some(up) = show_player_state(
                         &mut commands,
                         guest.entity,
-                        state,
+                        &state,
                         (&mut *puppet, &mut *anim, &mut *facing, &mut *health, dead),
                         &mut remote,
                     )
@@ -367,66 +388,87 @@ fn host_handle(
                     leveled.write(up);
                 }
             }
-            ToHost::Gear {
+            ToHost::Gear(Loadout {
                 stats,
-                fighter,
+                skills,
+                buffs,
                 weapon,
                 job,
-            } => {
-                // Their hits are rolled here, with their latest numbers; everyone sees the
-                // weapon in their hand, and their class.
-                guest.info.stats = *stats;
-                guest.info.weapon = weapon.clone();
+            }) => {
+                // Their hits are rolled here, with their latest numbers (see `host_fighters`);
+                // everyone sees the weapon in their hand, and their class.
+                guest.info.stats = vet::stats(stats);
+                guest.skills = vet::skills(skills, *job);
+                guest.buffs = vet::buffs(buffs, &guest.skills);
+                let weapon = vet::weapon(weapon.clone());
                 let class_changed = guest.info.job != *job;
+                if !class_changed && guest.info.weapon == weapon {
+                    continue;
+                }
                 guest.info.job = *job;
-                if let Ok((.., mut their_fighter, mut gear, _)) = members.get_mut(guest.entity) {
-                    *their_fighter = *fighter;
-                    gear.set_if_neq(weapon_equipment(&asset_server, weapon));
+                guest.info.weapon = weapon.clone();
+                if let Ok((.., mut gear, _)) = members.get_mut(guest.entity) {
+                    gear.set_if_neq(weapon_equipment(&asset_server, &weapon));
                 }
                 if class_changed && let Ok(mut look) = looks.get_mut(guest.entity) {
                     *look = class_look(&asset_server, *job);
                 }
                 gear_news.push(ToGuest::Gear {
                     peer: guest.info.peer,
-                    weapon: weapon.clone(),
+                    weapon,
                     job: *job,
                 });
             }
             ToHost::Hit { mob } => {
                 // The swing lands here as if their character had swung in this world, so the
                 // usual rules apply: the roll, the monster fighting back, the kill and drops.
-                if let Some(target) = ids.entity(*mob)
-                    && targets.contains(target)
+                if !down
+                    && let Some(target) = ids.entity(*mob)
+                    && let Ok(there) = targets.get(target)
+                    && vet::in_reach(from, there.current, reach)
                 {
                     commands
                         .entity(guest.entity)
                         .try_insert(Swing { target, until_hit: 0.0 });
                 }
             }
-            ToHost::Strike { skill, level, mob, at } => {
-                // Rolled here like the host's own (see `skills::cast::apply_skill_hits`).
-                strikes.write(SkillHit {
-                    caster: guest.entity,
-                    skill: *skill,
-                    level: *level,
-                    target: mob.and_then(|id| ids.entity(id)),
-                    at: Vec2::from(*at),
-                });
-            }
             ToHost::Cast { skill, level, mob, at } => {
+                let (skill, at) = (*skill, Vec2::from(*at));
+                // A target that's already falling still gets the effect; its strikes do nothing.
+                let target = mob.and_then(|id| ids.entity(id));
+                let aim = target.and_then(|t| targets.get(t).ok()).map_or(at, |p| p.current);
+                let range = skill.range(reach);
+                let level = vet::skill_level(&guest.skills, skill, *level)
+                    .filter(|_| !down && vet::in_reach(from, at, range) && vet::in_reach(from, aim, range));
+                let Some(level) = level else {
+                    warn!(
+                        "Left out {}'s {}: it breaks the rules",
+                        guest.info.name,
+                        skill.def().name
+                    );
+                    continue;
+                };
                 casts.write(SkillUsed {
                     caster: guest.entity,
-                    skill: *skill,
-                    level: *level,
-                    target: mob.and_then(|id| ids.entity(id)),
-                    at: Vec2::from(*at),
+                    skill,
+                    level,
+                    target,
+                    at,
                 });
+                // Its strikes are timed and rolled here, like the host's own (see `skills::cast`).
+                let hit = SkillHit {
+                    caster: guest.entity,
+                    skill,
+                    level,
+                    target,
+                    at,
+                };
+                pending.send(hit, at.distance(from));
             }
             ToHost::Pickup { item } => {
-                let near = members.get(guest.entity).map(|(pos, ..)| pos.current);
                 if let Some(entity) = ids.entity(*item)
                     && let Ok((ground, transform)) = items.get(entity)
-                    && near.is_ok_and(|p| p.distance(transform.translation.xz()) <= PICKUP_SLACK)
+                    && from.distance(transform.translation.xz()) <= PICKUP_SLACK
                     && let Some(path) = ground.item.path()
                     && taken.insert(entity)
                 {
@@ -438,7 +480,7 @@ fn host_handle(
                 }
             }
             ToHost::Travel { level, spawn } => {
-                if !current.switching() {
+                if !current.switching() && vet::level(level, &level_paths()) {
                     info!("{} leads the party to {level}", guest.info.name);
                     go.write(GoToLevel {
                         path: level.clone(),
@@ -454,6 +496,21 @@ fn host_handle(
     }
 }
 
+/// Works out the guests' combat numbers from what they fight with, the same way their own games do
+/// (a weapon counts once its item has loaded here, and if their class can use it).
+fn host_fighters(
+    session: Res<HostSession>,
+    items: Res<Assets<ItemDef>>,
+    mut members: Query<(&Equipment, &mut Combatant), With<RemotePlayer>>,
+) {
+    for guest in &session.guests {
+        if let Ok((gear, mut numbers)) = members.get_mut(guest.entity) {
+            let weapon = gear.weapon(&items).filter(|w| guest.info.job.can_use(w.kind));
+            numbers.set_if_neq(fighter(&guest.info.stats, &guest.skills, &guest.buffs, weapon));
+        }
+    }
+}
+
 /// Tells the guests what changed this frame, and where everyone is about 20 times a second.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn host_send(
@@ -465,7 +522,11 @@ fn host_send(
         MessageReader<DamageDealt>,
         MessageReader<ExpEarned>,
     ),
-    (mut casts, mut stolen): (MessageReader<SkillUsed>, MessageReader<Stole>),
+    (mut casts, mut stolen, mut missed): (
+        MessageReader<SkillUsed>,
+        MessageReader<Stole>,
+        MessageReader<StealFailed>,
+    ),
     new_mobs: Query<MobView, (Added<NetId>, Without<Dying>)>,
     new_items: Query<(&NetId, &GroundItem, &Transform, Option<&PopArc>), Added<NetId>>,
     died: Query<&NetId, (With<Mob>, Added<Dying>)>,
@@ -558,7 +619,14 @@ fn host_send(
             }
         }
     }
-    // What a guest stole goes into their bag.
+    // What a guest stole goes into their bag; if it came to nothing, they hear why.
+    for miss in missed.read() {
+        if let Some(guest) = session.guests.iter_mut().find(|g| g.entity == miss.thief) {
+            guest.link.send(&ToGuest::Notice {
+                text: miss.text.clone(),
+            });
+        }
+    }
     for theft in stolen.read() {
         if let Some(guest) = session.guests.iter_mut().find(|g| g.entity == theft.thief)
             && let Some(path) = theft.item.path()

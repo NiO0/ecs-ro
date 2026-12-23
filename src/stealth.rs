@@ -11,6 +11,9 @@
 //! - **Ambush:** a blow struck while concealed is an ambush: +50% and sure to land (see
 //!   `combat::tactics`).
 //!
+//! In co-op each player's game tells the others when they're hiding or stepping out of the
+//! shadows, so the host's monsters can't see them either; tall grass each game sees for itself.
+//!
 //! A concealed character is drawn dimmed (darker still when hidden), and the buff bar shows it.
 
 use bevy::{platform::collections::HashMap, prelude::*};
@@ -47,6 +50,10 @@ pub const COVER_SIGHT: f32 = 2.5;
 pub const REVEAL_SECS: f32 = 1.5;
 /// Shadow Step leaves its user unseen this long.
 pub const SHADOW_GRACE_SECS: f32 = 1.5;
+
+/// After another player's blow, how long their game may take to hear of it and report that they've
+/// come out of hiding. Reports of them hiding are old news until then.
+const REPORT_LAG_SECS: f32 = 0.5;
 
 /// Hard to see: in tall grass, or `hidden` by the Hiding skill.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -151,14 +158,17 @@ fn update_concealment(
             Option<&Concealed>,
             Option<&mut ShadowGrace>,
             Has<Hiding>,
-            Has<Revealed>,
+            Option<&Revealed>,
             Has<Dead>,
             Has<Player>,
+            Option<&RemotePlayer>,
         ),
         Or<(With<Player>, With<RemotePlayer>)>,
     >,
 ) {
-    for (entity, pos, current, grace, hiding, revealed, dead, mine) in &mut characters {
+    for (entity, pos, current, grace, hiding, revealed, dead, mine, remote) in &mut characters {
+        let old_news = revealed.is_some_and(|r| r.0 > REVEAL_SECS - REPORT_LAG_SECS);
+        let hiding = hiding || (remote.is_some_and(|r| r.hidden) && !old_news);
         let grass = ground.as_ref().map_or(0.0, |g| g.grass_at(pos.current));
         // Only this game knows whether its own player is indoors.
         let inside = mine && indoors.room.is_some();
@@ -175,7 +185,7 @@ fn update_concealment(
         let wanted = if dead {
             None
         } else {
-            concealment(hiding || graced, grass, revealed, inside)
+            concealment(hiding || graced, grass, revealed.is_some(), inside)
         };
         match (wanted, current) {
             (Some(w), Some(c)) if w == *c => {}
@@ -262,5 +272,33 @@ mod tests {
         assert_eq!(concealment(false, 0.1, false, false), None, "the grass is too thin");
         assert_eq!(concealment(false, 0.6, false, true), None, "no grass indoors");
         assert_eq!(concealment(true, 0.0, true, true), Some(Concealed { hidden: true }));
+    }
+
+    /// Another player who reports hiding is hidden here too, until they strike.
+    #[test]
+    fn a_party_member_who_hides_is_hidden_here() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<Indoors>()
+            .add_systems(Update, update_concealment);
+        let member = RemotePlayer {
+            peer: 1,
+            levels: None,
+            hidden: true,
+        };
+        let member = app.world_mut().spawn((member, SimPosition::at(Vec2::ZERO))).id();
+        let mut seen_as = |change: &dyn Fn(&mut EntityWorldMut)| {
+            change(&mut app.world_mut().entity_mut(member));
+            app.update();
+            app.world().get::<Concealed>(member).copied()
+        };
+        let hidden = Some(Concealed { hidden: true });
+        assert_eq!(seen_as(&|_| ()), hidden);
+        // They strike: their last report still says hiding, but they're seen.
+        assert_eq!(seen_as(&|m| _ = m.insert(Revealed(REVEAL_SECS))), None);
+        // They hide again soon after, and it's news.
+        let later = REVEAL_SECS - REPORT_LAG_SECS;
+        assert_eq!(seen_as(&|m| _ = m.insert(Revealed(later))), hidden);
+        assert_eq!(seen_as(&|m| m.get_mut::<RemotePlayer>().unwrap().hidden = false), None);
     }
 }

@@ -20,7 +20,7 @@ mod ui;
 use bevy::prelude::*;
 use leafwing_input_manager::prelude::*;
 
-pub use cast::{Casting, SkillDelay, SkillHit, SkillOrder, SkillUsed, Stole};
+pub use cast::{Casting, PendingHits, SkillDelay, SkillHit, SkillOrder, SkillUsed, StealFailed, Stole};
 pub use defs::{Learning, SKILLS, SkillId, SkillKind, Target};
 
 use crate::combat::{Dead, Engaged, Swing};
@@ -45,6 +45,7 @@ impl Plugin for SkillsPlugin {
             .add_message::<SkillUsed>()
             .add_message::<SkillHit>()
             .add_message::<Stole>()
+            .add_message::<StealFailed>()
             .add_message::<SkillFailed>()
             .add_systems(
                 Update,

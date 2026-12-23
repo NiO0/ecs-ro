@@ -9,13 +9,13 @@ use std::time::Duration;
 
 use bevy::{asset::LoadState, prelude::*};
 
-use super::protocol::{DEFAULT_PORT, ItemDrop, MobSpawn, MobTell, ToGuest, ToHost, Unit, VERSION};
+use super::protocol::{DEFAULT_PORT, ItemDrop, Loadout, MobSpawn, MobTell, ToGuest, ToHost, Unit, VERSION};
 use super::transport::Link;
 use super::{
     NetId, NetIds, NetRole, Party, PartyMember, Puppet, RemotePlayer, ReportQuery, SessionEnded, facing_from, hair_of,
     player_state, show_player_state, spawn_remote_player, weapon_equipment, weapon_path,
 };
-use crate::combat::{Combatant, DamageDealt, Dead, DisplayName, Health, HitOutcome, Stats, Swing, SwingLanded, fall};
+use crate::combat::{DamageDealt, Dead, DisplayName, Health, HitOutcome, Stats, Swing, SwingLanded, fall};
 use crate::equipment::{BaseLook, Equipment};
 use crate::level::{CurrentLevel, GoToLevel, HostChoosesLevel, LevelScoped, walk_grid::WalkGrid};
 use crate::loot::{GroundItem, GroundItemSpawner, Inventory, ItemDef, PickupRequest};
@@ -24,10 +24,10 @@ use crate::mobs::ai::{Brain, Exposed, Telegraph};
 use crate::mobs::{Dying, Mob, MobDef, SpecialKind, kill, spawn_mob};
 use crate::movement::{Facing, SimPosition};
 use crate::player::{Player, class_body, class_look};
-use crate::progression::tables::Job;
 use crate::progression::{ExpEarned, LeveledUp, Progress};
 use crate::rng::GameRng;
-use crate::skills::{SkillHit, SkillUsed};
+use crate::skills::buffs::Buffs;
+use crate::skills::{SkillId, SkillUsed, Skills};
 use crate::sprite3d::{BlobShadowAssets, SpriteAnimation, SpriteLayer};
 
 pub struct GuestPlugin;
@@ -468,6 +468,9 @@ fn guest_world(
                     )),
                 };
             }
+            ToGuest::Notice { text } => {
+                log.write(LogMessage::warn(text.clone()));
+            }
             ToGuest::Exp { base, job } => {
                 earned.write(ExpEarned {
                     player: me_entity,
@@ -549,62 +552,46 @@ fn guest_send(
         MessageReader<PickupRequest>,
         MessageReader<GoToLevel>,
     ),
-    (mut strikes, mut casts): (MessageReader<SkillHit>, MessageReader<SkillUsed>),
+    mut casts: MessageReader<SkillUsed>,
     numbers: Query<&NetId>,
     me: Single<ReportQuery, With<Player>>,
     my_entity: Single<Entity, With<Player>>,
-    gear: Query<
-        (
-            &Stats,
-            &Combatant,
-            &Equipment,
-            &Progress,
-            Ref<Combatant>,
-            Ref<Equipment>,
-        ),
-        With<Player>,
-    >,
-    mut sent_job: Local<Option<Job>>,
+    gear: Single<(&Stats, &Skills, &Buffs, &Equipment, &Progress), With<Player>>,
+    mut sent: Local<Option<Loadout>>,
 ) {
     let session = &mut *session;
     let just_welcomed = std::mem::take(&mut session.just_welcomed);
-    // The host rolls this character's hits with its numbers, and shows its weapon and class:
-    // sent once in, and whenever they change.
-    if let Ok((stats, fighter, equipment, progress, fighter_changed, equipment_changed)) = gear.single()
-        && session.welcomed
-        && (just_welcomed
-            || fighter_changed.is_changed()
-            || equipment_changed.is_changed()
-            || *sent_job != Some(progress.job))
-    {
-        *sent_job = Some(progress.job);
-        session.link.send(&ToHost::Gear {
+    // The host works out this character's numbers from what it fights with, and shows its weapon
+    // and class: sent once in, and whenever they change.
+    if session.welcomed {
+        let (stats, skills, buffs, equipment, progress) = *gear;
+        let loadout = Loadout {
             stats: *stats,
-            fighter: *fighter,
+            skills: SkillId::ALL
+                .into_iter()
+                .filter(|id| skills.knows(*id))
+                .map(|id| (id, skills.level(id)))
+                .collect(),
+            buffs: buffs.0.iter().map(|b| (b.kind, b.level)).collect(),
             weapon: weapon_path(equipment),
             job: progress.job,
-        });
+        };
+        if just_welcomed || sent.as_ref() != Some(&loadout) {
+            session.link.send(&ToHost::Gear(loadout.clone()));
+            *sent = Some(loadout);
+        }
     }
     if !session.welcomed || just_welcomed {
         // Nothing from before the welcome goes out later.
         landed.clear();
         pickups.clear();
         travel.clear();
-        strikes.clear();
         casts.clear();
         session.link.flush();
         return;
     }
     // This character's skills: the host rolls their strikes and shows them to the others.
     let mob = |target: Option<Entity>| target.and_then(|t| numbers.get(t).ok()).map(|id| id.0);
-    for hit in strikes.read().filter(|h| h.caster == *my_entity) {
-        session.link.send(&ToHost::Strike {
-            skill: hit.skill,
-            level: hit.level,
-            mob: mob(hit.target),
-            at: hit.at.to_array(),
-        });
-    }
     for cast in casts.read().filter(|c| c.caster == *my_entity) {
         session.link.send(&ToHost::Cast {
             skill: cast.skill,
