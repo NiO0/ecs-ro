@@ -80,7 +80,7 @@ def _notes(entry: dict, out: dict) -> dict:
 def from_ron(value: Any) -> dict:
     """A parsed `.level.ron` (see ``ron.loads``) as a level dict with every default filled in."""
     source = value["source"]
-    if not isinstance(source, ron.Enum) or source.name not in ("Gltf", "Builtin"):
+    if not isinstance(source, ron.Enum) or source.name != "Gltf":
         raise ValueError(f"unknown level source {source!r}")
     level = {
         "_header": value.get("_header", ""),

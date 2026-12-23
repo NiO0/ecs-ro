@@ -109,7 +109,7 @@ src/
   combat/          formulas.rs (pure), mod.rs (attack loop), feedback.rs (damage numbers, HP bars, names),
                    stance.rs (combat stance timer), arrows.rs (bow shots)
   movement/        dir8.rs (directions, 8-way snap), mod.rs (fixed-step movement, collision, interpolation)
-  level/           walk_grid.rs (grid + A*), def.rs (.level.ron), bake.rs (col_ boxes, floors), test_field.rs, mod.rs
+  level/           walk_grid.rs (grid + A*), def.rs (.level.ron), bake.rs (col_ boxes, floors), ground.rs, mod.rs
   sprite3d/        asset.rs (.sprite.ron loader), view.rs (view direction + mirroring), mod.rs (billboards, animation)
   input.rs         actions (leafwing)
   camera.rs        camera rig
@@ -289,7 +289,7 @@ Build these as plain modules with unit tests. They are the real game logic and g
   - Learn: `App`, plugins, `Startup` and `Update` systems, `Commands`, `Query`, `Res`/`ResMut`.
   - Set up the `dev` feature (dynamic linking) so rebuilds take seconds.
   - The first full build of Bevy takes a long time; that's normal.
-- **2.2 Procedural Test Field** (48×48 cells; see section 6.6).
+- **2.2 Procedural Test Field** (48×48 cells; see section 6.6). (The game itself has since moved on: its Test Field is a Blender level, built by `tools/levels/test_field.py`.)
   - Requirements:
     - flat ground with pixel-art textures generated in code (32 px per unit: grass, dirt, stone tiles, bricks, wood);
     - axis-aligned boxes for walls and crates, plus trees, rocks, a lamp post and a training dummy;
@@ -488,7 +488,7 @@ Ripped sheets don't include RO's `.act` anchor data, so the head and weapon posi
 ### Phase 10 (M8): Level pipeline and content validation
 - **Requirements:**
   - **`.level.ron` levels** (section 6.4):
-    - the source is a Blender `.glb` or a builtin level made in code;
+    - the source is a Blender `.glb`;
     - plus grid, player spawn, spawners, warps and lamps;
     - the Test Field's spawners move out of code into its level file.
   - **Collision from Blender:**
@@ -1066,7 +1066,7 @@ A weapon item adds a `weapon` section. `look` is optional (a body and head worn 
 ```ron
 (
     name: "Meadow",
-    source: Gltf("meadow.glb"),            // or Builtin("test_field")
+    source: Gltf("meadow.glb"),
     grid: (min: (-20, -12), size: (40, 24)),
     walkmap: None,                          // or Some("walkmap.png"): 1 px per cell, dark = blocked
     player_spawn: (-16, 0),

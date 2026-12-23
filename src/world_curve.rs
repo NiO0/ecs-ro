@@ -16,14 +16,20 @@
 //! how high it is above its blade's base, which the level stores in the mesh's second UV map
 //! (`TEXCOORD_1.x`, units). Bases stay put and tips swing.
 //!
+//! Materials named `*_cut` (leaf cards, banners) are seen from both sides with the light they were
+//! modelled with. Water moves: `water*` ripples and `waterfall*` runs down, a texel at a time.
+//!
+//! Bevy leaves out what's off screen by where things really are, so it can't be used on the bent
+//! world. [`skip_unseen`] does that for the level's own meshes, by where they're drawn.
+//!
 //! The same materials also carry SGSSAA (sparse-grid supersampling) for high-end machines: with
 //! MSAA on, their fragment shader can run once per sample instead of once per pixel.
 
 use bevy::{
     asset::RenderAssetUsages,
     camera::{
-        primitives::{Aabb, MeshAabb},
-        visibility::NoFrustumCulling,
+        primitives::{Aabb, Frustum, MeshAabb, Sphere},
+        visibility::{NoFrustumCulling, VisibilitySystems},
     },
     gltf::GltfMaterialName,
     light::NotShadowCaster,
@@ -36,6 +42,8 @@ use bevy::{
     shader::ShaderRef,
 };
 
+use crate::camera::MainCamera;
+use crate::interior::CutAway;
 use crate::look::LookSettings;
 
 pub struct WorldCurvePlugin;
@@ -45,7 +53,13 @@ impl Plugin for WorldCurvePlugin {
         app.add_plugins(MaterialPlugin::<CurvedMaterial>::default())
             .init_resource::<WorldCurve>()
             .init_resource::<RoomShade>()
-            .add_systems(PostUpdate, (sync_strength, bend_new_meshes).chain());
+            .add_systems(PostUpdate, (sync_strength, bend_new_meshes).chain())
+            .add_systems(
+                PostUpdate,
+                skip_unseen
+                    .after(VisibilitySystems::UpdateFrusta)
+                    .before(VisibilitySystems::VisibilityPropagate),
+            );
     }
 }
 
@@ -57,7 +71,8 @@ pub type CurvedMaterial = ExtendedMaterial<StandardMaterial, CurveExtension>;
 pub struct CurveExtension {
     /// x: bend strength (units dropped per unit² of distance along the view). y: wind sway (how
     /// far a point 1 unit above its base swings; 0 for everything but `sway_*` materials).
-    /// z, w unused.
+    /// z: water, as pixels per texture repeat (0 = not water). w: how fast it falls (pixels per
+    /// second; 0 = it only ripples).
     #[uniform(100)]
     pub params: Vec4,
     /// The room the view is in (`interior.rs`): xyz its lowest corner, w the distance outside it
@@ -115,6 +130,16 @@ const MAX_EDGE: f32 = 2.0;
 
 /// Materials whose glTF name starts with this wave in the wind.
 pub const SWAY_PREFIX: &str = "sway_";
+/// Materials whose glTF name ends with this have see-through parts and no back: they keep their
+/// normals on both sides.
+pub const CUT_SUFFIX: &str = "_cut";
+/// Materials whose glTF names start with these move like water. Their textures are this many
+/// pixels tall (and wide, or a divisor of it).
+const WATER_PREFIX: &str = "water";
+const WATERFALL_PREFIX: &str = "waterfall";
+const WATER_TEXTURE: f32 = 128.0;
+/// How fast waterfalls run (pixels per second, 32 to a unit).
+const WATERFALL_SPEED: f32 = 110.0;
 /// How far a point 1 unit above its base swings in the wind (it grows with height squared).
 const SWAY: f32 = 0.16;
 
@@ -169,11 +194,86 @@ impl WorldCurve {
         point - Vec3::Y * (self.strength * d * d)
     }
 
+    /// Whether any of a ball in the world may be on screen as drawn on the bent world. It errs
+    /// towards yes: the bend can stretch the ball by no more than what is added to its radius, and
+    /// what has sunk behind the horizon still counts.
+    fn may_show(&self, frustum: &Frustum, camera: &GlobalTransform, center: Vec3, radius: f32) -> bool {
+        let bent = self.bend(center, camera);
+        let away = if self.strength > 0.0 {
+            ((center.y - bent.y) / self.strength).max(0.0).sqrt()
+        } else {
+            0.0
+        };
+        let sphere = Sphere {
+            center: bent.into(),
+            radius: radius + self.strength * (2.0 * away * radius + radius * radius),
+        };
+        frustum.intersects_sphere(&sphere, false)
+    }
+
     /// Screen position of a world point as drawn on the bent world.
     pub fn to_viewport(self, camera: &Camera, camera_transform: &GlobalTransform, point: Vec3) -> Option<Vec2> {
         camera
             .world_to_viewport(camera_transform, self.bend(point, camera_transform))
             .ok()
+    }
+}
+
+/// A material's name without the `.001` Blender adds when another in the file has the same name
+/// (two levels opened in one `.blend`).
+fn plain_name(name: &str) -> &str {
+    match name.rsplit_once('.') {
+        Some((plain, number)) if number.len() == 3 && number.bytes().all(|b| b.is_ascii_digit()) => plain,
+        _ => name,
+    }
+}
+
+/// How far a shadow can reach out from what casts it (units): things this close to the view are
+/// kept, so no shadow is missing its owner.
+const SHADOW_REACH: f32 = 10.0;
+
+/// A mesh of the level that is off screen (hidden by [`skip_unseen`], not by anything else).
+#[derive(Component)]
+pub(crate) struct OutOfSight;
+
+/// Hides the level's meshes that can't be seen from here, nor throw a shadow into the view: most
+/// of a big level, most of the time. Units keep their own sprites; a building's cut-away walls
+/// have `interior.rs` in charge.
+#[allow(clippy::type_complexity)]
+fn skip_unseen(
+    mut commands: Commands,
+    camera: Single<(&GlobalTransform, &Frustum), With<MainCamera>>,
+    curve: Res<WorldCurve>,
+    mut meshes: Query<
+        (
+            Entity,
+            &Aabb,
+            &GlobalTransform,
+            &mut Visibility,
+            Has<OutOfSight>,
+            Has<Sway>,
+        ),
+        (
+            With<GltfMaterialName>,
+            With<MeshMaterial3d<CurvedMaterial>>,
+            Without<CutAway>,
+        ),
+    >,
+) {
+    let (camera, frustum) = *camera;
+    for (entity, aabb, transform, mut visibility, skipped, sway) in &mut meshes {
+        let center = transform.transform_point(aabb.center.into());
+        let radius = transform.radius_vec3a(aabb.half_extents) + if sway { 0.5 } else { SHADOW_REACH };
+        let shows = curve.may_show(frustum, camera, center, radius);
+        if shows == skipped {
+            if shows {
+                *visibility = Visibility::Inherited;
+                commands.entity(entity).try_remove::<OutOfSight>();
+            } else {
+                *visibility = Visibility::Hidden;
+                commands.entity(entity).try_insert(OutOfSight);
+            }
+        }
     }
 }
 
@@ -251,13 +351,21 @@ fn bend_new_meshes(
         let Some(base) = standard.get(&material.0) else {
             continue; // still loading: try again next frame
         };
-        let sway = name.is_some_and(|name| name.0.starts_with(SWAY_PREFIX));
+        let named = name.map_or("", |name| plain_name(&name.0));
+        let sway = named.starts_with(SWAY_PREFIX);
+        let water = if named.starts_with(WATERFALL_PREFIX) {
+            Vec2::new(WATER_TEXTURE, WATERFALL_SPEED)
+        } else if named.starts_with(WATER_PREFIX) {
+            Vec2::new(WATER_TEXTURE, 0.0)
+        } else {
+            Vec2::ZERO
+        };
         let twin = twins
             .entry(material.0.id())
             .or_insert_with(|| {
                 let mut base = base.clone();
-                if sway {
-                    // Blades are seen from both sides (no culling) but keep the normal they were
+                if sway || named.ends_with(CUT_SUFFIX) {
+                    // Blades and leaves are seen from both sides (no culling) but keep the normal they were
                     // given: double_sided would flip it on the back, darkening half the tuft.
                     base.double_sided = false;
                     base.cull_mode = None;
@@ -265,7 +373,7 @@ fn bend_new_meshes(
                 curved.add(CurvedMaterial {
                     base,
                     extension: CurveExtension {
-                        params: Vec4::new(curve.strength, if sway { SWAY } else { 0.0 }, 0.0, 0.0),
+                        params: Vec4::new(curve.strength, if sway { SWAY } else { 0.0 }, water.x, water.y),
                         room_min: curve.room_min,
                         room_max: curve.room_max,
                         sample_shading: curve.sample_shading,
@@ -446,6 +554,58 @@ mod tests {
             .sum();
         assert!((area - 40.0).abs() < 1e-3, "area {area}");
         assert!(subdivide(&Plane3d::default().mesh().size(1.0, 1.0).build(), 2.0).is_none());
+    }
+
+    #[test]
+    fn blenders_copy_numbers_are_ignored() {
+        assert_eq!(plain_name("leaf_green_cut.001"), "leaf_green_cut");
+        assert_eq!(plain_name("leaf_green_cut"), "leaf_green_cut");
+        assert_eq!(plain_name("sway.grass"), "sway.grass");
+        assert_eq!(plain_name("wood.12"), "wood.12");
+    }
+
+    /// Everything that lands on the screen must count as showing, wherever it is; and what's far
+    /// off must not, or nothing is saved.
+    #[test]
+    fn what_is_on_screen_is_never_skipped() {
+        use bevy::camera::CameraProjection;
+        let curve = WorldCurve {
+            strength: 0.006,
+            ..default()
+        };
+        let lens = PerspectiveProjection {
+            fov: 0.5,
+            aspect_ratio: 16.0 / 9.0,
+            ..default()
+        };
+        let camera = GlobalTransform::from(Transform::from_xyz(3.0, 42.0, 36.0).looking_at(Vec3::ZERO, Vec3::Y));
+        let frustum = lens.compute_frustum(&camera);
+        let to_clip = lens.get_clip_from_view() * camera.to_matrix().inverse();
+        let on_screen = |p: Vec3| {
+            let clip = to_clip * curve.bend(p, &camera).extend(1.0);
+            clip.w > 0.0 && clip.x.abs() < clip.w && clip.y.abs() < clip.w
+        };
+        let (mut seen, mut shown) = (0, 0);
+        for x in (-80..=80).step_by(4) {
+            for z in (-120..=80).step_by(4) {
+                let center = Vec3::new(x as f32, 2.0, z as f32);
+                for radius in [0.5, 4.0, 12.0] {
+                    let shows = curve.may_show(&frustum, &camera, center, radius);
+                    let edges = [Vec3::ZERO, Vec3::X, -Vec3::X, Vec3::Y, -Vec3::Y, Vec3::Z, -Vec3::Z];
+                    if edges.iter().any(|&e| on_screen(center + e * radius)) {
+                        seen += 1;
+                        assert!(shows, "skipped the ball at {center} of radius {radius}");
+                    }
+                    shown += usize::from(shows);
+                }
+            }
+        }
+        assert!(seen > 50, "{seen}");
+        assert!(2 * shown < 3 * seen, "{shown} kept for {seen} on screen");
+        // Off to the side, and behind the camera.
+        for away in [Vec3::X * 90.0, -Vec3::X * 90.0, Vec3::Z * 70.0] {
+            assert!(!curve.may_show(&frustum, &camera, away, 5.0), "{away}");
+        }
     }
 
     #[test]

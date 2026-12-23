@@ -19,7 +19,7 @@
         ),
         "go_meadow": (
             say: ["Off you go!"],
-            effects: [Warp("levels/meadow/meadow.level.ron", (-16, 0))],
+            effects: [Warp("levels/meadow/meadow.level.ron", (-30, 2))],
             then: End,
         ),
         "training": (

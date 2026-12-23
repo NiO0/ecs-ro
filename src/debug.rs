@@ -497,13 +497,6 @@ fn look_panel(
                 ui.separator();
                 color_row(ui, "Ambient color", &mut edited.ambient_color);
                 ui.add(egui::Slider::new(&mut edited.ambient_brightness, 0.0..=3000.0).text("Ambient"));
-                ui.separator();
-                ui.add(
-                    egui::Slider::new(&mut edited.lamp_intensity, 0.0..=4_000_000.0)
-                        .logarithmic(true)
-                        .text("Lamp (lumens)"),
-                );
-                color_row(ui, "Lamp color", &mut edited.lamp_color);
             });
 
             egui::CollapsingHeader::new("Quality").show(ui, |ui| {

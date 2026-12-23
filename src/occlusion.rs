@@ -2,15 +2,20 @@
 //! from the camera to the player's feet, middle and head; any level mesh they pass through turns
 //! see-through, smoothly, and comes back once it no longer hides the player.
 //!
+//! An object made of several materials is several meshes: they fade together, so a house never
+//! leaves its door hanging in the air. The land itself (`floor_*`, `cliff*` and `water*` objects)
+//! never fades, and nothing does while the player is in a room: its cut-away walls do the job there.
+//!
 //! A faded mesh gets its own alpha-blended copy of its (curved) material while it fades, so other
 //! meshes sharing the material are untouched.
 
-use bevy::{camera::primitives::Aabb, prelude::*};
+use bevy::{camera::primitives::Aabb, ecs::entity::EntityHashSet, gltf::GltfMaterialName, prelude::*};
 
 use crate::camera::{MainCamera, update_camera_rig};
-use crate::interior::CutAway;
+use crate::interior::{CutAway, Indoors};
+use crate::level::bake::FLOOR_PREFIX;
 use crate::player::Player;
-use crate::world_curve::{CurvedMaterial, Sway};
+use crate::world_curve::{CurvedMaterial, OutOfSight, Sway};
 
 pub struct OcclusionPlugin;
 
@@ -18,12 +23,14 @@ impl Plugin for OcclusionPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
             Update,
-            (find_occluders, fade_occluders).chain().after(update_camera_rig),
+            (mark_land, find_occluders, fade_occluders)
+                .chain()
+                .after(update_camera_rig),
         );
     }
 }
 
-/// How see-through a hiding object gets.
+/// How solid the things that hide the player stay, all of them together.
 const FADED_ALPHA: f32 = 0.4;
 /// Time to fade fully out or back in.
 const FADE_SECS: f32 = 0.2;
@@ -37,7 +44,34 @@ const MIN_HEIGHT: f32 = 0.3;
 pub(crate) struct Faded {
     pub(crate) original: Handle<CurvedMaterial>,
     alpha: f32,
-    hiding: bool,
+    /// What `alpha` eases towards: 1 once it no longer hides the player.
+    goal: f32,
+}
+
+/// How solid each of `count` objects in a row may stay, so that the player shows through all of
+/// them as well as through a single one (an inn's roof, front and back wall, or a thick wood).
+fn shared_alpha(count: usize) -> f32 {
+    1.0 - (1.0 - FADED_ALPHA).powf(1.0 / count.max(1) as f32)
+}
+
+/// What the land's objects are named with: these never fade.
+const LAND: [&str; 3] = [FLOOR_PREFIX, "cliff", "water"];
+
+/// A mesh of the land: the ground, a cliff or a sheet of water.
+#[derive(Component)]
+pub(crate) struct Land;
+
+/// Finds the meshes of a loaded level's land. (The object is the mesh's parent: the
+/// glTF loader makes one child per material.)
+fn mark_land(mut commands: Commands, parts: Query<(Entity, &ChildOf), Added<GltfMaterialName>>, names: Query<&Name>) {
+    for (entity, object) in &parts {
+        if names
+            .get(object.parent())
+            .is_ok_and(|n| LAND.iter().any(|prefix| n.as_str().starts_with(prefix)))
+        {
+            commands.entity(entity).insert(Land);
+        }
+    }
 }
 
 #[allow(clippy::type_complexity)]
@@ -45,6 +79,7 @@ fn find_occluders(
     mut commands: Commands,
     camera: Single<&GlobalTransform, With<MainCamera>>,
     player: Single<&Transform, With<Player>>,
+    indoors: Res<Indoors>,
     mut meshes: Query<
         (
             Entity,
@@ -52,14 +87,32 @@ fn find_occluders(
             &GlobalTransform,
             &MeshMaterial3d<CurvedMaterial>,
             Option<&mut Faded>,
+            Option<&ChildOf>,
+            Has<GltfMaterialName>,
         ),
-        (With<Mesh3d>, Without<Sway>, Without<CutAway>),
+        (
+            With<Mesh3d>,
+            Without<Sway>,
+            Without<CutAway>,
+            Without<Land>,
+            Without<OutOfSight>,
+        ),
     >,
     mut materials: ResMut<Assets<CurvedMaterial>>,
+    mut hiding: Local<EntityHashSet>,
 ) {
     let eye = camera.translation();
     let feet = player.translation;
-    for (entity, aabb, transform, material, faded) in &mut meshes {
+    // The object a mesh is part of: its parent, for a level's meshes.
+    let object = |entity: Entity, parent: Option<&ChildOf>, gltf: bool| match parent {
+        Some(parent) if gltf => parent.parent(),
+        _ => entity,
+    };
+    hiding.clear();
+    for (entity, aabb, transform, _, _, parent, gltf) in &meshes {
+        if indoors.room.is_some() {
+            break;
+        }
         let world = transform.affine();
         let center = Vec3::from(aabb.center);
         let half = Vec3::from(aabb.half_extents);
@@ -74,8 +127,15 @@ fn find_occluders(
             let target = inverse.transform_point3(feet + Vec3::Y * h);
             segment_hits_box(local_eye, target, center, half)
         });
+        if hides {
+            hiding.insert(object(entity, parent, gltf));
+        }
+    }
+    let see_through_goal = shared_alpha(hiding.len());
+    for (entity, _, _, material, faded, parent, gltf) in &mut meshes {
+        let hides = hiding.contains(&object(entity, parent, gltf));
         match (faded, hides) {
-            (Some(mut faded), _) => faded.hiding = hides,
+            (Some(mut faded), _) => faded.goal = if hides { see_through_goal } else { 1.0 },
             (None, true) => {
                 let Some(original) = materials.get(&material.0) else {
                     continue;
@@ -87,7 +147,7 @@ fn find_occluders(
                     Faded {
                         original: material.0.clone(),
                         alpha: 1.0,
-                        hiding: true,
+                        goal: see_through_goal,
                     },
                     MeshMaterial3d(see_through),
                 ));
@@ -106,12 +166,12 @@ fn fade_occluders(
 ) {
     let step = (1.0 - FADED_ALPHA) / FADE_SECS * time.delta_secs();
     for (entity, mut faded, material) in &mut faded {
-        let alpha = if faded.hiding {
-            (faded.alpha - step).max(FADED_ALPHA)
+        let alpha = if faded.alpha > faded.goal {
+            (faded.alpha - step).max(faded.goal)
         } else {
-            (faded.alpha + step).min(1.0)
+            (faded.alpha + step).min(faded.goal)
         };
-        if !faded.hiding && alpha >= 1.0 {
+        if alpha >= 1.0 {
             commands
                 .entity(entity)
                 .insert(MeshMaterial3d(faded.original.clone()))
@@ -157,6 +217,73 @@ mod tests {
     use super::*;
 
     const WALL: (Vec3, Vec3) = (Vec3::new(0.0, 2.0, 0.0), Vec3::new(4.0, 2.0, 0.5));
+
+    #[test]
+    fn the_player_shows_through_many_things_as_well_as_through_one() {
+        assert!((shared_alpha(1) - FADED_ALPHA).abs() < 1e-6);
+        for count in 1..8 {
+            let shows = (1.0 - shared_alpha(count)).powi(count as i32);
+            assert!((shows - (1.0 - FADED_ALPHA)).abs() < 1e-5, "{count}: {shows}");
+        }
+        assert_eq!(shared_alpha(0), shared_alpha(1));
+    }
+
+    /// A house in front of the player fades whole, door and all; the ground, a cliff and a house
+    /// to the side stay solid; and indoors nothing fades.
+    #[test]
+    fn a_house_fades_as_one_and_the_land_never_does() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<CurvedMaterial>()
+            .init_resource::<Indoors>()
+            .add_systems(Update, (mark_land, find_occluders).chain());
+        let world = app.world_mut();
+        world.spawn((MainCamera, GlobalTransform::from_xyz(0.0, 20.0, 20.0)));
+        world.spawn((Player, Transform::default()));
+        let material = world
+            .resource_mut::<Assets<CurvedMaterial>>()
+            .add(CurvedMaterial::default());
+        // An object at x with a big mesh, and a small one off to its side that hides nothing.
+        let mut object = |name: &str, x: f32| {
+            let parent = world.spawn((Name::new(name.to_string()), Transform::default())).id();
+            [(0.0, 2.0), (4.0, 0.3)].map(|(aside, half)| {
+                world
+                    .spawn((
+                        ChildOf(parent),
+                        GltfMaterialName("plaster".into()),
+                        Mesh3d::default(),
+                        MeshMaterial3d(material.clone()),
+                        GlobalTransform::from_xyz(x + aside, 2.0, 4.0),
+                        Aabb {
+                            center: Vec3::ZERO.into(),
+                            half_extents: Vec3::splat(half).into(),
+                        },
+                    ))
+                    .id()
+            })
+        };
+        let house = object("house", 0.0);
+        let solid = [
+            object("house_1", 20.0),
+            object("floor_ground", 0.0),
+            object("cliff_2", 0.0),
+        ];
+        app.update();
+        app.update();
+        let faded = |app: &App, meshes: &[Entity]| -> Vec<bool> {
+            meshes
+                .iter()
+                .map(|&e| app.world().get::<Faded>(e).is_some_and(|f| f.goal < 1.0))
+                .collect()
+        };
+        assert_eq!(faded(&app, &house), [true, true]);
+        for meshes in solid {
+            assert_eq!(faded(&app, &meshes), [false, false]);
+        }
+        app.world_mut().resource_mut::<Indoors>().room = Some(0);
+        app.update();
+        assert_eq!(faded(&app, &house), [false, false]);
+    }
 
     #[test]
     fn a_wall_between_camera_and_player_hides_them() {

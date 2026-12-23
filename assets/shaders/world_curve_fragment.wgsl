@@ -12,6 +12,7 @@
     forward_io::{VertexOutput, FragmentOutput},
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
     pbr_types::STANDARD_MATERIAL_FLAGS_UNLIT_BIT,
+    mesh_view_bindings::globals,
 }
 
 #ifdef VISIBILITY_RANGE_DITHER
@@ -21,6 +22,27 @@
 #ifdef OIT_ENABLED
 #import bevy_core_pipeline::oit::oit_draw
 #endif
+
+// z: water, as pixels per texture repeat (0 = not water); w: how fast it falls (pixels per second;
+// 0 = calm water, which ripples). Keep in sync with CurveExtension::params.
+@group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> curve_params: vec4<f32>;
+
+// Where a water texture is read: whole texels shift about, a few steps a second, so the pixels
+// stay crisp and the water moves like drawn animation frames.
+fn water_uv(uv: vec2<f32>) -> vec2<f32> {
+    let size = curve_params.z;
+    let texel = floor(uv * size);
+    if curve_params.w > 0.0 {
+        return vec2<f32>(uv.x, (texel.y + 0.5 - floor(globals.time * curve_params.w)) / size);
+    }
+    let t = floor(globals.time * 10.0) / 10.0;
+    let turn = 6.2831853 / size;
+    let wave = vec2<f32>(
+        sin(texel.y * turn * 3.0 + t * 1.7) * 1.7 + sin(texel.y * turn * 7.0 - t * 1.1) * 0.8 + t * 1.6,
+        sin(texel.x * turn * 2.0 + t * 1.3) * 1.5 + t * 1.0,
+    );
+    return (texel + 0.5 + round(wave)) / size;
+}
 
 // The room the view is in (src/interior.rs; CurveExtension::room_min / room_max): xyz its
 // corners; room_min.w the distance at which the outside has faded to black; room_max.w how far
@@ -57,6 +79,12 @@ fn fragment(
 #endif
 
     var in = vertex_output;
+
+#ifdef VERTEX_UVS_A
+    if curve_params.z > 0.0 {
+        in.uv = water_uv(in.uv);
+    }
+#endif
 
 #ifdef VISIBILITY_RANGE_DITHER
     visibility_range_dither(in.position, in.visibility_range_dither);

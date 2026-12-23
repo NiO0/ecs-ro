@@ -1,5 +1,4 @@
-//! `.level.ron` level definitions: where the level's look comes from (a Blender `.glb` or a level
-//! built in code), its walk grid, the player spawn, monster spawners, warps, extra lamps, NPCs and
+//! `.level.ron` level definitions: the Blender `.glb` the level's look comes from, its walk grid, the player spawn, monster spawners, warps, extra lamps, NPCs and
 //! building interiors. See PLAN.md §6.1 for the format.
 
 use bevy::{
@@ -74,8 +73,6 @@ impl InteriorDef {
 pub enum LevelSource {
     /// A glTF file from Blender; `col_*` objects become blocked cells and are hidden.
     Gltf(Handle<Gltf>),
-    /// A level built in code (e.g. "test_field").
-    Builtin(String),
 }
 
 /// One flag per cell, row by row from the grid's north-west corner: true = blocked.
@@ -247,7 +244,6 @@ impl Default for GuardFile {
 pub(crate) enum SourceFile {
     /// Path of a `.glb` / `.gltf`, relative to the level file.
     Gltf(String),
-    Builtin(String),
 }
 
 #[derive(Deserialize)]
@@ -306,9 +302,6 @@ fn default_lamp_range() -> f32 {
     14.0
 }
 
-/// Builtin levels (built in code) the `Builtin("…")` source can name.
-pub const BUILTIN_LEVELS: &[&str] = &["test_field"];
-
 /// Reads a walkmap PNG: one pixel per cell, dark pixels (< 50% brightness) are blocked.
 pub fn decode_walkmap(png: &[u8]) -> Result<Walkmap, String> {
     let image = Image::from_buffer(
@@ -357,7 +350,6 @@ impl AssetLoader for LevelDefLoader {
                 let path = load_context.path().resolve_embed_str(&path)?;
                 LevelSource::Gltf(load_context.load(path))
             }
-            SourceFile::Builtin(name) => LevelSource::Builtin(name),
         };
         // Read here (not as an image asset) so editing the PNG reloads the level.
         let walkmap = match file.walkmap {
@@ -469,17 +461,9 @@ pub fn validate(path: &Path, text: &str, assets: &Path) -> Vec<String> {
         problems.push(format!("grid size {size} must be positive"));
     }
     let inside = |cell: IVec2| cell.cmpge(min).all() && cell.cmplt(min + size).all();
-    match &file.source {
-        SourceFile::Gltf(glb) => {
-            if !dir.join(glb).is_file() {
-                problems.push(format!("source {glb:?} not found next to the level file"));
-            }
-        }
-        SourceFile::Builtin(name) => {
-            if !BUILTIN_LEVELS.contains(&name.as_str()) {
-                problems.push(format!("unknown builtin level {name:?} (known: {BUILTIN_LEVELS:?})"));
-            }
-        }
+    let SourceFile::Gltf(glb) = &file.source;
+    if !dir.join(glb).is_file() {
+        problems.push(format!("source {glb:?} not found next to the level file"));
     }
     if let Some(walkmap) = &file.walkmap {
         match std::fs::read(dir.join(walkmap)) {
@@ -559,10 +543,7 @@ pub fn validate(path: &Path, text: &str, assets: &Path) -> Vec<String> {
     }
     // The glb's JSON names every object in plain text, so a cut-away prefix that matches nothing
     // (a typo, or an object renamed in Blender) shows up as a missing substring.
-    let glb = match &file.source {
-        SourceFile::Gltf(glb) => std::fs::read(dir.join(glb)).ok(),
-        SourceFile::Builtin(_) => None,
-    };
+    let glb = std::fs::read(dir.join(glb)).ok();
     for room in &file.interiors {
         let (room_min, room_size) = (IVec2::from(room.area.min), IVec2::from(room.area.size));
         if room_size.min_element() <= 0 {

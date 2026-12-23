@@ -111,12 +111,6 @@ impl GroundMap {
         self.blurred(&self.canopy, pos)
     }
 
-    pub fn add_canopy(&mut self, cell: IVec2, amount: f32) {
-        if let Some(i) = self.index(cell) {
-            self.canopy[i] = (self.canopy[i] + amount).min(1.0);
-        }
-    }
-
     fn blurred(&self, layer: &[f32], pos: Vec2) -> f32 {
         let center = WalkGrid::cell_at(pos);
         let mut sum = 0.0;
@@ -386,7 +380,8 @@ mod tests {
         map.set_ground(IVec2::new(0, 0), Ground::Wood);
         assert_eq!(map.ground_at(IVec2::new(0, 0)), Ground::Wood);
         assert_eq!(map.ground_at(IVec2::new(9, 9)), Ground::Grass, "off the map");
-        map.add_canopy(IVec2::new(0, 0), 1.0);
+        let under_a_tree = map.index(IVec2::new(0, 0)).unwrap();
+        map.canopy[under_a_tree] = 1.0;
         let here = map.canopy_at(Vec2::new(0.5, 0.5));
         let beside = map.canopy_at(Vec2::new(1.5, 0.5));
         assert!(here > beside && beside > 0.0, "{here} {beside}");

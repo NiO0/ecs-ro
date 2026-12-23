@@ -12,6 +12,7 @@ import json
 import math
 import random
 import struct
+import sys
 from pathlib import Path
 
 from PIL import Image
@@ -427,4 +428,6 @@ def main():
 
 
 if __name__ == "__main__":
+    if "--replace-the-new-level" not in sys.argv:
+        sys.exit("Superseded: tools/levels/build.py builds this level now. Running this would overwrite its .glb.")
     main()

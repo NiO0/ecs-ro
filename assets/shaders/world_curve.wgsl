@@ -13,6 +13,7 @@
 }
 
 // x: strength (units dropped per unit² of distance along the view). y: wind sway (see sway()).
+// z, w: moving water (see world_curve_fragment.wgsl).
 // Keep in sync with CurveExtension::params.
 @group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> curve_params: vec4<f32>;
 

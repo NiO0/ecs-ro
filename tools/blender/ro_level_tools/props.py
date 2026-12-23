@@ -72,10 +72,6 @@ class ROLevelSettings(bpy.types.PropertyGroup):
         description="Folder and file name under assets/levels: <id>/<id>.level.ron and <id>.glb",
     )
     level_name: StringProperty(name="Name", description="Shown when entering the level")
-    builtin: StringProperty(
-        name="Built-in scenery",
-        description="A level whose scenery is built in code (test_field): only the .level.ron is written",
-    )
     max_step: FloatProperty(
         name="Max step", default=level_io.DEFAULT_MAX_STEP, min=0.05, max=5.0, step=10,
         description="Highest step between neighbouring cells' floors that can be walked (ramps and stairs); higher is a cliff",

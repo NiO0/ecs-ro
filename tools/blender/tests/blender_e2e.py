@@ -102,8 +102,8 @@ def check_glb(scene, level_id, original, folder):
     check(new_uv1 >= old_uv1, f"{level_id}: sway UVs kept ({old_uv1} -> {new_uv1} primitives)")
     if "KHR_materials_unlit" in (old.get("extensionsUsed") or []):
         check("KHR_materials_unlit" in (new.get("extensionsUsed") or []), f"{level_id}: unlit materials kept")
-    old_sway = sorted(m["name"] for m in old.get("materials", []) if m["name"].startswith("sway_"))
-    new_sway = sorted(m["name"] for m in new.get("materials", []) if m["name"].startswith("sway_"))
+    old_sway = sorted(plain(m["name"]) for m in old.get("materials", []) if m["name"].startswith("sway_"))
+    new_sway = sorted(plain(m["name"]) for m in new.get("materials", []) if m["name"].startswith("sway_"))
     check(old_sway == new_sway, f"{level_id}: sway_ materials keep their names")
 
 
@@ -116,7 +116,7 @@ def new_level():
         check(bpy.ops.ro.add_marker(kind=kind) == {"FINISHED"}, f"place {kind}")
     warp = markers.markers(scene, "WARP")[0]
     warp.ro.warp_to = "levels/meadow/meadow.level.ron"
-    warp.ro.warp_spawn = (-16, 0)
+    warp.ro.warp_spawn = (-30, 2)
     npc = markers.markers(scene, "NPC")[0]
     npc.ro.npc_name, npc.ro.head, npc.ro.hair, npc.ro.facing = "Tester", "sprites/female_heads.sprite.ron", 5, "SE"
     npc.ro.note = "Placed by the Blender test."

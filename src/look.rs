@@ -102,9 +102,12 @@ impl AntiAliasing {
     }
 }
 
-/// Marks decorative point lights whose intensity follows [`LookSettings::lamp_intensity`].
+/// A level's lamp. It casts shadows if the level says so, or all do with
+/// [`LookSettings::lamp_shadows`].
 #[derive(Component)]
-pub struct Lamp;
+pub struct Lamp {
+    pub shadows: bool,
+}
 
 #[derive(Reflect, Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Tonemapper {
@@ -193,8 +196,6 @@ pub struct LookSettings {
     pub sun_elevation_deg: f32,
     pub ambient_color: [f32; 3],
     pub ambient_brightness: f32,
-    pub lamp_intensity: f32,
-    pub lamp_color: [f32; 3],
 
     // Quality
     pub anti_aliasing: AntiAliasing,
@@ -244,14 +245,14 @@ impl Default for LookSettings {
             fog_start: 4.0,
             fog_end: 104.0,
 
+            // The sun stands behind the camera's left shoulder, so the walls people see are lit,
+            // and the shade is bright: the soft daylight of the classic maps.
             sun_illuminance: 7_000.0,
-            sun_color: [1.0, 0.93, 0.8],
-            sun_azimuth_deg: -135.0,
-            sun_elevation_deg: 42.0,
-            ambient_color: [0.65, 0.72, 0.95],
-            ambient_brightness: 450.0,
-            lamp_intensity: 250_000.0,
-            lamp_color: [1.0, 0.72, 0.42],
+            sun_color: [1.0, 0.94, 0.83],
+            sun_azimuth_deg: -35.0,
+            sun_elevation_deg: 52.0,
+            ambient_color: [0.80, 0.84, 1.0],
+            ambient_brightness: 1_000.0,
 
             // Defaults hold 60 FPS on an integrated GPU; raise them on stronger hardware.
             anti_aliasing: AntiAliasing::Smaa,
@@ -306,7 +307,7 @@ pub fn apply_look(
     mut ambient: ResMut<GlobalAmbientLight>,
     mut shadow_map: ResMut<bevy::light::DirectionalLightShadowMap>,
     mut suns: Query<(&mut DirectionalLight, &mut Transform), With<Sun>>,
-    mut lamps: Query<&mut PointLight, With<Lamp>>,
+    mut lamps: Query<(&Lamp, &mut PointLight)>,
 ) {
     let (entity, mut projection, mut tonemapping, mut grading, bloom, dof, fog, vignette) = camera.into_inner();
     let post = look.post_enabled;
@@ -424,10 +425,8 @@ pub fn apply_look(
         light.color = srgb(look.sun_color);
         transform.rotation = look.sun_rotation();
     }
-    for mut lamp in &mut lamps {
-        lamp.intensity = look.lamp_intensity;
-        lamp.color = srgb(look.lamp_color);
-        lamp.shadow_maps_enabled = look.lamp_shadows;
+    for (lamp, mut light) in &mut lamps {
+        light.shadow_maps_enabled = lamp.shadows || look.lamp_shadows;
     }
 }
 

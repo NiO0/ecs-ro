@@ -33,8 +33,6 @@ class RO_PT_level(_Panel, bpy.types.Panel):
         col = layout.column(align=True)
         col.prop(s, "level_id")
         col.prop(s, "level_name")
-        if s.builtin:
-            col.label(text=f"Scenery built in code ({s.builtin}): only markers", icon="INFO")
         col = layout.column(align=True)
         col.prop(s, "music", icon="SOUND")
         col.prop(s, "indoor_music", icon="HOME")

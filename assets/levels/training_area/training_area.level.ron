@@ -3,9 +3,8 @@
 // By the south gate, an inn you can walk into faces the road from the west, and the Weapon
 // Master's yard faces it from the east. Guards keep both gates. Cells are (x, z), north is -z.
 //
-// tools/make_training_area_level.py writes the glb. It lays the map out at half size and builds
-// it twice as big (S = 2), so its SPAWN / WARPS / ARRIVALS / NPCS design cells, kept clear of
-// trees and grass, are half the cells used here.
+// tools/levels/training_area.py builds the scenery (art/levels/training_area.blend); it reads this
+// file to keep the ground round the spawn, warps and NPCs clear.
 (
     name: "Training Area",
     source: Gltf("training_area.glb"),
@@ -26,13 +25,20 @@
     ],
     warps: [
         // South gate: back to the Test Field.
-        (cell: (0, 66), to: "levels/test_field/test_field.level.ron", spawn: (0, 18)),
+        (cell: (0, 66), to: "levels/test_field/test_field.level.ron", spawn: (0, 25)),
         // Castle gate: on to the Meadow.
-        (cell: (0, -60), to: "levels/meadow/meadow.level.ron", spawn: (16, 0)),
+        (cell: (0, -60), to: "levels/meadow/meadow.level.ron", spawn: (30, -2)),
     ],
     lamps: [
-        (position: (1.0, 6.4, 63.2), color: (1.0, 0.8, 0.55), intensity: 240000.0, range: 28.0, shadows: false),
-        (position: (1.0, 8.8, -58.4), color: (1.0, 0.8, 0.55), intensity: 240000.0, range: 28.0, shadows: false),
+        // The street lamps at the two gates, the lantern by the inn's door, the camp's fire, and
+        // the smith's hearth in the weapon yard.
+        (position: (-4.8, 4.25, 62.6), color: (1.0, 0.8, 0.55), intensity: 60000.0, range: 12.0, shadows: false),
+        (position: (5.8, 4.25, 62.6), color: (1.0, 0.8, 0.55), intensity: 60000.0, range: 12.0, shadows: false),
+        (position: (-8.6, 7.25, -57.4), color: (1.0, 0.8, 0.55), intensity: 60000.0, range: 12.0, shadows: false),
+        (position: (9.6, 7.25, -57.4), color: (1.0, 0.8, 0.55), intensity: 60000.0, range: 12.0, shadows: false),
+        (position: (-6.6, 3.6, 51.2), color: (1.0, 0.75, 0.45), intensity: 40000.0, range: 9.0, shadows: false),
+        (position: (17.2, 1.4, 62.6), color: (1.0, 0.6, 0.3), intensity: 90000.0, range: 10.0, shadows: false),
+        (position: (22.6, 2.4, 47.4), color: (1.0, 0.6, 0.3), intensity: 50000.0, range: 8.0, shadows: false),
         // Inside the inn: the fire, the candle on the table, and a lamp over the counter.
         // (They only shine while you're inside: see src/interior.rs.)
         (position: (-15.8, 1.6, 53.0), color: (1.0, 0.55, 0.25), intensity: 360000.0, range: 14.0, shadows: false),
@@ -70,7 +76,7 @@
             camera: (yaw: 90.0, pitch: 38.0, view_height: 15.0, follow: 0.2),
             height: 6.4,
             sun: 0.12,
-            ambient: 0.6,
+            ambient: 0.27,
         ),
     ],
 )

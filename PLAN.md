@@ -496,19 +496,19 @@ A level is a folder `assets/levels/<name>/` with a `<name>.level.ron` and, usual
 ```ron
 (
     name: "Meadow",
-    source: Gltf("meadow.glb"),            // or Builtin("test_field") for a level built in code
-    grid: (min: (-20, -12), size: (40, 24)),
+    source: Gltf("meadow.glb"),            // the scenery, exported from Blender
+    grid: (min: (-36, -24), size: (72, 48)),
     max_step: 0.6,                          // highest walkable step between neighbouring cells
     walkmap: None,                          // or Some("walkmap.png")
-    player_spawn: (-16, 0),
+    player_spawn: (-30, 2),
     spawners: [
-        (mob: "drops", count: 5, center: (6, 2), radius: 6, respawn_secs: 6.0),   // assets/mobs/drops.mob.ron
+        (mob: "drops", count: 5, center: (-14, 9), radius: 7, respawn_secs: 6.0),   // assets/mobs/drops.mob.ron
     ],
     warps: [
-        (cell: (-18, 0), to: "levels/test_field/test_field.level.ron", spawn: (17, 6)),
+        (cell: (-33, 2), to: "levels/test_field/test_field.level.ron", spawn: (26, 3)),
     ],
     lamps: [
-        (position: (-15.95, 2.7, -1.5), color: (1.0, 0.8, 0.55), intensity: 60000.0, range: 14.0, shadows: false),
+        (position: (-32.6, 4.25, 5.4), color: (1.0, 0.8, 0.55), intensity: 60000.0, range: 12.0, shadows: false),
     ],
     npcs: [
         // role (optional): a bubble over the head saying what they do: Talk, Shop, Heal, Inn, Warp, Smith,
@@ -518,7 +518,7 @@ A level is a folder `assets/levels/<name>/` with a `<name>.level.ron` and, usual
         // (name: "Guard", sprite: "sprites/guard.sprite.ron", cell: (-2, 65), facing: S, dialogue: "guard",
         //  role: Some(Guard), guard: Some((watch: 7.0, leash: 12.0))),
         (name: "Ranger", sprite: "sprites/gm_female_body.sprite.ron", head: Some("sprites/female_heads.sprite.ron"),
-         hair: 5, cell: (-14, -3), facing: SE, dialogue: "ranger", role: Some(Talk)),
+         hair: 5, cell: (-26, -3), facing: SE, dialogue: "ranger", role: Some(Talk)),
     ],
     interiors: [                            // buildings you can walk into (see levels/training_area)
         (
@@ -537,7 +537,31 @@ Saving the `.level.ron`, its walkmap or its `.glb` rebuilds the level in place (
 
 **Checking content.** `cargo dev -- --validate` checks every sprite, monster, item and level file under `assets/`: it must parse, and every file it refers to must exist. Examples: a missing image or frame, a `hit_frame` past the end, an unknown drop item, a spawner outside the grid, a walkmap of the wrong size, a warp to a missing level. `cargo test` runs the same check.
 
-`tools/make_meadow_level.py` and `tools/make_training_area_level.py` write those levels' `.glb` the way Blender's exporter would. Once a level is edited in Blender and exported, its `.blend` is the source: don't run its generator again (it would overwrite the `.glb`).
+**The three levels are built by scripts in Blender** (`tools/levels`):
+```
+blender --background --factory-startup --python tools/levels/build.py -- [test_field|meadow|training_area ...]
+```
+- **What it does:** paints the shared textures (`art/textures/*.png`), models the level from its script (`tools/levels/<id>.py`), checks that every warp, NPC and monster ground can be reached, saves `art/levels/<id>.blend` and exports `<id>.glb`. The `.level.ron` is only read. A level takes 30-60 seconds; with no level named it builds all three.
+- **One pixel size everywhere:** every texture has 32 px per unit, like the characters, and every face is mapped by its size in the world, so nothing is stretched or shrunk. The colours come from shared ramps (`paint.py`), and vertex colours add soft shading at the foot of things.
+- **The parts:** `textures.py` paints, `kit.py` models (houses, walls, towers, trees, stalls, bridges, the inn...), `ground.py` shapes and paints the ground as one picture per level (`art/textures/<id>_ground.png`), and `level.py` puts it together: `place`, `tree`, `grove`, `woods`, `lake`, `bridge`.
+- **Editing by hand:** open `art/levels/<id>.blend` and use the add-on. From then on the `.blend` is the source: don't build that level with the script again, it would replace both files.
+- **Tall things stand north of open ground:** the camera looks north, so `grove` never puts a tree where its crown would hang between the camera and a road.
+
+**What the game reads from names** (all optional, besides `floor_` and `col_`):
+
+| Name | Meaning |
+|---|---|
+| object `floor_*` | walkable ground; never fades |
+| object `cliff*`, `water*` | the land's rock and water; never fades either |
+| object `col_*` | blocks the cells under it; hidden |
+| material `sway_*` | waves in the wind; casts no shadow |
+| material `*_cut` | has see-through parts and is seen from both sides (leaf cards, banners) |
+| material `water*` | ripples; `waterfall*` runs down. Their textures are 128 px tall |
+| material `grass_tall` in its name | tall grass to hide in |
+
+An object made of several materials fades as one when it hides the player.
+
+(`tools/make_meadow_level.py` and `tools/make_training_area_level.py` wrote the first versions of those two levels. They're superseded and refuse to run, since they'd overwrite the new `.glb`.)
 
 ### 6.2a Ripped RO sheets (what the project uses now)
 1. Put the PNG in `assets/sprites/`. Frames can be packed irregularly on a transparent background.
@@ -604,25 +628,25 @@ Saving the `.level.ron`, its walkmap or its `.glb` rebuilds the level in place (
 
 ---
 
-## 7. The Test Field (48 × 48 flat level)
+## 7. The Test Field (64 × 64, a walled little town)
 
 ```
- ┌──────────────────────────────────────────────┐
- │  WOLF DEN (aggressive ×2)      SLIME MEADOW  │
- │   aggro / chase / player death  (passive ×6) │
- │                                 target/loot  │
- │                                              │
- │  OBSTACLE COURSE     ✦ SPAWN       OCCLUSION │
- │  crates, pillars,   + lamp post    TALL WALL │
- │  L-wall, 1-cell     (point light)  (camera   │
- │  corridor, diagonal                behind)   │
- │  gap (corner-cut test)                       │
- │                                              │
- │          TRAINING DUMMY + ITEM TEST PAD      │
- └──────────────────────────────────────────────┘
-   border walls on all sides (col_ volumes)
+ ┌───────────────────── cliffs and woods ─────────────────────┐
+ │  DEVILING DEN (aggressive ×2)              SLIME MEADOW    │
+ │   aggro / chase / player death             (passive ×6)    │
+ │                        TOWN HALL            target / loot  │
+ │        SMITHY                      HEALER'S                │
+ │                        fountain     HOUSE        SHOP      │
+ │  PRACTICE YARD         ✦ SPAWN                             │
+ │  crates, pillars,   round square,   stalls     EAST GATE → │ Meadow
+ │  1-cell corridor,   lamps, NPCs                            │
+ │  ruined walls                       vegetable garden       │
+ │  straw dummies            │         pond, well, cottage    │
+ │  ORCHARD                  │                                │
+ └────────────────────── SOUTH GATE ──────────────────────────┘
+                       Training Area
 ```
-Until a Blender model exists, M1 builds this layout **procedurally in code**: a plane plus boxes. The `.glb` loader replaces it in M8 without touching gameplay code.
+It started as a flat 48 × 48 field built in code. Since 2026-12-24 it's a Blender level like the others (`tools/levels/test_field.py`), with the same zones to test each system.
 
 ---
 
@@ -631,6 +655,14 @@ Until a Blender model exists, M1 builds this layout **procedurally in code**: a 
 Each milestone ends in a runnable build and has a clear "done when" check.
 
 **Status (2026-10-07):** M0 ✅ M1 ✅ M2 ✅ M3 ✅ M4 ✅ M5 ✅ M6 ✅ M7 ✅ M8 ✅ M9 ✅ M10 ✅ (raised floors; walk-under bridges deferred) M11 ✅ (co-op, tested with two copies on one PC) M12 ✅ (levels, stats, EXP, Novice skills) M13 ✅ (weapon types, combat stance) + Training Area level + frame pacing + interiors (keyboard and mouse verified; gamepad and D-pad are mapped but untested without a controller).
+- **The three levels, rebuilt (2026-12-24, `tools/levels`, §6.1):** new scenery and textures in the spirit of the classic Ragnarok Online maps, all original.
+  - **Test Field:** a walled town: a round cobbled square with a fountain, a town hall, a smithy, a healer's house, a shop and a cottage, market stalls, a garden, a pond, an orchard, a practice yard among ruins.
+  - **Meadow:** nearly four times as big (72 × 48). A road over a stream, a pond under a waterfall, a raised walkway from a hill to Sandra's plateau, the Ranger's camp, ruins with the Deviling.
+  - **Training Area:** the same layout. A river ravine with the sloping bridge, a castle gatehouse, statues along the castle road, a terrace with an old tower, a camp, an archery range, the weapon yard with a forge, and the Wayside Inn rebuilt inside and out.
+  - **Textures:** about 75, all 32 px per unit like the characters. They replace every texture the old levels had.
+  - **The game:** water moves, buildings fade as one when they hide the player, cliffs and ground never fade, and the default light comes from behind the camera's left shoulder with brighter shade. Names of people beyond the view are hidden. The code that built the first Test Field is gone (`level/test_field.rs`, `level/geometry.rs`).
+  - **Off-screen scenery is skipped:** Bevy can't tell what's off screen on the bent world, so every mesh of a level used to be drawn every frame. `world_curve::skip_unseen` checks where things are drawn: at the Training Area's south gate 1443 of 2153 meshes are kept, at the castle 510.
+  - **Frame times** (dev build, no vsync, 1600 × 900, Ryzen 7 5700X and RX 6700 XT; the old levels in the same build in brackets): Training Area south gate 15.7 ms (12.3), castle 12.2 ms (10.7), Meadow 11.2 ms (11.5), Test Field 13.7 ms. The processor is the limit, not the graphics card. At the south gate the slowest 1% of frames take 18 ms, so a frame can be missed at 60 Hz. What has sunk behind the horizon is still drawn there: skipping it is the next thing to try.
 - **Blender level editor (2026-10-18, `tools/blender/ro_level_tools`, §6.1):** a Blender add-on places the gameplay on the scenery (spawners, NPCs as their sprites, warps, lamps, interiors, the player spawn) and exports the `.glb` and `.level.ron`; Play starts the game at the 3D cursor (`--at x,z`) and a running game rebuilds the level on every export. Round-trip tested on all three levels (same walk-grid bake, same look, comments kept). Hot reload fixed for reloaded `.glb`s (stale curved-material and mesh copies).
 - **Combat feel (2026-10-17, `combat/juice.rs`):**
   - **Swings always land:** a swing that has started now resolves as a hit or a miss at its hit frame, wherever the target has got to (as in RO). Before, a target that stepped out of reach just shrugged it off with nothing shown. Covered by a test.
@@ -703,7 +735,7 @@ Each milestone ends in a runnable build and has a clear "done when" check.
     - **What uses it:** monster spawning, wandering, chasing, F4 debug spawns, and the movement of anything marked `StaysOutdoors` (every monster).
     - **Chasing:** a monster whose target ducks into a building gives up and walks home.
     - **Verified:** five monsters spawned at the inn door never went in, and F4 pressed inside spawned none.
-- **Training Area (2026-10-08):** a third level (`levels/training_area/`), after RO's training ground. `tools/make_training_area_level.py` writes its `.glb`.
+- **Training Area (2026-10-08):** a third level (`levels/training_area/`), after RO's training ground. `tools/levels/training_area.py` builds it (since 2026-12-24; the notes below describe the first version, whose layout it keeps).
   - **Scale (2026-10-11):** the map was built at half the characters' scale: walls shorter than a character, trees one character tall. It is now laid out at 40 × 68 and built twice as big (`S = 2` in the generator), so the world is 80 × 136 cells. Trees are 2–3 characters tall, the gate towers and inn walls rise well above the player, the road and bridge are 6 cells wide, and the plateau cliff is 3 units high. Textures keep 32 px per unit. Grass is only 1.3× bigger, with twice the tufts. Walls keep one-cell collision, and lamps got 4× the intensity and twice the range.
   - **Layout (design units; ×2 in the world):** a walled meadow to the south (gate, warp back to the Test Field), a river ravine across the middle that only the sloping plank bridge crosses (0 → 1.5 in 0.3 steps), and a plateau to the north with a castle gatehouse (round towers, a keep, warp on to the Meadow). Forest of pines and autumn trees down both sides, two hills, boulders, bushes.
   - **Content:** Drops on both banks, a Deviling on the plateau, an Instructor NPC at the south gate. The Test Field (cell 0, 20), the Meadow (east end) and the Warp Agent link to it.
@@ -798,12 +830,12 @@ Each milestone ends in a runnable build and has a clear "done when" check.
   - **Chasing:** monsters chase until the player is more than 14 cells from *them*, not from their spawn point. Then they walk home.
   - **Test tooling:** scripted `--walk` durations count game time (1/60 s), not frames, so routes repeat exactly.
 - **M9 (world polish):**
-  - Occluder fading: meshes between the camera and the player's feet, middle or head fade to 40% (0.2 s) and come back afterwards. Flat meshes are ignored. Each faded mesh gets its own see-through material copy while fading.
+  - Occluder fading: meshes between the camera and the player's feet, middle or head fade to 40% (0.2 s) and come back afterwards. Several objects in a row (a roof, a wall and a tree) share the 40%, so the player shows as well through all of them as through one. Flat meshes are ignored. Each faded mesh gets its own see-through material copy while fading.
   - NPCs from a level's `npcs` list (name, body/head sprites, hairstyle, cell, facing, dialogue id). Click one to walk over and talk, or press Interact (F / pad X) within 2.5 cells; Interact loots when nobody is near.
   - RO-style dialogue (`assets/npcs/<id>.dialogue.ron`): nodes with lines, `Next` / `Menu` / `End`, and effects `Heal`, `Give(item, qty)`, `Warp(level, cell)` (later `Learn(skill)` and `Equip(weapon)`: give the weapon if the player has none and put it in hand). Enter / Space / pad A confirm, up/down choose, Esc / pad B close. Movement, attacks and looting wait while a conversation is open. The two face each other; the NPC turns back afterwards.
   - Test Field: Guide, Healer and Warp Agent. Meadow: a Ranger who gives a Jellopy. `--validate` checks dialogue links, items, warp levels and NPC placement.
 - **M8:**
-  - Levels are `.level.ron` files (§6.1): a Blender `.glb` or a builtin level, the grid, the player spawn, spawners, warps and lamps. The Test Field's spawners moved out of code into `levels/test_field/test_field.level.ron`.
+  - Levels are `.level.ron` files (§6.1): a Blender `.glb`, the grid, the player spawn, spawners, warps and lamps. The Test Field's spawners moved out of code into `levels/test_field/test_field.level.ron`.
   - `col_*` boxes (any rotation) are baked into the walk grid and hidden; a `walkmap.png` can replace them.
   - A second level, the Meadow (`levels/meadow/`), loaded from a `.glb`. RO-style warp portals link the two levels behind a fade; F11 cycles levels; `--level` starts in one; saving a level's files rebuilds it.
   - Monsters and ground items belong to their level and are cleared when it is left.

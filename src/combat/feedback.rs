@@ -46,6 +46,8 @@ const BAR_WIDTH: f32 = 44.0;
 /// Monsters further than this from the player (cells) show no name, unless the mouse is over
 /// them or they're the target: a field full of names is noise.
 const MONSTER_NAME_RANGE: f32 = 10.0;
+/// How far away everyone else's are (cells): beyond the view, where the bent ground hides them.
+const NAME_RANGE: f32 = 36.0;
 const LABEL_WIDTH: f32 = 200.0;
 
 /// Glyphs in `ui/damage_font.png`: (x, width) of 0–9, then K and M; all 48 px tall at y = 2.
@@ -655,8 +657,12 @@ fn sync_name_labels(
             commands.entity(label_entity).despawn();
             continue;
         };
-        let far = monsters.contains(label.owner)
-            && player_at.is_some_and(|p| p.xz().distance(transform.translation.xz()) > MONSTER_NAME_RANGE)
+        let range = if monsters.contains(label.owner) {
+            MONSTER_NAME_RANGE
+        } else {
+            NAME_RANGE
+        };
+        let far = player_at.is_some_and(|p| p.xz().distance(transform.translation.xz()) > range)
             && hovered.0 != Some(label.owner)
             && target != Some(label.owner);
         let display = if shrouded || far { Display::None } else { Display::Flex };

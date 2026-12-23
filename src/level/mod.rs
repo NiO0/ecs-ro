@@ -1,6 +1,5 @@
 //! Levels (PLAN.md §6.1, M8). A level is a `.level.ron` file: its look comes from a Blender
-//! `.glb` (with `col_*` boxes baked into the walk grid) or from a level built in code, plus
-//! spawners, warps and lamps. Levels load at startup (`--level <path>` picks one, `--at x,z` the
+//! `.glb` (with `col_*` boxes baked into the walk grid), plus spawners, warps and lamps. Levels load at startup (`--level <path>` picks one, `--at x,z` the
 //! cell to start on), switch through warps behind a short fade, cycle with F11, and rebuild when
 //! their files change (as the Blender add-on, tools/blender, exports them).
 //!
@@ -9,9 +8,7 @@
 
 pub mod bake;
 pub mod def;
-pub mod geometry;
 pub mod ground;
-pub mod test_field;
 pub mod textures;
 pub mod walk_grid;
 
@@ -25,7 +22,7 @@ use bevy::{
 };
 
 use crate::args;
-use crate::look::Sun;
+use crate::look::{Lamp, Sun};
 use crate::mobs::Spawner;
 use crate::movement::SimPosition;
 use crate::player::Player;
@@ -242,9 +239,9 @@ fn hot_reload(
         gltf_events.clear();
         return;
     };
-    let gltf = levels.get(&shown).and_then(|l| match &l.source {
-        LevelSource::Gltf(h) => Some(h.id()),
-        LevelSource::Builtin(_) => None,
+    let gltf = levels.get(&shown).map(|l| {
+        let LevelSource::Gltf(h) = &l.source;
+        h.id()
     });
     let level_changed = level_events
         .read()
@@ -279,8 +276,6 @@ fn build_pending_level(
     gltf_nodes: Res<Assets<GltfNode>>,
     gltf_meshes: Res<Assets<GltfMesh>>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-    mut images: ResMut<Assets<Image>>,
     warp_assets: Res<WarpAssets>,
     shadow: Res<crate::sprite3d::BlobShadowAssets>,
     scoped: Query<Entity, With<LevelScoped>>,
@@ -333,36 +328,26 @@ fn build_pending_level(
         ChildOf(root),
     ));
 
-    match &level.source {
-        LevelSource::Builtin(name) => match name.as_str() {
-            "test_field" => {
-                test_field::build(&mut commands, root, &mut grid, &mut meshes, &mut materials, &mut images);
-                commands.insert_resource(test_field::ground_map(&grid));
+    let LevelSource::Gltf(source) = &level.source;
+    if let Some(gltf) = gltfs.get(source) {
+        match gltf.default_scene.clone().or_else(|| gltf.scenes.first().cloned()) {
+            Some(scene) => {
+                commands.spawn((Name::new("Level Scene"), WorldAssetRoot(scene), ChildOf(root)));
             }
-            other => error!("Unknown builtin level {other:?}"),
-        },
-        LevelSource::Gltf(handle) => {
-            if let Some(gltf) = gltfs.get(handle) {
-                match gltf.default_scene.clone().or_else(|| gltf.scenes.first().cloned()) {
-                    Some(scene) => {
-                        commands.spawn((Name::new("Level Scene"), WorldAssetRoot(scene), ChildOf(root)));
-                    }
-                    None => error!("{}: the glTF has no scene", pending.path),
-                }
-                // Floors first: colliders only block the floor they stand on.
-                let floors = bake::floor_triangles(gltf, &gltf_nodes, &gltf_meshes, &meshes);
-                bake::bake_heights(&mut grid, &floors);
-                commands.insert_resource(ground::bake_gltf(gltf, &gltf_nodes, &gltf_meshes, &meshes, &grid));
-                if level.walkmap.is_none() {
-                    let boxes = bake::collision_boxes(gltf, &gltf_nodes, &gltf_meshes, &meshes);
-                    bake::bake_boxes(&mut grid, &boxes);
-                    info!(
-                        "Baked {} floor triangles and {} col_ boxes into the walk grid",
-                        floors.len(),
-                        boxes.len()
-                    );
-                }
-            }
+            None => error!("{}: the glTF has no scene", pending.path),
+        }
+        // Floors first: colliders only block the floor they stand on.
+        let floors = bake::floor_triangles(gltf, &gltf_nodes, &gltf_meshes, &meshes);
+        bake::bake_heights(&mut grid, &floors);
+        commands.insert_resource(ground::bake_gltf(gltf, &gltf_nodes, &gltf_meshes, &meshes, &grid));
+        if level.walkmap.is_none() {
+            let boxes = bake::collision_boxes(gltf, &gltf_nodes, &gltf_meshes, &meshes);
+            bake::bake_boxes(&mut grid, &boxes);
+            info!(
+                "Baked {} floor triangles and {} col_ boxes into the walk grid",
+                floors.len(),
+                boxes.len()
+            );
         }
     }
     if let Some(walkmap) = &level.walkmap {
@@ -372,6 +357,7 @@ fn build_pending_level(
     for lamp in &level.lamps {
         commands.spawn((
             Name::new("Lamp"),
+            Lamp { shadows: lamp.shadows },
             PointLight {
                 color: lamp.color,
                 intensity: lamp.intensity,

@@ -270,8 +270,6 @@ def apply_level(context, level: dict) -> None:
     should be in the scene already so the markers stand on its floors)."""
     s = context.scene.ro_level
     s.level_name = level["name"]
-    kind, source = level["source"]
-    s.builtin = source if kind == "Builtin" else ""
     s.grid_min = level["grid"]["min"]
     s.grid_size = level["grid"]["size"]
     s.max_step = level["max_step"]
@@ -332,7 +330,7 @@ def collect_level(context) -> tuple[dict, list[str]]:
     level: dict = json.loads(s.notes) if s.notes else {}
     level.update(
         name=s.level_name or s.level_id,
-        source=("Builtin", s.builtin) if s.builtin else ("Gltf", f"{s.level_id}.glb"),
+        source=("Gltf", f"{s.level_id}.glb"),
         grid={"min": tuple(s.grid_min), "size": tuple(s.grid_size)},
         max_step=s.max_step,
         walkmap=s.walkmap or None,
@@ -459,7 +457,7 @@ def export_glb(context, target: Path) -> bool:
 
 
 def export_level(context) -> tuple[list[str], list[str]]:
-    """Writes the level's `.glb` (unless its scenery is built in code) and `.level.ron`. Returns
+    """Writes the level's `.glb` and `.level.ron`. Returns
     what was written and the problems found."""
     s = context.scene.ro_level
     folder = level_folder(context)
@@ -470,7 +468,7 @@ def export_level(context) -> tuple[list[str], list[str]]:
     written = []
     # The scenery first: the game rebuilds when the level file changes, and should find the
     # new glb by then.
-    if not s.builtin and export_glb(context, folder / f"{s.level_id}.glb"):
+    if export_glb(context, folder / f"{s.level_id}.glb"):
         written.append(f"{s.level_id}.glb")
     if level_io.write(folder / f"{s.level_id}.level.ron", level):
         written.append(f"{s.level_id}.level.ron")
