@@ -157,7 +157,8 @@ Gameplay runs in `FixedUpdate` (64 Hz) and presentation runs in `Update`. If mov
   - X and Z are resolved separately, so the player **slides along walls**.
   - Units don't collide with each other, as in RO.
 - **Speed:** default 6 cells/s. RO's default is 150 ms per cell, about 6.7 cells/s.
-- **Cancelling:** stick input cancels `Chasing`, `Attacking` and `PickingUp`, as moving does in RO. The target stays selected.
+- **Cancelling:** stick input cancels `Chasing`, `Attacking`, `PickingUp` and click-walks, as moving does in RO. The target stays selected.
+- **Point and click (RO style):** left-clicking the ground walks there along an A* path; holding the button follows the cursor.
 
 ### 5.2 Sprite direction resolver
 - Visual direction = `quantize8(facing_angle − camera_yaw)`, in this order: `S, SW, W, NW, N, NE, E, SE`.
@@ -222,7 +223,7 @@ Gameplay runs in `FixedUpdate` (64 Hz) and presentation runs in `Update`. If mov
 Idle ──timer──► Wander (random walkable cell within home radius) ──arrived──► Idle
   │ aggressive & player within 9 cells   │ passive & got hit
   └──────────────► Chase ◄───────────────┘
-                     │ in range             │ target > 15 cells from home or dead
+                     │ in range             │ target > 14 cells from the monster, or dead
                      ▼                      ▼
                    Attack ──out of range──► Chase        Return ──► Idle
 ```
@@ -254,38 +255,266 @@ Debug gizmos draw each mob's path, its aggro radius and its current state above 
 | F6 | Toggle post-processing (A/B compare and performance check) |
 | F7 | Freeze AI / time scale ×0.25 for inspecting animations |
 | F8 | Drop-rate tester: simulate 1000 kills and print item counts |
+| F (pad X) | Interact: talk to a nearby NPC, else pick up the nearest item |
+| F9 / F10 | Sprite location editor: place the head / weapon on every body frame |
+| F11 | Go to the next level in `assets/levels` |
 
 The **Training Dummy** has infinite HP and shows live DPS and hits per second. It is used to verify the ASPD and damage formulas.
+
+### 5.9 Elevation and bridges (design for M10)
+RO stores one height per cell corner plus a walk type (its GAT), and has no walk-under bridges. This design starts the same way, then adds multiple floors for real bridges.
+
+**1. Floors and heights**
+- Each cell gets a **floor**: a height (the four corner heights, so ramps are smooth) and a type (walkable, blocked, water).
+- The simulation stays 2D: `SimPosition` is still `(x, z)`. Height is looked up from the floor, so collision, A* and AI code barely change.
+- **Where heights come from:**
+  - from Blender, by casting rays straight down onto meshes named **`floor_*`** (ground, ramps, stairs, bridge decks) at each cell corner;
+  - or from a `heightmap.png` (one pixel per corner, grey = height), like the walkmap.
+
+  Only `floor_*` meshes count, so tree tops and roofs never become floors.
+- **Step rule:** moving to a neighbouring cell is allowed only if the height difference is at most `max_step` (about 0.6 units; set per level). Ramps and stairs therefore work, and cliffs block, straight from the geometry with no extra collision boxes. A* uses the same rule, with a small extra cost for climbing.
+- **Everything follows the floor:**
+  - units, sprites and blob shadows;
+  - target and aim rings, warp portals;
+  - drops (landing height), NPCs, spawn points;
+  - the camera's focus;
+  - `col_` boxes, which block a floor only when they overlap its height span.
+
+  Ranges and the targeting cone stay 2D, like RO.
+
+**2. Several floors per cell (walk over and under)**
+- A cell holds a short list of floors instead of one. Each entry has a height, a type and the headroom above it. Example: a stream bed at height 0 and a bridge deck at height 3 in the same cell.
+- **Which floor a unit is on:** it keeps a floor index. Stepping into a neighbouring cell picks the floor in that cell within `max_step` of the current height. So you stay on the deck while crossing a bridge, and walk under it on the ground. Bridge ends join the ground the same way.
+- **Pathfinding** searches `(cell, floor)` states.
+- **Baking:** the downward rays collect every `floor_*` hit per cell. A surface counts as a floor only if there are about 2.5 units of headroom above it.
+- **Drawing:** a deck hiding a player walking underneath fades out (M9 occluder fading).
+- The data starts as "one floor per cell", so part 1 ships first and part 2 extends it without breaking levels.
+
+### 5.10 Co-op multiplayer (M11)
+The model is the one gacha games like Genshin use: everyone plays in their own world, and can open it to friends. One player **hosts**; up to seven **guests** connect straight to the host's game. No server sits in between. In networking terms it is a *listen server*: peer-to-peer from the players' point of view, with the host's game in charge.
+
+**Who decides what**
+| | Host's game | Guest's game |
+|---|---|---|
+| Monsters (AI, HP, death) | runs them | shows them as puppets |
+| Hit rolls | rolls every hit | its swing reaching the hit frame asks the host to roll |
+| Drops | rolls them; they always land on the ground in co-op | shows them; a pickup asks the host, and the first to ask gets the item |
+| Level | picks it; the party moves together | a warp or NPC asks the host to take the party there |
+| Own character | moves it | moves it, reports it ~20×/s, keeps its own HP |
+
+**Messages** (`net/protocol.rs`), each a postcard frame over TCP (`net/transport.rs`):
+- **Guest → host:** `Hello`, `State`, `Hit`, `Pickup`, `Travel`.
+- **Host → guests:** `Welcome` (member number, level, members, then every monster and item), `Refused`, `Joined` / `Left`, `Players` and `Mobs` (~20×/s), `MobSpawned` / `MobDied` / `Gone`, `Damage`, `ItemDropped` / `ItemGranted`, `Level`.
+
+**How it fits the ECS**
+- `NetRole` (Offline / Host / Guest) is the switch. `has_authority` (offline or hosting) gates the AI, the spawners and the drop rolls. A guest's `resolve_swings` writes `SwingLanded` instead of rolling.
+- Monsters and ground items get a `NetId` from the host, the same number everywhere.
+- Other players' characters are `RemotePlayer` puppets with the player's look. On the host they are real targets: monsters chase and hit them, and their swings arrive as a `Swing` that lands at once, so every combat rule applies unchanged.
+- A `Puppet` moves towards the last reported position, carried on along the reported velocity, and jumps when more than 3 cells off. Animations travel as an index plus a swing counter, so back-to-back attacks replay.
+
+**Connecting:** on the same network, use the host PC's address (shown in the P window). Over the internet, use a VPN like Tailscale or ZeroTier, or forward TCP port 7777 on the host's router.
+
+**Known limits:** TCP only, so a lost packet delays the following ones. Players are trusted (positions and HP aren't checked). Auto-loot pauses in co-op. There is no relay or NAT punching yet.
+
+### 5.12 Weapon types and combat stance (M13)
+- **Weapons are items** with a `weapon: Some((kind, atk, sprite, row))` section (see `items/knife.item.ron`).
+  - Double-click one in the bag (I) to equip it, and the equipped one (marked "E") to put it away.
+  - New characters start with a Knife.
+  - The Blacksmith in the Test Field hands out a Sword, a Rod and a Bow.
+  - `--weapon <id>` starts a capture with one in hand.
+- **Weapon kinds** (`combat::formulas::WeaponKind`, RO pre-renewal):
+
+  | Kind | Base ASPD | vs Small / Medium / Large | Range | ATK from |
+  |---|---|---|---|---|
+  | Bare hands | 150 | 100 / 100 / 100% | melee | STR |
+  | Dagger | 148 | 100 / 75 / 50% | melee | STR |
+  | One-handed sword | 143 | 75 / 100 / 75% | melee | STR |
+  | Rod | 140 | 100 / 100 / 100% | melee | STR |
+  | Bow | 143 | 100 / 100 / 75% | 5 cells | DEX |
+
+  - Monsters have a `size` in their `.mob.ron` (Drops are small, Devilings medium).
+  - A bow's arrow flies to the target; the hit lands when it arrives.
+  - In RO, Novices can't use bows (Archers only). It's allowed here until job changes exist.
+- **Looks:**
+  - Each kind has its own body attack animation (`attack`, `attack_sword`, `attack_rod`, `attack_bow`).
+  - So each has its own weapon placement in the body's `.weapons.ron`. They start as copies of the dagger's; fine-tune them with F10 while holding that weapon, picking the matching animation.
+  - The new sheets (swords, rods, bows) were sliced with `tools/sprite_slicer.py --drop-ink`, which drops the text labels. The inventory icons are cut from them by `tools/make_weapon_icons.py`.
+- **Weapon looks:** a weapon item can carry `look: Some((body, head))`, a body and head worn while it is in hand. The character's own look (`BaseLook`) comes back when it's put away.
+  - The bow uses this to make its holder an archer: the male Archer body and male heads. The bow images (male row 1 of `archer_bows`) were drawn for that body's bow-drawing attack.
+  - In the archer body's sheet, the draw is `attack_bow` (6 frames, the arrow leaves on frame 4); there's also a punch, stance, sit, hurt and death.
+  - The bow's placement (`archer_male_body.weapons.ron`) and the head's on leaning frames (`.heads.ron`) were seeded from the pixels: the leading fist, and the top of the torso. Fine-tune them with F10 and F9 while holding the bow.
+  - The male Bow row's upright bows are drawn in two halves; `archer Bows.slice.json` merges them.
+  - A female Archer sheet would only need its own body file and `look` in `items/bow.item.ron` (back to `female_heads` and bow row 0).
+  - Party members holding a bow look like archers to everyone.
+- **Combat stance:** fighting puts the player in "stance": engaged, swinging, hitting or being hit. It lasts 5 s (`STANCE_SECS`) after the last of those, then the rest pose relaxes to idle. Party members' stances show through their animation reports.
+- **Co-op:**
+  - Guests send their combat numbers and weapon (`ToHost::Gear`), so the host rolls their hits with the right weapon and reach.
+  - The host shares everyone's weapon (`ToGuest::Gear`), so each player sees the others' weapons.
+  - Network protocol version 3.
+
+### 5.11 Levels, stats, EXP and Novice skills (M12)
+Everything follows RO pre-renewal.
+
+- **EXP:**
+  - A monster's `.mob.ron` gives `exp: (base, job)`.
+  - Each attacker gets EXP in proportion to the damage they did. With several attackers, each share gets +10% per extra attacker (up to +50%), and anyone who did damage gets at least 1.
+  - In co-op the host splits it and sends each guest their share (`ToGuest::Exp`).
+- **Levels (`progression/tables.rs`):**
+  - RO's base table runs up to level 99; the Novice job table runs up to job level 10.
+  - One kill gives at most one level of each kind; the excess stops one point short of the next level.
+  - A base level restores HP and SP and gives `floor((level−1)/5)+3` status points. A job level gives one skill point.
+  - A level-up shows golden rings, a light flash and a "Level Up!" banner. Party members see each other's level-ups.
+- **Stats:**
+  - New characters start with 48 status points.
+  - Raising a stat now at `x` costs `floor((x−1)/10)+2` points, up to 99. Spend them in the status window (C).
+  - The base level is `Stats::level`, so every combat formula already used it.
+  - **SP:** `(10 + level)·(1 + INT/100)`. It regenerates every 8 s by 1 + MaxSP/100 + INT/6.
+- **Skills (`skills/`):**
+  - **Basic Skill** (9 levels, skill points): level 3 lets you sit (Insert / X / pad L3), which doubles HP and SP regeneration. Moving, attacking, looting or talking stands you up.
+  - **First Aid** (taught by the Healer, 3 SP): heals 5 HP (green number).
+  - **Play Dead** (taught by the Guide, 5 SP): lie still. Monsters drop the chase and can't hit you, and you can't move. Use it again to get up. In co-op it counts as "dead" for the host's monsters.
+  - Quest skills come from a new dialogue effect, `Learn("skill_id")`, which `--validate` checks.
+- **UI (`ui_style.rs` look):**
+  - Info box (top left): name, job, HP, SP, base and job level with EXP %.
+  - Status window (C): stats with [+] and cost, ATK / DEF / HIT / FLEE / CRIT / ASPD, status points.
+  - Skill window (K): levels, how to learn each skill, [+] and Use.
+  - Hotbar (bottom right, keys 1–9 or click): learned active skills fill it automatically.
+
+### 5.13 First classes and their skills (M15)
+RO pre-renewal's six first classes, simplified where the game lacks a system (no elements, no zeny, no carts).
+
+- **Classes (`progression/tables.rs`, `Job`):**
+  - Each class has RO's HP growth (`HP_JOB_A`: Swordman 0.7 … Mage 0.3), SP per level (Mage 6, Acolyte 5, others 2), the first-class job table up to job level 50, and the weapons it may hold (`Job::can_use`; Novices may try anything).
+  - **Max HP** `= (35 + 5·L + Σ_{2..L} round(factor·level))·(1 + VIT/100)`; **max SP** `= (10 + sp_per_level·L)·(1 + INT/100)`; **MATK** `= INT + (INT/7)²` to `INT + (INT/5)²`, plus a rod's ATK.
+  - **Changing class:** a Novice at job level 10 with Basic Skill 9 talks to the **Job Master** (Training Area, just west of the spawn; dialogue effect `ChangeJob("mage", "not_ready")`). Job level goes back to 1; a weapon the class can't hold is put away.
+  - **Class trial:** the Job Master also lends any class at job level 40, with 39 skill points and its weapon (`TryJob`). Switching again forgets the last class's skills. It is there for testing.
+  - **Looks:** Mages and Swordmen wear their own body sheets (`mage_female_body`, `swordman_female_body`); the others keep the Novice's until they have sprites. A bow's archer look still wins. Party members see each other's class (`Gear` carries `job`).
+- **Skills (`skills/defs.rs`):** 27 in all; each class has 4–5.
+  - Swordman: Sword Mastery, Increase HP Recovery, Bash, Magnum Break (needs Bash 5).
+  - Mage: Increase SP Recovery, Fire Bolt, Cold Bolt, Lightning Bolt, Napalm Beat.
+  - Archer: Owl's Eye, Vulture's Eye (needs Owl's Eye 3), Double Strafe, Arrow Shower (needs Double Strafe 5).
+  - Acolyte: Heal, Divine Protection, Blessing (needs Divine Protection 5), Increase AGI (needs Heal 3).
+  - Merchant: Enlarge Weight Limit, Mammonite, Loud Exclamation.
+  - Thief: Double Attack, Improve Dodge, Steal, Envenom.
+  - Each skill's SP, cast time, after-cast delay, range, area, power and hit count by level are methods on `SkillId`, so the window, the tooltip and the engine read the same numbers.
+- **Using a skill (`skills/cast.rs`):**
+  1. Checks: learned, active, SP, the after-cast delay, a bow for the Archer's. The target is the current one, else the nearest monster ahead, else the nearest in range. Out of range, the character walks up first.
+  2. **Casting:** the cast time counts down with a magic circle underfoot, a bar over the head, and the "cast" pose if the body sheet has one. Moving, a new order or any HP lost breaks it off.
+  3. **Going off:** SP is spent and the after-cast delay starts. Self skills act at once: heals, buffs, Play Dead. A blow or a spell becomes one strike per hit, timed to its effect (an arrow's flight, each bolt falling). A blow used mid-fight goes back to attacking.
+  4. **Rolling (on the authority):** magic always hits for MATK × power. A blow rolls to hit with ATK × power and never crits; Bash gets +5 HIT per level, Envenom adds 15 per level. Area skills hit every monster in the blast. Steal has a 10% + 6%/level chance at one of the monster's drops, once per monster.
+  - **Buffs (`skills/buffs.rs`):** Blessing, Increase AGI (also 25% faster walking) and Loud Exclamation raise stats for a while. Passives change the fight numbers each step: Sword Mastery, Vulture's Eye, Improve Dodge, Divine Protection, Double Attack (dagger swings may strike twice), Owl's Eye. Enlarge Weight Limit raises the carry limit; Increase HP / SP Recovery add to each regeneration tick.
+  - **Co-op:** a guest's strikes go to the host to roll (`ToHost::Strike`); everyone sees everyone's skills go off (`Cast`), and stolen items reach the guest's bag. Protocol version 4.
+- **UI and feel:**
+  - **Skill window (K):** the Novice's skills and the class's, each with its icon, level, cost now and what raising it needs ("Needs Bash 5."); [+] and Use. It is rebuilt when the class changes.
+  - **Hotbar:** icons. Drag a skill from the window onto a slot, between slots to swap, off the bar (or right-click) to clear. A slot darkens while the delay runs and greys out without the SP.
+  - **Tooltips** over any skill or buff icon: SP, cast time, delay, area and the description. **Buff bar** beside the info box with the time left. **Status window:** "+N" in green for what buffs and passives add, and MATK.
+  - **Effects (`skills/fx.rs`):** falling fire bolts and icicles, lightning columns, blasts, rising rings for heals and buffs, and the skill's name shouted over the caster ("Bash!!"). **Sounds:** casting, each bolt, Bash, Magnum Break, buffs, Steal, and a refusal (`tools/make_audio.py`, made after the old sounds so those stay the same). **Icons:** `tools/make_skill_icons.py`.
+- **Dev flags:** `--job mage`, `--job-level 30`, `--base-level 40`, `--stats 1,1,1,40,30,1` (STR, AGI, VIT, INT, DEX, LUK), `--learn all` (or `--learn fire_bolt:10,heal`).
+
+### 5.14 The DualSense (M16)
+The pad's buttons and sticks come through Bevy's gamepad input (gilrs sees it as "PS5 Controller"). Everything else the controller can do, the game drives itself (`dualsense/`), on two background threads that find it again after it's unplugged.
+
+- **Controls (`input.rs`):**
+  - Left stick moves, right stick aims, L1/R1 cycle targets.
+  - Cross attacks, Circle clears, Square talks and loots, Triangle opens the bag.
+  - The D-pad turns the camera (left / right) and zooms it (up / down); in a conversation it picks a reply.
+  - **Cross hotbar:** hold L2 and press the D-pad (up, right, down, left) for skills 1–4, or the face buttons (Triangle, Circle, Cross, Square) for 5–8; R2 + Triangle is 9. The longer chord wins, so L2 + Cross doesn't also attack.
+  - Options opens the skills, Create the status; L3 sits, R3 toggles auto-loot.
+  - **Prompts:** the game knows a Sony pad from its vendor id (`PadStyle`) and whether the pad or the keyboard was used last (`LastInput`). The help line, the dialogue hints and the hotbar name the right buttons; with the pad in hand, each hotbar slot shows its button pair as glyphs (`tools/make_pad_glyphs.py`) and lights up while L2 is held.
+- **Ground and surroundings (`level/ground.rs`):** baked with the level from its surfaces' material names.
+  - Each cell's ground is the highest near-flat surface just above its floor: grass, dirt, stone, wood, cloth (rugs and mats) or water.
+  - Also per cell: how thick the tall grass is (`sway_grass_*` blades) and how much tree crown is overhead (leaf and pine materials, `*crown*` nodes).
+  - Where the water and the fires are.
+  - The Test Field builds its map from its ground patches and trees.
+- **HD haptics (USB):** the controller's audio device has four channels; the last two drive the actuators, so effects are low-frequency waveforms (`dualsense/haptics.rs`, made in code at 48 kHz).
+  - **Footsteps:** one every 2 cells walked, on alternating sides, in the ground's own feel: soft grass, dull dirt, a sharp click on stone, a hollow knock on wood, barely anything on a rug.
+  - **Tall grass:** a rustling texture under the palms while wading, as strong as the grass is thick and the walk is fast.
+  - **New target:** a faint 12 ms tick, louder on the side of the screen the target is on.
+  - **Combat:** a thud when hit (heavier for bigger blows), a tap when landing a blow (two for a crit), a buzz as a skill goes off, a swell on a level up.
+- **Speaker (USB):** the first two channels, with sounds from `tools/make_audio.py controller`.
+  - A stream nearby, louder as you get close.
+  - A fire's crackle: the inn's hearth and candles.
+  - Birdsong every few seconds outdoors, louder under trees.
+  - A gust of wind now and then, quieter under trees.
+  - Leaves overhead under the canopy.
+  - Tall grass swishing past.
+- **Lightbar and LEDs:** the lightbar shows HP (green, yellow at half, red, pulsing under a quarter, dim when fallen) and glows gold on a level up. The middle player LED is lit. Closing the game hands back a calm blue.
+- **Bluetooth:** no audio device, so the haptics fall back to the classic rumble (light motor for short effects, heavy for long ones).
+- **Settings:** F3 → Controller has the connection status, Haptics and Speaker volumes, and the lightbar switch. `--mute` silences the speaker; `--pad-prompts` shows the pad's prompts in scripted captures.
+
 
 ---
 
 ## 6. Content pipeline
 
-### 6.1 Adding a level model
-1. **Model in Blender.** 1 m = 1 cell. Textures are 32 px per metre, and image interpolation is set to **Closest** so the export uses nearest filtering.
-2. **Collision.** Add simple boxes named `col_<anything>` wherever the player must not walk. They are baked into the walk grid and hidden in game. Visual meshes can be any shape.
-3. **Export** as **glTF Binary (.glb)** to `assets/levels/<name>/<name>.glb`.
-4. **Write `<name>.level.ron`** for gameplay data, such as spawns and lighting:
-   ```ron
-   (
-     name: "Test Field",
-     scene: "test_field.glb#Scene0",
-     grid: (width: 48, height: 48, cell_size: 1.0, origin: (-24.0, -24.0)),
-     walkmap: None,                       // or Some("walkmap.png")
-     sun: (direction: (-0.5, -1.0, -0.3), illuminance: 8000.0, color: (1.0, 0.95, 0.85)),
-     ambient: (color: (0.6, 0.65, 0.8), brightness: 300.0),
-     post: (dof: true, bloom: 0.15, fog: Some((start: 30.0, end: 80.0))),
-     player_spawn: (0, 0),
-     spawners: [
-       (mob: "slime", count: 6, center: (10, 10),  radius: 6, respawn_secs: 5.0),
-       (mob: "wolf",  count: 2, center: (-10, 12), radius: 5, respawn_secs: 10.0),
-       (mob: "dummy", count: 1, center: (0, -6),   radius: 0, respawn_secs: 1.0),
-     ],
-   )
-   ```
-5. **Run the game.** Saving the `.glb` or `.ron` hot-reloads the level.
+### 6.1 Adding a level
+A level is a folder `assets/levels/<name>/` with a `<name>.level.ron` and, usually, a `<name>.glb` from Blender. No code changes are needed: walk into a warp that points at it, press **F11** to cycle through every level, or start with `cargo dev -- --level levels/<name>/<name>.level.ron` (add `--at x,z` to start on a given cell).
 
-*Later:* place spawners and lights as Blender empties with custom properties (read through `GltfExtras`), or adopt the **Skein** Blender↔Bevy add-on.
+**Blender is the level editor** (`tools/blender/ro_level_tools`, the *RO Level Tools* add-on, Blender 4.2+; installed by linking that folder into Blender's `extensions/user_default/`, so it updates with the repo). Its tab is in the 3D view's sidebar (**N > RO Level**):
+- **Open Level** brings an existing level into a new scene: its `.glb` as the scenery, its `.level.ron` as markers (comments included). **New Level** starts one with a grass floor and a player spawn. Keep one level per `.blend`, saved as `art/levels/<id>.blend` (**Save to art/levels**); levels opened into the same file get `.001` name suffixes (harmless).
+- **Place** puts markers on the cell under the 3D cursor: the player spawn, monster spawners and NPCs (shown as their sprites, facing their way, heads and hair included), warps, lamps (point lights: watts × 683 = lumens) and interiors (wire boxes: footprint = the room's cells, height = how high it's lit; **Cut Away Selected** adds the walls and roof that fade inside). The overlay draws the walk grid's edge, each spawner's area, warp and NPC cells, facings and lamp ranges, with labels.
+- **Selected** edits the active marker's settings (with drop-downs of the monsters, sprites, dialogues, levels and music in `assets/`), or says what the game reads a mesh as (floor, collision, tall grass, ground type, sway, cut-away) with buttons to mark it **Floor** / **Collision**, and **Grass Sway** (a `sway_` material and the Sway UV map: each vertex's height above its blade's base). **Tools > Pixel-Sharp Textures** sets every image to Closest.
+- **Export Level** writes `assets/levels/<id>/<id>.glb` (renderable objects only: markers are hidden from rendering) and `<id>.level.ron` (only what changed). Saving the `.blend` exports too. **Play** exports and runs `cargo run --features dev -- --level … --at <3D cursor cell>`; while the game runs, every export rebuilds the level in place. **Check Level** runs `--validate`.
+- Tests: `py tools/blender/tests/test_pure.py` (the RON reader/writer and sprite pictures, no Blender) and `blender --background --factory-startup --python tools/blender/tests/blender_e2e.py` (opens the three levels, exports them again and compares, builds a new level). `tools/blender/tests/ui_check.py` screenshots the panels and overlay in a real window.
+
+**Blender conventions**
+1. **Scale and axes.** 1 m = 1 cell. Model with Z up as usual; the glTF exporter (+Y Up) turns Blender's +Y (north in the top view) into the game's north (−Z). Cell (x, z) covers [x, x+1) × [z, z+1), so put walls on whole metres.
+2. **Textures.** 32 px per metre. Set image interpolation to **Closest** so the export uses nearest filtering (pixel art must not blur).
+3. **Floors.** Name walkable surfaces `floor_<anything>`: the ground, ramps, stairs, plateaus, walkway decks. Each cell corner takes the height of the highest floor above it, so these meshes are what units stand on. Neighbouring cells within the level's `max_step` (default 0.6) connect, like ramps and stairs. Bigger height differences are cliffs and block, with no collision needed. Don't name tree tops or roofs `floor_`.
+4. **Collision.** Add simple boxes named `col_<anything>` where the player must not walk; any rotation and scale work, and parenting is followed. A cell is blocked when its centre lies inside a box seen from above *and* the box reaches into the space just above that cell's floor. So a pond collider at ground level doesn't block a walkway passing over it. Colliders are hidden in game, so visual meshes can be any shape. Or paint a `walkmap.png` instead (one pixel per cell, top-left = the grid's north-west cell, dark = blocked); it replaces the `col_` boxes.
+5. **Export** as **glTF Binary (.glb)** next to the level file. Lights in the scene come along; extra lamps can go in the RON.
+6. **Buildings you can walk into** (Octopath-style; see `interiors` below):
+   - **Walls:** stand them on the ring of cells around the room's floor, blocked with `col_` boxes. Leave a door cell open.
+   - **Cut-away names:** give the roof and the walls between the camera and the room a shared name prefix, such as `inn_roof*` and `inn_front*` when the camera looks north. They fade away while the player is inside.
+   - **One viewpoint:** the camera indoors never turns, so model the room for that one view. The cut-away walls' insides and the backs of furniture are never seen.
+   - **Light sources** (fire, candle flames, windows) look best with an unlit material (`KHR_materials_unlit`). Put the real lights in the RON's `lamps`, including a soft fill near the cut-away side, so faces turned to the camera aren't black.
+
+**`<name>.level.ron`** (see `levels/meadow/meadow.level.ron`):
+```ron
+(
+    name: "Meadow",
+    source: Gltf("meadow.glb"),            // or Builtin("test_field") for a level built in code
+    grid: (min: (-20, -12), size: (40, 24)),
+    max_step: 0.6,                          // highest walkable step between neighbouring cells
+    walkmap: None,                          // or Some("walkmap.png")
+    player_spawn: (-16, 0),
+    spawners: [
+        (mob: "drops", count: 5, center: (6, 2), radius: 6, respawn_secs: 6.0),   // assets/mobs/drops.mob.ron
+    ],
+    warps: [
+        (cell: (-18, 0), to: "levels/test_field/test_field.level.ron", spawn: (17, 6)),
+    ],
+    lamps: [
+        (position: (-15.95, 2.7, -1.5), color: (1.0, 0.8, 0.55), intensity: 60000.0, range: 14.0, shadows: false),
+    ],
+    npcs: [
+        // role (optional): a bubble over the head saying what they do: Talk, Shop, Heal, Inn, Warp, Smith,
+        // Quest, Guard, Weapons.
+        // guard (optional): posted here, fighting monsters within `watch` cells of the post and giving up
+        // `leash` cells out (defaults: watch 7, leash 12, atk (30, 45), attack_delay 1.2, speed 5).
+        // (name: "Guard", sprite: "sprites/guard.sprite.ron", cell: (-2, 65), facing: S, dialogue: "guard",
+        //  role: Some(Guard), guard: Some((watch: 7.0, leash: 12.0))),
+        (name: "Ranger", sprite: "sprites/gm_female_body.sprite.ron", head: Some("sprites/female_heads.sprite.ron"),
+         hair: 5, cell: (-14, -3), facing: SE, dialogue: "ranger", role: Some(Talk)),
+    ],
+    interiors: [                            // buildings you can walk into (see levels/training_area)
+        (
+            name: "Wayside Inn",
+            area: (min: (-11, 24), size: (7, 5)),   // the room's floor cells
+            cutaway: ["inn_roof", "inn_front"],     // glb name prefixes that fade away indoors
+            camera: (yaw: 0.0, pitch: 38.0, view_height: 8.5, follow: 0.2),  // the fixed view (degrees)
+            height: 3.2,                            // how high the lit room reaches
+            sun: 0.12, ambient: 0.6,                // daylight indoors, as a share of outdoors
+        ),
+    ],
+)
+```
+`--validate` checks that each interior's area is inside the grid, and that every `cutaway` prefix names something in the glb.
+Saving the `.level.ron`, its walkmap or its `.glb` rebuilds the level in place (`cargo dev`); a change that lands mid-rebuild (the add-on writes the `.glb`, then the `.level.ron`) gets a rebuild of its own, and the curved-world material and mesh copies are made again for reloaded assets. The sun, ambient light, fog and post-processing come from the F3 look settings.
+
+**Checking content.** `cargo dev -- --validate` checks every sprite, monster, item and level file under `assets/`: it must parse, and every file it refers to must exist. Examples: a missing image or frame, a `hit_frame` past the end, an unknown drop item, a spawner outside the grid, a walkmap of the wrong size, a warp to a missing level. `cargo test` runs the same check.
+
+`tools/make_meadow_level.py` and `tools/make_training_area_level.py` write those levels' `.glb` the way Blender's exporter would. Once a level is edited in Blender and exported, its `.blend` is the source: don't run its generator again (it would overwrite the `.glb`).
 
 ### 6.2a Ripped RO sheets (what the project uses now)
 1. Put the PNG in `assets/sprites/`. Frames can be packed irregularly on a transparent background.
@@ -305,7 +534,7 @@ The **Training Dummy** has infinite HP and shows live DPS and hits per second. I
    - the east side is mirrored automatically
 
    See `gm_female_body.sprite.ron` and `female_heads.sprite.ron`.
-4. **Bodies** use `pivot: Feet` and a `head_anchor`. **Heads** use `pivot: FromTop(px)`, and a head layer's `row_offset` picks the hairstyle. **Weapons** use `pivot: Center` (see `thief_daggers.sprite.ron`); which weapon image shows on which body frame, and where, is keyed in `<body>.weapons.ron` with the F9 sprite editor.
+4. **Bodies** use `pivot: Feet` and a `head_anchor`. **Heads** use `pivot: FromTop(px)`, and a head layer's `row_offset` picks the hairstyle. **Weapons** use `pivot: Center` (see `thief_daggers.sprite.ron`); which weapon image shows on which body frame, and where, is keyed in `<body>.weapons.ron` with the F10 weapon editor.
 
 ### 6.2 Adding a character or mob sprite
 1. **Draw a sheet.** All frames share one size, such as 64×64.
@@ -378,7 +607,186 @@ Until a Blender model exists, M1 builds this layout **procedurally in code**: a 
 
 Each milestone ends in a runnable build and has a clear "done when" check.
 
-**Status (2026-10-07):** M0 ✅ M1 ✅ M2 ✅ M3 ✅ M4 ✅ M5 ✅ M6 ✅ M7 ✅ (keyboard and mouse verified; gamepad and D-pad are mapped but untested without a controller). Next: M8 (pipeline hardening).
+**Status (2026-10-07):** M0 ✅ M1 ✅ M2 ✅ M3 ✅ M4 ✅ M5 ✅ M6 ✅ M7 ✅ M8 ✅ M9 ✅ M10 ✅ (raised floors; walk-under bridges deferred) M11 ✅ (co-op, tested with two copies on one PC) M12 ✅ (levels, stats, EXP, Novice skills) M13 ✅ (weapon types, combat stance) + Training Area level + frame pacing + interiors (keyboard and mouse verified; gamepad and D-pad are mapped but untested without a controller).
+- **Blender level editor (2026-10-18, `tools/blender/ro_level_tools`, §6.1):** a Blender add-on places the gameplay on the scenery (spawners, NPCs as their sprites, warps, lamps, interiors, the player spawn) and exports the `.glb` and `.level.ron`; Play starts the game at the 3D cursor (`--at x,z`) and a running game rebuilds the level on every export. Round-trip tested on all three levels (same walk-grid bake, same look, comments kept). Hot reload fixed for reloaded `.glb`s (stale curved-material and mesh copies).
+- **Combat feel (2026-10-17, `combat/juice.rs`):**
+  - **Swings always land:** a swing that has started now resolves as a hit or a miss at its hit frame, wherever the target has got to (as in RO). Before, a target that stepped out of reach just shrugged it off with nothing shown. Covered by a test.
+  - **Hit stop:** attacker and target freeze on impact, the target trembling.
+    - Plain blows 35–75 ms (shorter for fast attackers), skills 90 ms, crits 120 ms, killing blows 150 ms.
+    - Blows the player takes, and blows between others, are lighter.
+    - The attacker is held on its strike frame.
+  - **Flash and recoil:** the target flashes white (the player red), is knocked back and squashes, then settles. The attacker leans into the blow. A miss makes the target sway aside.
+  - **Sparks:** glowing embers and a flash burst from the point of impact; golden and bigger on crits and kills.
+  - **Camera:** trauma-based screen shake on blows the player lands or takes (more for crits, kills and big hits), and a quick zoom punch on crits.
+  - **Numbers, bars, sound:**
+    - Damage numbers burst out big and snap to size; crits shudder.
+    - HP bars keep a pale trail of the HP just lost, which drains after a moment.
+    - Every hit has a low impact thump under the weapon sound, heavier on crits and kills.
+  - F3 → Combat feel scales the hit stop, shake and recoil and switches the flash and sparks.
+- **DualSense, M16 (2026-10-17, §5.14, `dualsense/`, `level/ground.rs`):**
+  - **Verified on the real controller (USB):**
+    - The game finds it over HID and opens its 4-channel audio device (speaker and HD haptics). Bevy sees it as "PS5 Controller", so the prompts switch to PlayStation names.
+    - Scripted walks log footsteps that follow the ground (the stone plaza, grass, dirt paths, a mat) and the grass texture rising and falling while wading.
+    - Target ticks are panned to the target's side; the stream fades in near the river; birds sing.
+    - Ground map of the Training Area: 8,982 grass, 898 dirt, 740 water, 239 wood, 17 cloth and 4 stone cells; 1,054 grassy and 2,086 tree-covered cells; 2 fires.
+    - The hotbar shows the L2 / R2 button pairs; 113 unit tests pass.
+  - **Not verifiable here:** how the haptics and speaker actually feel and sound, and Bluetooth (the controller was on USB).
+- **First classes and skills, M15 (2026-10-13, §5.13, `skills/`, `progression/`):**
+  - **Verified with scripted runs:**
+    - A level-30 Mage casts Fire Bolt: the cast circle, the cast bar and the raised-arms pose, then the bolt, the shout and the damage.
+    - A Swordman walks up and Bashes (248 damage), then Magnum Break's ring and blast.
+    - An Acolyte's Blessing and Increase AGI: the buff bar, and the green "+N" with MATK in the status window. A skill used during the after-cast delay is refused.
+    - The Job Master's trial turns a Novice into a Swordman or Mage, with the new body, weapon and skill list, and the "Job Level Up!" effect.
+    - 103 unit tests pass; `--validate` is clean.
+  - **Class looks:** the Mage and Swordman sheets (`mage_female_body`, `swordman_female_body`) have every animation mapped. Their per-frame head and weapon placement (F9 / F10) still needs keying: until then heads use the default neck point, and weapons don't show while they attack.
+- **Audio, M14 (2026-10-12, `audio.rs`, `tools/make_audio.py`):**
+  - **Music:** four original, synthesized loops in the spirit of RO's soundtrack (none of RO's melodies):
+    - "Morning Drill" (Training Area): D major; flute and oboe over piano, pizzicato bass and a light beat.
+    - "Little Town Waltz" (Test Field): F major, 3/4; accordion over oom-pah-pah, a glockenspiel the second time round.
+    - "Wind over the Meadow" (Meadow): G major, 6/8; oboe and flute over harp.
+    - "Hearthside" (the inn, indoors): B-flat major; a music box over guitar and a warm pad.
+  - **Effects:** hits by weapon (dagger, sword, rod, arrow, fist, monster), crit, miss, the bow's twang, a monster dying, heal, Play Dead, level-up, pickup.
+  - **How they're made:** `tools/make_audio.py` is a small numpy synthesizer: additive instruments, drums and a circular-convolution reverb, so the loops have no seam.
+  - **Format:** plain 16-bit WAV at 32 kHz, because this Bevy build only decodes OGG and there was no OGG encoder at hand. `audio.rs` reads WAV itself: an asset loader, plus a `Decodable` that hands rodio the samples. No Bevy rebuild or new crate was needed. About 29 MB of music.
+  - **Music in play:** a level's `music` outdoors and its `indoor_music` inside any of its buildings, in the `.level.ron`, checked by `--validate`. One track serves every building of a map, so moving between buildings never restarts it; leaving `indoor_music` out keeps the outdoor music playing indoors. A change of track crossfades over 1.2 s: on warps, and at a building's door.
+  - **Effects in play:** they listen to `DamageDealt`, arrows leaving the bow, `Dying`, `Healed`, Play Dead, `LeveledUp` and loot messages, so no gameplay code knows about sound. Quieter with distance (silent past 22 cells), ±5% pitch, and the same sound can't restart within 40 ms. Guards fight sword-style, so they clang.
+  - **Volumes:** master, music and effects in F3 → Audio. `--mute` silences everything, for scripted captures.
+  - **Verified:** the levels and loop seams were checked numerically (about −15 dBFS, no clipping). In the game: the Training Area music starts, switches to "Hearthside" inside the inn, and the audio device reports both playing.
+- **A sharp zone in the depth of field, and quieter monster names (2026-10-11):**
+  - **Why:** Bevy's depth of field is physically based. With the tiny aperture that gives the tilt-shift look, blur started a unit or two either side of the focus, so monsters, NPCs, walls and room edges right next to the player went soft.
+  - **Sharp zone:** our copy of Bevy's shader (`assets/shaders/depth_of_field.wgsl`), registered in place of Bevy's (`look.rs`), changes only the circle of confusion. Everything within `dof_sharp_zone` (default 5 units) of the focal plane, in view depth read from the depth map, is fully sharp. Beyond it the blur grows as before, measured from the zone's edge.
+  - **How the setting gets there:** the zone travels in `DepthOfField::max_depth`, a field this game didn't use. There's a slider in F3 → Post-processing.
+  - **Verified:** the same view at zone 0 and zone 5. The Weapon Master, her rack and the inn roof turn crisp; the tower tops right in front of the camera and the far meadow still blur.
+  - **Monster names:** a monster further than 10 cells from the player shows no name, unless the mouse is over it or it's the target. NPC and player names are unchanged.
+- **Guards, the Weapon Master and outdoor-only monsters (2026-10-11):**
+  - **Guards** (`npc/guard.rs`):
+    - A level NPC can be posted as a guard (`guard:` in the NPC entry, §6.1). A monster that comes within `watch` cells of the post gets chased (A*) and fought, with the same swings, hits and damage numbers as everyone else.
+    - The guard goes back to its post and faces its post direction once the monster is dead or more than `leash` cells from the post. Talking to a guard makes it stand still.
+    - Guards earn no EXP, and don't reduce anyone's share: only player damage counts.
+    - Monsters don't fight back against guards yet; that's the factions step, Phase 20 in the Rust guide.
+    - Only the host (or an offline game) runs guards; on a co-op guest they stay on their posts.
+    - **Sprite:** the Prontera guard sheet (`guard.sprite.ron`), with the five standing directions, front and back walk, a halberd thrust (hits on frame 4), hurt and kneel.
+  - **Training Area guards:** two stand in the south gateway either side of the warp, and two in front of the castle gate. A monster lured to a gate gets a halberd. Verified: a Drops spawned beside the south gate was killed with one thrust (33 damage), and both guards walked back to their posts.
+  - **Weapon Master and weapon yard:**
+    - **The yard:** a dirt yard across the road from the inn, with a rack holding a dagger, a sword, a halberd, a rod and a bow, plus two straw dummies (decoration). The meadow's Drops wander through it.
+    - **Her menu:** each weapon puts that weapon straight in your hand (the new `Equip` dialogue effect), says which RO classes fight with it (Thief, Swordman, Mage/Acolyte, Archer), and how it fares against each monster size. The bow makes you an Archer.
+    - Verified by a scripted run: talk, pick the bow, and the player is holding it with the Archer look.
+  - **Role bubbles:** two new roles, Guard (a shield) and Weapons (a sword).
+  - **The inn faces the road:**
+    - **Built in its own frame:** it's modelled facing south and placed as one `inn` node turned 90°, so its door opens east onto the road, with a path out to it.
+    - **Indoors:** the camera looks in from the road (yaw 90). The room's lamps, the counter and the Innkeeper moved with the building.
+  - **Monsters stay out of buildings:**
+    - **The outdoor grid:** each level also builds an `OutdoorGrid`, a copy of the walk grid with every room, its wall ring and its doorways blocked.
+    - **What uses it:** monster spawning, wandering, chasing, F4 debug spawns, and the movement of anything marked `StaysOutdoors` (every monster).
+    - **Chasing:** a monster whose target ducks into a building gives up and walks home.
+    - **Verified:** five monsters spawned at the inn door never went in, and F4 pressed inside spawned none.
+- **Training Area (2026-10-08):** a third level (`levels/training_area/`), after RO's training ground. `tools/make_training_area_level.py` writes its `.glb`.
+  - **Scale (2026-10-11):** the map was built at half the characters' scale: walls shorter than a character, trees one character tall. It is now laid out at 40 × 68 and built twice as big (`S = 2` in the generator), so the world is 80 × 136 cells. Trees are 2–3 characters tall, the gate towers and inn walls rise well above the player, the road and bridge are 6 cells wide, and the plateau cliff is 3 units high. Textures keep 32 px per unit. Grass is only 1.3× bigger, with twice the tufts. Walls keep one-cell collision, and lamps got 4× the intensity and twice the range.
+  - **Layout (design units; ×2 in the world):** a walled meadow to the south (gate, warp back to the Test Field), a river ravine across the middle that only the sloping plank bridge crosses (0 → 1.5 in 0.3 steps), and a plateau to the north with a castle gatehouse (round towers, a keep, warp on to the Meadow). Forest of pines and autumn trees down both sides, two hills, boulders, bushes.
+  - **Content:** Drops on both banks, a Deviling on the plateau, an Instructor NPC at the south gate. The Test Field (cell 0, 20), the Meadow (east end) and the Warp Agent link to it.
+  - **Pixel density:** every texture is 32 px per unit, the characters' `pixels_per_unit`, nearest-filtered, with world-scaled UVs on every face. Trees, rocks and bushes come in a few baked sizes rather than node scales, so no surface stretches its pixels.
+  - **Grass (Zelda style):** tall tufts of curved, pointed blades in lush patches and short square-topped cards scattered wider, merged into one mesh per 8 × 8 cells. Materials named `sway_*` wave in the wind in `world_curve.wgsl`: each vertex moves by its height above the blade's base (second UV map) squared, with rolling gusts and a quicker flutter. Grass casts no shadow and never fades as an occluder; both sides of a blade are lit like the ground.
+- **Interiors (2026-10-11, `interior.rs`), Octopath Traveler style:** walk through a door and the view settles on the room at a fixed angle.
+  - **What changes indoors:**
+    - the roof and the walls between the camera and the room fade away;
+    - the world outside dims to a faint glimpse that fades to black within 9 units;
+    - the curved world straightens into a flat diorama;
+    - the light becomes the room's own lamps (sun 12%, ambient 60%).
+  - **Coming out** brings the outdoor camera angle, the controls and the light back. Each change blends over 0.45 s, and the camera turns the short way.
+  - **Data:** rooms are declared in the `.level.ron` (`interiors`, §6.1), so a room is modelled for one viewpoint only.
+  - **How it's drawn:** the darkening is a `RoomShade` box in every curved material's fragment shader, so sprites and monsters outside darken too. Cut-away meshes each get their own see-through material copy, and are hidden once fully faded (no draw, no shadow). Occluder fading leaves them alone.
+  - **Units elsewhere are `Shrouded`:** another room, or inside while the player is out. They show no name, HP bar or role bubble, and their NPCs can't be clicked through walls.
+  - **NPC roles:** key NPCs carry a `role` (Talk, Shop, Heal, Inn, Warp, Smith, Quest). They show it in a bobbing pixel-art speech bubble when the player is within 9 cells and in the same place. `tools/make_npc_role_icons.py` draws the bubbles. Every existing NPC has a role now.
+  - **Any orientation:** the indoor camera's `yaw` sets which way the room is viewed: 0 = from the south, looking north; 90 = from the east, looking west; 180 = from the north; −90 = from the west. The 45° steps in between view a room from a corner. Cut away whichever walls face the camera. Tested by viewing the inn from the east with its east wall cut away.
+  - **Held directions survive the camera jump:** movement is relative to the camera. Holding a direction while the view jumps to or from a building's fixed angle keeps you walking the same way on the ground until you change or release it (`player::move_yaw`), so you don't veer off when a side door turns the view. Turning the camera outdoors still steers as before.
+  - **Room lamps:** a lamp standing inside a room shines only while the view is in that room, fading with it, and is off outdoors. It no longer lights the ground through the walls. Outdoors it costs nothing: the inn's four lamps had been adding about 2 ms to the main 3D pass near the spawn.
+  - **Doorways:** walking straight at a wall right beside an opening (up to 0.45 off-centre) eases you into it, so one-cell doors work with the keyboard and stick.
+  - **The Wayside Inn (Training Area):** west of the path by the south gate.
+    - **Outside:** a plaster and timber house with a tile roof, chimney, windows, sign and door mat.
+    - **Inside:** fireplace, counter with shelves of bottles, a round table with a candle, two beds, a rug, barrels and a painting.
+    - **The Innkeeper** (Inn role) rests you to full HP and SP.
+  - **Verified with scripted runs:**
+    - walking in from the spawn (the doorway assist lined the player up);
+    - the view settling inside;
+    - talking to the Innkeeper over the counter;
+    - walking back out, with the roof, light and camera restored.
+- **Frame pacing (2026-10-08, `pacing.rs`):** every frame on screen for the same time at any limit. F3 → Frame pacing sets the limit (display rate, 30, 45, 60, 72, 90, 120, 144) and vsync (Auto / On / Off); `--fps 45` and `--vsync on|off|auto` do the same from the command line.
+  - **Plan:** with vsync a display can only show frames for whole refreshes, so Auto keeps vsync for limits that divide the refresh rate (30 or 60 on 60 Hz, 72 on 144 Hz) and turns it off for the rest (even timing; tearing unless the screen has FreeSync/G-Sync). Limits above the refresh rate are held to it by vsync. F3 explains the choice for the current display.
+  - **Limiter:** runs in the render world after the frame's GPU work is submitted and right before it's presented: an OS sleep, then a spin for the last 1.5 ms. With vsync it presents just after a vblank, read from Windows' compositor clock (`DwmGetCompositionTimingInfo`, declared by hand with `raw-dylib`), so every frame catches the same refresh.
+  - **Even game time:** each frame's time is snapped to a whole number of refreshes (or exactly 1/limit), the leftover carried and paid back a tenth per frame, so CPU-side jitter never reaches the motion and a 59.94 Hz screen doesn't drift. Real hitches are kept as measured. Bevy's clock takes it through `TimeUpdateStrategy::ManualDuration`.
+  - **Fixed step:** the simulation runs at 60 Hz (was Bevy's default 64), interpolated as before.
+  - **Measuring:** F3 shows a graph of the last 600 frames and the share on time; the capture log prints `Frame pacing (...)` with the average, slowest 1%, worst, on-time share and late frames.
+  - **Measured on the 59.94 Hz laptop screen (Training Area):** 30 FPS 100% on time (slowest 1% 33.37 ms, also while walking), 45 FPS 99.8% (vsync off), 60 FPS 78–81% with about 40 of 600 frames shown twice. The frame costs about 14.5 ms here, too close to the 16.7 ms deadline; with bloom and vignette off and depth of field capped at 8 px, 60 FPS is 98% on time with no late frames. 72 and 120 need a faster screen and GPU: this one tops out around 65–70 FPS.
+- **M13 (§5.12), verified with scripted runs:**
+  - **Sword:** swings about every 1.1 s (the knife about every second), shows the sword in the attack frames, and hits a small slime for 22 (75% size penalty).
+  - **Bow:** the player stops 5 cells away and the arrow flies across. The hit (20, DEX-based) lands when it arrives.
+  - **Stance:** it holds 2 s after the kill and is back to idle by 7 s.
+  - **Co-op:** the host rolled a bow guest's arrow at bow strength from range.
+- **M12 (§5.11), verified with scripted runs:**
+  - Three slimes gave base level 2 (+3 status points, max HP 42 → 47, HIT and FLEE +1), then job level 2 (+1 skill point), with the effect, the log lines and both windows updating.
+  - The Healer taught First Aid: key 1 healed 5 HP for 3 SP.
+  - The Guide taught Play Dead: two attacking Devilings stopped and wandered off until the player got up.
+  - Without Basic Skill 3, X explains that sitting needs it.
+  - In co-op, a slime the host and a guest both hit paid them by damage share (+3/+2 to the host for 11 damage, +2/+1 to the guest for 8).
+  - **Not saved yet:** levels, stats, skills and the inventory reset when the game closes (save/load is next on the list).
+- **M11 (co-op, §5.10):**
+  - **Starting a session:** press P for the co-op window: your name, "Open my world" (port 7777) or "Join" (address), the party list with HP, and Leave. From the command line: `--host [port]`, `--join <address[:port]>`, `--name <name>`.
+  - **Verified with two copies on one PC:**
+    - The guest loads the host's level and sees the host's slimes where the host has them.
+    - Its swings are rolled by the host (Hit 7, Miss, Hit 8…). The slime fights back, the guest takes the damage, and the slime dies on both screens.
+    - Asking the host for the drop gave "You got Jellopy x 1".
+    - Stepping on the warp took both players to the Meadow.
+    - Both run at 60 FPS.
+  - **Network systems run in `PreUpdate`,** so whatever they spawn or despawn is settled before the game's systems run.
+  - **Two copies by hand:** run `cargo dev -- --host` in one terminal and `cargo dev -- --join 127.0.0.1 --name Two` in another. Running `target/debug/ecs_ro.exe` directly needs `BEVY_ASSET_ROOT` set to the project folder.
+  - **Windows Firewall** asks to allow the game the first time it hosts; allow it on private networks.
+- **Visual polish (2026-10-07):**
+  - **Anti-aliasing:** F3 → Quality offers Off / FXAA / SMAA / MSAA 2× / MSAA 4×, plus **MSAA 2× / 4× + SGSSAA** for high-end machines; the default is SMAA High. At 1600×900 on the integrated GPU SMAA costs +1.2 ms (FXAA +1.3, MSAA 2× +3.5, MSAA 4× +6.6). It smooths geometry edges as well as MSAA 4× and leaves pixel-art sprites sharp; FXAA softens them slightly.
+  - **SGSSAA (sparse-grid supersampling):** world materials have their own fragment shader (`assets/shaders/world_curve_fragment.wgsl`, Bevy's PBR forward shader). A `SAMPLE_SHADING` variant reads `sample_index`, which makes the GPU shade every MSAA sample. That smooths alpha-cut sprite outlines and texture detail too, not just geometry edges. It costs about as much as rendering the scene 2 or 4 times: at a close zoom on the integrated GPU, 27 ms (2×) and 36 ms (4×), against 16 ms with SMAA.
+  - **Less edge distortion:** the lens is now 12° (was 22°). Zoom is the visible world height around the player, so a narrower lens moves the camera back and keeps the framing; walls near the screen edges lean much less. Fog is measured beyond the player, so a distant camera doesn't fog the scene. A fully undistorted orthographic camera was ruled out because Bevy's depth of field (the tilt-shift look) needs perspective.
+  - **Curved world** (`world_curve.rs`, `assets/shaders/world_curve.wgsl`):
+    - **Look:** the ground bends down along the view, away from the point the camera looks at, by `strength · d²` (`world_curve` in F3 → Camera; default 0.006, 0 = flat).
+    - **How it's drawn:** only the drawn position bends. Lighting, shadows, collision and the simulation stay flat, so shadows line up. Every world `StandardMaterial` is swapped for a curved twin; animated overlays (target and hover rings, aim arrow, click marker) opt out with `Flat`.
+    - **Mesh detail:** big meshes are split into triangles with edges of at most 2 units so they bend smoothly. That includes Blender levels, with no extra modelling needed.
+    - **UI and clicks:** names, HP bars, damage numbers, mouse picking and point-and-click use the same bend maths on the CPU.
+    - **Cost:** no measurable frame time.
+- **Point-and-click movement (2026-10-07):**
+  - **Walking:** left-click the ground to walk there along an A* path, like RO. That includes up ramps and across the walkway; clicks land on the floor at its height. Holding the button keeps walking towards the cursor (re-planned every 0.15 s). A small ring marks the destination.
+  - **Clicking blocked cells:** a click on a blocked cell walks to the nearest open cell within 2 cells.
+  - **Priority:** monsters (attack), NPCs (talk) and items (pick up) under the cursor take the click first.
+  - **Cancelling:** keys or the stick cancel a click-walk, and so do new attack, pickup or talk orders.
+  - **Test tooling:** scripted captures take a `ground:x;z@frame` pad step.
+- **Camera control (2026-10-07):**
+  - Dragging with the right mouse button turns the view (left/right) and tilts it (mouse up lowers the camera angle, down raises it, 15°–75°). A drag never starts over a UI panel.
+  - Q/E (pad L2/R2) turn to the next 45° step from any angle.
+  - Movement and aiming stay relative to the camera.
+  - The sun's shadow map refits to the visible ground as the angle changes.
+  - Test tooling: scripted captures take `--pitch <deg>` and a `rdrag:dx;dy@from-to` pad step.
+- **M10 (elevation, part 1 of §5.9):**
+  - **Heights:** each cell's floor has four corner heights, baked from the glb's `floor_*` meshes, the highest surface above each corner. Units, drops and warps stand on the floor; the camera and occlusion follow.
+  - **Step rule:** a step between neighbouring cells needs their shared edge (or corner) heights within `max_step` (0.6, set per level). Ramps work and cliffs block, both in movement and in A*, which adds a small cost for climbing.
+  - **Collision:** `col_` boxes block only floors they overlap in height, so the pond collider blocks the water but not the walkway above it.
+  - **Debug:** F2 draws cells at their floor height and cliff edges in yellow.
+  - **Meadow:** a 2-high plateau (north-east) with rocky cliff sides, a dirt ramp up from the path, and a raised plank walkway over the pond with a ramp at its far end. Sandra, an angel NPC who can bless (heal), stands on the plateau. Her body and wings are joined by `tools/compose_sandra.py`.
+  - Walk-under bridges (several floors per cell, part 2 of §5.9) are deferred: raised walkways cover the current needs.
+- **Content and AI with M10:**
+  - **Monsters:** the Deviling replaced the Angry Drops as the aggressive monster in both levels. Its bat wings are a separate layer and aren't attached yet.
+  - **NPC bodies:** the Guide is a Rune Knight and the Healer a Priest (female class bodies with the female heads).
+  - **Chasing:** monsters chase until the player is more than 14 cells from *them*, not from their spawn point. Then they walk home.
+  - **Test tooling:** scripted `--walk` durations count game time (1/60 s), not frames, so routes repeat exactly.
+- **M9 (world polish):**
+  - Occluder fading: meshes between the camera and the player's feet, middle or head fade to 40% (0.2 s) and come back afterwards. Flat meshes are ignored. Each faded mesh gets its own see-through material copy while fading.
+  - NPCs from a level's `npcs` list (name, body/head sprites, hairstyle, cell, facing, dialogue id). Click one to walk over and talk, or press Interact (F / pad X) within 2.5 cells; Interact loots when nobody is near.
+  - RO-style dialogue (`assets/npcs/<id>.dialogue.ron`): nodes with lines, `Next` / `Menu` / `End`, and effects `Heal`, `Give(item, qty)`, `Warp(level, cell)` (later `Learn(skill)` and `Equip(weapon)`: give the weapon if the player has none and put it in hand). Enter / Space / pad A confirm, up/down choose, Esc / pad B close. Movement, attacks and looting wait while a conversation is open. The two face each other; the NPC turns back afterwards.
+  - Test Field: Guide, Healer and Warp Agent. Meadow: a Ranger who gives a Jellopy. `--validate` checks dialogue links, items, warp levels and NPC placement.
+- **M8:**
+  - Levels are `.level.ron` files (§6.1): a Blender `.glb` or a builtin level, the grid, the player spawn, spawners, warps and lamps. The Test Field's spawners moved out of code into `levels/test_field/test_field.level.ron`.
+  - `col_*` boxes (any rotation) are baked into the walk grid and hidden; a `walkmap.png` can replace them.
+  - A second level, the Meadow (`levels/meadow/`), loaded from a `.glb`. RO-style warp portals link the two levels behind a fade; F11 cycles levels; `--level` starts in one; saving a level's files rebuilds it.
+  - Monsters and ground items belong to their level and are cleared when it is left.
+  - `--validate` and `cargo test` check every content file (§6.1).
+  - Headless tests run the real loot systems without a window: a kill drops loot next to the corpse; auto-loot fills the bag or leaves heavy items; a pickup order collects or walks.
+  - The sprite location editor got F10 for the weapon, thumbnails, mouse dragging and rounded saves.
 - **M7:**
   - Items are `assets/items/<id>.item.ron` (name, 24×24 icon, weight); monsters list `drops: [(item: "jellopy", chance: 7000)]` (out of 10000).
   - Drops pop out of the corpse in an arc onto nearby walkable cells and vanish after 60 s (blinking for the last 5).
@@ -392,7 +800,7 @@ Each milestone ends in a runnable build and has a clear "done when" check.
   - Death and respawn for monsters (via spawner) and player (3 s, half HP), plus HP regen.
   - RO-style damage numbers from the bitmap font `ui/damage_font.png` (0–9, K, M): they rise from the top of the target, arc over, fall, shrink and fade. Plus HP bars and name labels under units.
   - Movement is locked until an attack animation finishes.
-  - Per-frame head and weapon placement in `<body>.heads.ron` / `<body>.weapons.ron`, edited with the F9 sprite editor (Tab switches part). The female Dagger shows on the attack frames.
+  - Per-frame head and weapon placement in `<body>.heads.ron` / `<body>.weapons.ron`, edited in-game with the sprite location editor: F9 for the head, F10 for the weapon (drag with the mouse or nudge with the arrows; image thumbnails to pick from). The female Dagger shows on the attack frames.
 - **M5:** targeting as designed in §5.4.
   - Right-stick 45° cone, L1/R1 cycling, A to attack.
   - Mouse: hover highlight, click to target and attack.
@@ -404,7 +812,7 @@ Each milestone ends in a runnable build and has a clear "done when" check.
   - `.mob.ron` monster definitions; Drops is level 1 with 10 HP.
   - Spawners with respawn delays.
   - A* pathing (8-way, no corner cutting).
-  - Idle/wander AI; aggressive monsters chase, then leash home.
+  - Idle/wander AI; aggressive monsters chase, then give up and walk home (since M10 the leash is measured from the monster, not its home).
   - Death animation and despawn.
   - Debug keys: F4 spawn, F5 kill all, F7 freeze AI, and AI paths on F2.
   - "Angry Drops" (data only) stands in for wolves until wolf sprites exist.
@@ -412,11 +820,13 @@ Each milestone ends in a runnable build and has a clear "done when" check.
 - **M3:** leafwing actions, 8-way snapping, camera-relative movement, fixed-step simulation with interpolation, walk grid with wall sliding, and the F2 overlay.
 - **Scale decision:** a character is ~3 cells tall, matching RO, so RO's cell-based ranges and speeds carry over unchanged. Props are sized to match.
 - **Still open:**
-  - Fade walls and trees that hide the player (the occlusion wall and border trees show the problem).
   - Head keys for the remaining animations (sit, stance, cast poses) via the F9 editor.
   - Auto-loot also catches drops from F5 debug kills anywhere on the map (only the player kills monsters otherwise).
-- **M1 performance:** the defaults reach about 60 FPS at 1600×900 on an integrated AMD GPU: MSAA off, 2048 sun shadow map, lamp shadows off, 12 px DoF cap. Raise them in F3 → Quality on stronger hardware.
-- **Tooling added for verification:** `cargo dev -- --screenshot <png>` runs the game, saves a capture after N frames, logs the average frame time and exits. `--look "(field: value)"` overrides any look setting.
+- **Performance (profiled 2026-10-07, Ryzen 5 5500U / Radeon Vega 7):** the game is limited by the GPU's per-pixel work, not by objects or the CPU. Frame time scales with window size (9.9 ms at 800×450, 16 ms at 1600×900, about 20 ms at 1920×1080 before tuning), and a release build is no faster than `cargo dev`.
+  - Approximate cost of each feature (1080p): post-processing about 4–5 ms (bloom about 1.6–2.7, depth of field about 1.8, vignette about 0.6–1.5), sun shadows about 3 ms with 2 cascades, lighting with overdraw about 5 ms, tonemapping plus the final copy about 2 ms.
+  - Fix: the sun's single shadow cascade is fitted to the visible ground and follows the zoom (`look::fit_sun_shadows`). 1080p went from about 20 ms to 14.2 ms (about 70 FPS). A depth prepass measured no gain; it stays a switch, off.
+  - Further options in F3 → Quality: cascades 1–4, sun shadows, soft or hard edges, depth prepass, MSAA, shadow map size. Turning bloom and vignette off and capping DoF at 8 px gives 11.5 ms (about 87 FPS) at 1080p.
+- **Tooling added for verification:** `cargo dev -- --screenshot <png>` runs the game, saves a capture after N frames, logs the average frame time and exits. `--look "(field: value)"` overrides any look setting. `--profile` adds GPU time per render pass and scene counts to the log, averaged over 300 frames; `--no-vsync` uncaps the frame rate; `--size 1920x1080` sets the window size.
 
 | # | Milestone | Done when… |
 |---|---|---|
@@ -429,17 +839,19 @@ Each milestone ends in a runnable build and has a clear "done when" check.
 | **M6** | **Combat.** Stats and derived stats, `formulas.rs`, chase-to-range, attack loop, hit-frame damage, miss/crit, damage numbers, HP bars, hurt/die animations, retaliation, player death and respawn, dummy DPS readout, unit tests for the formulas. | You can kill a slime and die to wolves; the dummy's hits per second match the ASPD formula. |
 | **M7** | **Looting and inventory.** Drop rolls, ground items with pop arc, walk-to pickup, auto-loot, inventory and weight, inventory UI, message log, F8 drop simulator. | After killing slimes, inventory counts match drop rates within noise (checked with F8). |
 | **M8** | **Pipeline hardening.** glTF level loader with `col_` baking and `walkmap.png` override, level RON, sprite validator, a second test level for switching levels, Blender conventions doc, headless integration tests (e.g. "kill mob → loot spawns"). | A new level or mob can be added with **no code changes**: only files in `assets/`. |
+| **M9** | **World polish.** Occluder fading, NPCs with RO-style dialogue (menus, heal / give / warp effects), NPCs in both levels. | Walls and trees never hide the player; every NPC can be talked to with mouse, keyboard or pad. |
+| **M10** | **Elevation** (§5.9, part 1). Per-cell floor heights baked from `floor_*` meshes, a step rule that makes ramps walkable and cliffs blocking, everything placed at floor height, height-aware `col_` boxes. (Part 2, several floors per cell for walk-under bridges, is deferred.) | The Meadow has a plateau with a ramp and cliffs you can't climb, and a raised walkway over the pond; the player, monsters, paths, drops and warps all follow the floor. |
+| **M13** | **Weapon types and combat stance** (§5.12). Dagger, sword, rod and bow items with RO's speed, size and range rules, equipping from the bag, a per-weapon attack animation and placement, arrows, a stance that times out to idle, weapons shown in co-op. | Each weapon fights and looks different; a bow kills from range with a visible arrow; after a fight the player stays on guard for 5 s, then relaxes. |
+| **M12** | **Levels, stats, EXP and Novice skills** (§5.11). Base and job levels with RO's EXP tables, damage-shared kill EXP (also across co-op), status points and the status window, SP, Basic Skill / First Aid / Play Dead, skill window and hotbar, info box, level-up effect. | Killing slimes levels you up with the effect; points raise stats in C; Basic Skill 3 lets you sit; First Aid heals and Play Dead makes Devilings give up; a co-op guest earns its share. |
+| **M11** | **Co-op** (§5.10). Host-run sessions for up to 8 players over TCP: P window and `--host` / `--join`, remote players, puppet monsters and items on guests, host-rolled hits, ask-the-host pickups, the party travelling together. | Two copies of the game on one PC: the guest sees the host's world, fights its monsters (the host rolls the hits), picks up drops, and both see each other move and fight. |
 
 ### After the basis (not in scope yet)
 - Layered character sprites and equipment visuals
-- Skills/SP and cast bars
-- EXP, levels and jobs
-- Height maps and ramps
-- Warps between maps, NPCs and dialogue
+- Body sheets for the Archer, Acolyte, Merchant and Thief; head and weapon placement (F9 / F10) on the Mage and Swordman sheets
+- Elements, MDEF, skills on party members (Heal, Blessing), second classes
 - Save/load
 - Audio
-- Occluder fading
-- A networked server that reuses the sim crate
+- Co-op over the internet without a VPN or port forwarding (a relay, or Steam networking), UDP for positions, loot priority for the top damage dealer
 
 ---
 
@@ -451,5 +863,5 @@ Each milestone ends in a runnable build and has a clear "done when" check.
 
 ## 10. Open questions
 1. **Platform.** Is this PC-only (keyboard/gamepad), or is mobile planned, meaning the "8-way joystick" is on screen? The plan supports both through the input layer, but mobile lowers the post-processing budget.
-2. **Single-player or eventually online?** If online, the sim/render split in §1 becomes a hard rule and gameplay moves to a separate crate early.
-3. **Camera.** Are 45° rotation steps (recommended) OK, or should rotation be free like RO?
+2. **Single-player or eventually online?** *Decided (2026-10-07):* each player has their own world and can open it to up to 7 friends (host-run co-op, §5.10). There is no dedicated server.
+3. **Camera.** *Decided (2026-10-07):* rotation is free with the right mouse button, like RO, and Q/E and L2/R2 still turn in 45° steps.
