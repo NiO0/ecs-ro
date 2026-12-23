@@ -14,6 +14,8 @@ detached bits (hands, hair strands) stay with their frame. Frames whose vertical
 form one row; a row is ordered left to right.
 
 Straight lines at least --min-line pixels long (boxes drawn around parts of a sheet) are ignored.
+With --drop-ink, pieces drawn almost entirely in black or dark grey (labels like "Female" and
+weapon names, short divider lines) are dropped too.
 
 Optional hand-written fixes go in <sheet>.slice.json next to the sheet:
     {"ignore": [[x, y, w, h], ...], "merge": [[x, y, w, h], ...]}
@@ -122,6 +124,18 @@ def apply_merges(boxes, rects):
     return out
 
 
+def is_ink(rgba: np.ndarray, box, share: float = 0.8) -> bool:
+    """Whether a piece is (nearly) all black or dark grey: text and rules, not art."""
+    x0, y0, x1, y1 = box
+    piece = rgba[y0:y1, x0:x1]
+    opaque = piece[:, :, 3] > 0
+    if not opaque.any():
+        return False
+    rgb = piece[:, :, :3][opaque].astype(int)
+    dark = (rgb.max(axis=1) < 80) & (rgb.max(axis=1) - rgb.min(axis=1) < 30)
+    return dark.mean() >= share
+
+
 def draw_ruler(draw, width, height, step=50):
     for x in range(0, width, step):
         draw.line([x, 0, x, 6], fill=(120, 200, 255, 255))
@@ -153,12 +167,16 @@ def main() -> int:
     parser.add_argument("--gap", type=int, default=3)
     parser.add_argument("--min-pixels", type=int, default=30)
     parser.add_argument("--min-line", type=int, default=100)
+    parser.add_argument("--drop-ink", action="store_true")
     args = parser.parse_args()
 
     image = Image.open(args.sheet).convert("RGBA")
     alpha = np.array(image)[:, :, 3]
     alpha = np.where(remove_long_lines(alpha > 0, args.min_line), alpha, 0)
     boxes = find_boxes(alpha, args.gap, args.min_pixels)
+    if args.drop_ink:
+        rgba = np.array(image)
+        boxes = [b for b in boxes if not is_ink(rgba, b)]
     fixes = args.sheet.with_suffix(".slice.json")
     if fixes.exists():
         config = json.loads(fixes.read_text(encoding="utf-8"))

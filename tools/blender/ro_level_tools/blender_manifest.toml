@@ -1,0 +1,14 @@
+schema_version = "1.0.0"
+
+id = "ro_level_tools"
+version = "0.1.0"
+name = "RO Level Tools"
+tagline = "Edit the ECS RO game's levels: markers, export and play"
+maintainer = "ECS RO"
+type = "add-on"
+tags = ["Game Engine", "Import-Export", "Scene"]
+blender_version_min = "4.2.0"
+license = ["SPDX:GPL-3.0-or-later"]
+
+[permissions]
+files = "Reads the game's assets and writes its level files"
