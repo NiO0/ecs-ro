@@ -9,7 +9,7 @@
 //!   exposed multiplier, and every blow is a critical one.
 //! - **With an element**: RO's element table (see [`super::element`]).
 //!
-//! Together they're the blow's [`Edge`]. Each one the player lands is shown on the damage number
+//! Together they're the blow's [`Edge`]. Each one the player lands is named over the damage number
 //! and, the first time, noted about the monster (see `bestiary`).
 
 use bevy::prelude::*;
@@ -140,9 +140,8 @@ impl EdgeFlags {
         self.0 & bit != 0
     }
 
-    /// The words for the edges, strongest first, to show over the damage number (nothing does yet).
-    #[cfg_attr(not(test), expect(dead_code, reason = "damage numbers don't show the words yet"))]
-    pub fn labels(self) -> Vec<&'static str> {
+    /// The edges it has and the words shown over the damage number for them, strongest first.
+    pub fn labels(self) -> Vec<(u8, &'static str)> {
         [
             (Self::EXPOSED, "EXPOSED!"),
             (Self::AMBUSH, "AMBUSH!"),
@@ -153,7 +152,6 @@ impl EdgeFlags {
         ]
         .into_iter()
         .filter(|(bit, _)| self.has(*bit))
-        .map(|(_, label)| label)
         .collect()
     }
 }
@@ -214,7 +212,8 @@ mod tests {
             exposed: None,
         };
         assert!((all.multiplier() - 1.5 * 1.25 * 1.2 * 1.5).abs() < 1e-5);
-        assert_eq!(all.flags().labels(), vec!["AMBUSH!", "BACK!", "WEAK!", "HIGH GROUND"]);
+        let words: Vec<&str> = all.flags().labels().into_iter().map(|(_, word)| word).collect();
+        assert_eq!(words, ["AMBUSH!", "BACK!", "WEAK!", "HIGH GROUND"]);
         // A resisted element can still miss, and shows as resisted.
         let resisted = Edge {
             element: 0.5,

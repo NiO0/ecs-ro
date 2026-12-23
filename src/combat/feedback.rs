@@ -8,6 +8,7 @@ use bevy::{
     prelude::*,
 };
 
+use super::tactics::EdgeFlags;
 use super::{DamageDealt, Healed, Health, HitOutcome};
 use crate::camera::{MainCamera, update_camera_rig};
 use crate::interior::Shrouded;
@@ -134,6 +135,24 @@ fn damage_glyphs(damage: i32) -> Vec<usize> {
         .collect()
 }
 
+/// Size of the words over a number, and the box each line of them is centred in (px).
+const WORD_SIZE: f32 = 18.0;
+const WORD_LINE: Vec2 = Vec2::new(180.0, 19.0);
+/// At most this many words: the strongest ones.
+const MAX_WORDS: usize = 2;
+
+/// The colour of an edge's word, so each can be told at a glance.
+fn word_color(edge: u8) -> Color {
+    match edge {
+        EdgeFlags::EXPOSED => Color::srgb(1.0, 0.55, 0.15),
+        EdgeFlags::AMBUSH => Color::srgb(0.8, 0.58, 1.0),
+        EdgeFlags::BACK => Color::srgb(0.4, 0.9, 1.0),
+        EdgeFlags::WEAK => Color::srgb(1.0, 0.45, 0.65),
+        EdgeFlags::HIGH => Color::srgb(0.65, 0.95, 0.55),
+        _ => Color::srgb(0.68, 0.7, 0.76),
+    }
+}
+
 /// What a number shows.
 enum Shown {
     Miss,
@@ -142,6 +161,8 @@ enum Shown {
         tint: Color,
         scale: f32,
         crit: bool,
+        /// What the player did right (or an element the monster resists): see [`EdgeFlags`].
+        edge: EdgeFlags,
     },
 }
 
@@ -154,13 +175,21 @@ fn spawn_damage_numbers(
     camera: Single<(&Camera, &GlobalTransform), With<MainCamera>>,
     curve: Res<WorldCurve>,
     units: Query<(&Transform, &Children)>,
-    players: Query<(), Or<(With<Player>, With<RemotePlayer>)>>,
+    (players, me): (
+        Query<(), Or<(With<Player>, With<RemotePlayer>)>>,
+        Query<(), With<Player>>,
+    ),
     quads: Query<(&SpriteQuad, &SpriteLayer)>,
 ) {
     let (camera, camera_transform) = *camera;
     // Damage players take is red; damage they deal is white; crits are yellow and bigger; heals
-    // are green.
+    // are green. The player's own blows also name what made them stronger.
     let hits = damage.read().map(|hit| {
+        let edge = if me.contains(hit.attacker) {
+            hit.edge
+        } else {
+            EdgeFlags::default()
+        };
         let shown = match hit.outcome {
             HitOutcome::Miss => Shown::Miss,
             HitOutcome::Crit(value) => Shown::Value {
@@ -168,6 +197,7 @@ fn spawn_damage_numbers(
                 tint: Color::srgb(1.0, 0.86, 0.25),
                 scale: CRIT_SCALE,
                 crit: true,
+                edge,
             },
             HitOutcome::Hit(value) => Shown::Value {
                 value,
@@ -178,6 +208,7 @@ fn spawn_damage_numbers(
                 },
                 scale: NORMAL_SCALE,
                 crit: false,
+                edge,
             },
         };
         (hit.target, shown)
@@ -188,6 +219,7 @@ fn spawn_damage_numbers(
             tint: Color::srgb(0.45, 1.0, 0.45),
             scale: NORMAL_SCALE,
             crit: false,
+            edge: EdgeFlags::default(),
         };
         (heal.target, shown)
     });
@@ -214,7 +246,7 @@ fn spawn_damage_numbers(
             continue;
         };
 
-        let (damage, tint, scale, crit) = match shown {
+        let (damage, tint, scale, crit, edge) = match shown {
             Shown::Miss => {
                 let size = Vec2::new(80.0, 24.0);
                 commands.spawn((
@@ -248,7 +280,8 @@ fn spawn_damage_numbers(
                 tint,
                 scale,
                 crit,
-            } => (value, tint, scale, crit),
+                edge,
+            } => (value, tint, scale, crit, edge),
         };
         let glyphs = damage_glyphs(damage);
         let width =
@@ -279,6 +312,32 @@ fn spawn_damage_numbers(
                             width: Val::Px(w * scale),
                             height: Val::Px(GLYPH_HEIGHT * scale),
                             margin: UiRect::left(Val::Px(if i == 0 { 0.0 } else { -GLYPH_OVERLAP * scale })),
+                            ..default()
+                        },
+                    ));
+                }
+                // Stacked above the number, the strongest at the top; they move with it.
+                let words: Vec<_> = edge.labels().into_iter().take(MAX_WORDS).collect();
+                let lines = words.len();
+                for (i, (bit, word)) in words.into_iter().enumerate() {
+                    number.spawn((
+                        Text::new(word),
+                        TextFont::from_font_size(WORD_SIZE),
+                        TextColor(word_color(bit)),
+                        TextShadow {
+                            offset: Vec2::splat(1.5),
+                            color: Color::srgba(0.0, 0.0, 0.0, 0.9),
+                        },
+                        TextLayout {
+                            justify: Justify::Center,
+                            ..default()
+                        },
+                        Node {
+                            position_type: PositionType::Absolute,
+                            width: Val::Px(WORD_LINE.x),
+                            height: Val::Px(WORD_LINE.y),
+                            left: Val::Px((size.x - WORD_LINE.x) / 2.0),
+                            top: Val::Px(-WORD_LINE.y * (lines - i) as f32),
                             ..default()
                         },
                     ));
@@ -315,6 +374,7 @@ fn animate_damage_numbers(
         Option<&Children>,
     )>,
     mut glyphs: Query<&mut ImageNode>,
+    mut words: Query<(&mut TextColor, &mut TextShadow), Without<DamageNumber>>,
 ) {
     let (camera, camera_transform) = *camera;
     for (entity, mut number, mut node, mut transform, text_color, children) in &mut numbers {
@@ -346,6 +406,9 @@ fn animate_damage_numbers(
         for child in children.into_iter().flatten() {
             if let Ok(mut glyph) = glyphs.get_mut(*child) {
                 glyph.color.set_alpha(alpha);
+            } else if let Ok((mut word, mut shadow)) = words.get_mut(*child) {
+                word.0.set_alpha(alpha);
+                shadow.color.set_alpha(alpha * 0.9);
             }
         }
     }
