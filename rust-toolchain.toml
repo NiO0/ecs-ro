@@ -1,0 +1,5 @@
+# The Rust version this project builds with; rustup installs it on first use. Raise it on purpose
+# (with a run of tools\check.ps1), so a new compiler never changes the build by surprise.
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]
