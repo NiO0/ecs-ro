@@ -22,7 +22,7 @@ use bevy_egui::input::EguiWantsInput;
 use leafwing_input_manager::prelude::*;
 
 use crate::camera::{MainCamera, update_camera_rig};
-use crate::combat::{AttackOrder, Dead, Engaged, Stats, Swing};
+use crate::combat::{Dead, Stats};
 use crate::input::{Action, BlocksWorldPointer, InputOverride, pointer_over_panel};
 use crate::level::{LevelScoped, walk_grid::WalkGrid};
 use crate::message_log::LogMessage;
@@ -32,11 +32,11 @@ use crate::movement::{
 };
 use crate::net::NetRole;
 use crate::npc::{GameplayInput, HoveredNpc, NpcSystems, dialogue::no_dialogue};
+use crate::orders::{PlayerOrder, cancel_order, give_order};
 use crate::player::{Player, player_move_intent};
 use crate::rng::GameRng;
 use crate::sprite3d::{
-    BlobShadowAssets, RestAnimation, SpriteAnimation, SpriteQuad, billboard_axes, blob_shadow, quad_mesh,
-    sprite_material,
+    BlobShadowAssets, SpriteAnimation, SpriteQuad, billboard_axes, blob_shadow, quad_mesh, sprite_material,
 };
 use crate::targeting::{Hovered, TargetingSystems, point_in_quad};
 use crate::world_curve::WorldCurve;
@@ -140,8 +140,8 @@ struct ItemIcon {
     drawn: Option<(Vec3, Vec3)>,
 }
 
-/// The player is walking over to pick up an item.
-#[derive(Component, Debug)]
+/// An order to walk over and pick up an item (see `orders`).
+#[derive(Debug)]
 pub struct PickupOrder {
     item: Entity,
     path: Vec<IVec2>,
@@ -410,16 +410,14 @@ fn update_item_hover(
     hovered_item.0 = best.map(|(entity, _)| entity);
 }
 
-/// Sends the player to pick up an item, dropping any attack in progress.
+/// Sends the player to pick up an item.
 fn order_pickup(commands: &mut Commands, player: Entity, item: Entity) {
-    commands
-        .entity(player)
-        .remove::<(AttackOrder, RestAnimation, Engaged, Swing, crate::click_move::MoveOrder)>()
-        .insert(PickupOrder {
-            item,
-            path: Vec::new(),
-            planned: false,
-        });
+    let pickup = PickupOrder {
+        item,
+        path: Vec::new(),
+        planned: false,
+    };
+    give_order(&mut commands.entity(player), PlayerOrder::PickUp(pickup));
 }
 
 /// Mouse: clicking an item walks over and picks it up.
@@ -477,7 +475,7 @@ fn toggle_auto_loot(
 }
 
 /// Walks to the ordered item and picks it up within reach (a co-op guest asks the host for it).
-/// The move stick or a new attack cancels it; a swing in progress finishes first.
+/// A swing in progress finishes first.
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn walk_to_pickup(
     mut commands: Commands,
@@ -493,10 +491,9 @@ fn walk_to_pickup(
             &mut MoveIntent,
             &mut Facing,
             &SpriteAnimation,
-            &mut PickupOrder,
+            &mut PlayerOrder,
             &mut Inventory,
             &Stats,
-            Has<AttackOrder>,
         ),
         (With<Player>, Without<Dead>),
     >,
@@ -504,18 +501,15 @@ fn walk_to_pickup(
     items: Res<Assets<ItemDef>>,
     mut log: MessageWriter<LogMessage>,
 ) {
-    let (entity, mover, pos, mut intent, mut facing, anim, mut order, mut inventory, stats, attacking) =
-        player.into_inner();
-    // The stick already steered this step (see player_move_intent), or an attack was ordered.
-    if attacking || intent.0 != Vec2::ZERO {
-        commands.entity(entity).remove::<PickupOrder>();
+    let (entity, mover, pos, mut intent, mut facing, anim, mut order, mut inventory, stats) = player.into_inner();
+    let PlayerOrder::PickUp(order) = &mut *order else {
         return;
-    }
+    };
     if anim.is_attacking() {
         return;
     }
     let Ok((ground_item, transform, popping)) = ground.get(order.item) else {
-        commands.entity(entity).remove::<PickupOrder>();
+        cancel_order(&mut commands.entity(entity));
         return;
     };
     let here = pos.current;
@@ -527,7 +521,7 @@ fn walk_to_pickup(
         if let Some(dir) = Dir8::from_vec(to_item) {
             facing.set_if_neq(Facing(dir));
         }
-        commands.entity(entity).remove::<PickupOrder>();
+        cancel_order(&mut commands.entity(entity));
         let Some(def) = items.get(&ground_item.item) else {
             return;
         };
@@ -780,6 +774,14 @@ mod tests {
             .id()
     }
 
+    fn pickup(item: Entity) -> PlayerOrder {
+        PlayerOrder::PickUp(PickupOrder {
+            item,
+            path: Vec::new(),
+            planned: false,
+        })
+    }
+
     fn ground_items(app: &mut App) -> Vec<(Handle<ItemDef>, Vec3, bool)> {
         let mut query = app.world_mut().query::<(&GroundItem, &Transform, Has<PopArc>)>();
         query
@@ -875,16 +877,12 @@ mod tests {
                 Transform::from_xyz(1.5, 0.0, 0.5),
             ))
             .id();
-        app.world_mut().entity_mut(player).insert(PickupOrder {
-            item,
-            path: Vec::new(),
-            planned: false,
-        });
+        app.world_mut().entity_mut(player).insert(pickup(item));
 
         app.world_mut().run_system_once(walk_to_pickup).unwrap();
 
         assert!(app.world().get_entity(item).is_err(), "picked up");
-        assert!(app.world().get::<PickupOrder>(player).is_none(), "order done");
+        assert!(app.world().get::<PlayerOrder>(player).is_none(), "order done");
         let inventory = app.world().get::<Inventory>(player).unwrap();
         assert_eq!(inventory.stacks[0].qty, 2);
         assert_eq!(
@@ -911,16 +909,12 @@ mod tests {
                 Transform::from_xyz(1.5, 0.0, 0.5),
             ))
             .id();
-        app.world_mut().entity_mut(player).insert(PickupOrder {
-            item,
-            path: Vec::new(),
-            planned: false,
-        });
+        app.world_mut().entity_mut(player).insert(pickup(item));
 
         app.world_mut().run_system_once(walk_to_pickup).unwrap();
 
         assert!(app.world().get_entity(item).is_ok(), "the host hands it over");
-        assert!(app.world().get::<PickupOrder>(player).is_none(), "order done");
+        assert!(app.world().get::<PlayerOrder>(player).is_none(), "order done");
         assert!(app.world().get::<Inventory>(player).unwrap().stacks.is_empty());
         let requests = app.world().resource::<Messages<PickupRequest>>();
         let asked: Vec<Entity> = requests.iter_current_update_messages().map(|r| r.item).collect();
@@ -958,16 +952,12 @@ mod tests {
                 Transform::from_xyz(0.5, 0.0, -5.5),
             ))
             .id();
-        app.world_mut().entity_mut(player).insert(PickupOrder {
-            item,
-            path: Vec::new(),
-            planned: false,
-        });
+        app.world_mut().entity_mut(player).insert(pickup(item));
 
         app.world_mut().run_system_once(walk_to_pickup).unwrap();
 
         assert!(app.world().get_entity(item).is_ok(), "still on the ground");
-        assert!(app.world().get::<PickupOrder>(player).is_some(), "still walking");
+        assert!(app.world().get::<PlayerOrder>(player).is_some(), "still walking");
         let intent = app.world().get::<MoveIntent>(player).unwrap().0;
         assert!(intent.y < -0.9, "heads north to it: {intent}");
     }

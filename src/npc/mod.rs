@@ -11,15 +11,14 @@ use bevy::{prelude::*, ui::RelativeCursorPosition, window::PrimaryWindow};
 use bevy_egui::input::EguiWantsInput;
 use leafwing_input_manager::prelude::*;
 
-use crate::combat::{AttackOrder, Dead, DisplayName, Engaged, Swing};
+use crate::combat::{Dead, DisplayName};
 use crate::input::{Action, BlocksWorldPointer, InputOverride, pointer_over_panel};
 use crate::level::{cell_center, walk_grid::WalkGrid};
-use crate::loot::PickupOrder;
 use crate::movement::{Dir8, Facing, MoveIntent, Mover, SimPosition, SimSystems, follow_path, into_waypoints};
+use crate::orders::{PlayerOrder, cancel_order, give_order};
 use crate::player::{Player, player_move_intent};
 use crate::sprite3d::{
-    BlobShadowAssets, BodySheet, LayerRole, RestAnimation, SpriteAnimation, SpriteLayer, SpriteQuad, SpriteSheet,
-    blob_shadow,
+    BlobShadowAssets, BodySheet, LayerRole, SpriteAnimation, SpriteLayer, SpriteQuad, SpriteSheet, blob_shadow,
 };
 use crate::targeting::{Hovered, TargetingSystems, point_in_quad};
 use crate::world_curve::WorldCurve;
@@ -101,8 +100,8 @@ pub struct Npc {
 #[derive(Resource, Default)]
 pub struct HoveredNpc(pub Option<Entity>);
 
-/// The player is walking over to talk to an NPC.
-#[derive(Component, Debug)]
+/// An order to walk over and talk to an NPC (see `orders`).
+#[derive(Debug)]
 pub struct TalkOrder {
     npc: Entity,
     path: Vec<IVec2>,
@@ -233,21 +232,12 @@ fn click_npcs(
     if mouse.just_pressed(MouseButton::Left)
         && let Some(npc) = hovered.0
     {
-        commands
-            .entity(*player)
-            .remove::<(
-                AttackOrder,
-                RestAnimation,
-                Engaged,
-                Swing,
-                PickupOrder,
-                crate::click_move::MoveOrder,
-            )>()
-            .insert(TalkOrder {
-                npc,
-                path: Vec::new(),
-                planned: false,
-            });
+        let talk = TalkOrder {
+            npc,
+            path: Vec::new(),
+            planned: false,
+        };
+        give_order(&mut commands.entity(*player), PlayerOrder::Talk(talk));
     }
 }
 
@@ -324,20 +314,11 @@ fn begin_talk(
         npc_facing.0 = dir;
     }
     intent.0 = Vec2::ZERO;
-    commands.entity(player).remove::<(
-        AttackOrder,
-        RestAnimation,
-        Engaged,
-        Swing,
-        PickupOrder,
-        TalkOrder,
-        crate::click_move::MoveOrder,
-    )>();
+    cancel_order(&mut commands.entity(player));
     active.0 = Some(Talk::new(npc_entity, &name.0, npc.dialogue.clone(), &dialogue.start));
 }
 
-/// Walks to the NPC that was clicked and talks on arrival. The move stick or a new attack
-/// cancels it.
+/// Walks to the NPC that was clicked and talks on arrival.
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn walk_to_npc(
     mut commands: Commands,
@@ -352,21 +333,19 @@ fn walk_to_npc(
             &SimPosition,
             &mut MoveIntent,
             &mut Facing,
-            &mut TalkOrder,
-            Has<AttackOrder>,
+            &mut PlayerOrder,
         ),
         (With<Player>, Without<Dead>, Without<Npc>),
     >,
     mut npcs: Query<(&Npc, &DisplayName, &SimPosition, &mut Facing), Without<Player>>,
 ) {
-    let (entity, mover, pos, mut intent, mut facing, mut order, attacking) = player.into_inner();
-    if attacking || intent.0 != Vec2::ZERO {
-        commands.entity(entity).remove::<TalkOrder>();
+    let (entity, mover, pos, mut intent, mut facing, mut order) = player.into_inner();
+    let PlayerOrder::Talk(order) = &mut *order else {
         return;
-    }
+    };
     let npc_entity = order.npc;
     let Ok((npc, name, npc_pos, mut npc_facing)) = npcs.get_mut(npc_entity) else {
-        commands.entity(entity).remove::<TalkOrder>();
+        cancel_order(&mut commands.entity(entity));
         return;
     };
     let here = pos.current;

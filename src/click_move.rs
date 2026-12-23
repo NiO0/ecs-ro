@@ -9,14 +9,15 @@ use bevy::{light::NotShadowCaster, prelude::*, ui::RelativeCursorPosition, windo
 use bevy_egui::input::EguiWantsInput;
 
 use crate::camera::MainCamera;
-use crate::combat::{AttackOrder, Dead, Engaged, Swing};
+use crate::combat::Dead;
 use crate::input::{BlocksWorldPointer, InputOverride, pointer_over_panel};
 use crate::level::walk_grid::WalkGrid;
-use crate::loot::{HoveredItem, ItemHoverSystems, PickupOrder};
+use crate::loot::{HoveredItem, ItemHoverSystems};
 use crate::movement::{MoveIntent, Mover, SimPosition, SimSystems, follow_path, into_waypoints};
-use crate::npc::{GameplayInput, HoveredNpc, NpcSystems, TalkOrder, dialogue::no_dialogue};
+use crate::npc::{GameplayInput, HoveredNpc, NpcSystems, dialogue::no_dialogue};
+use crate::orders::{PlayerOrder, cancel_order, give_order};
 use crate::player::{Player, player_move_intent};
-use crate::sprite3d::{RestAnimation, SpriteAnimation};
+use crate::sprite3d::SpriteAnimation;
 use crate::targeting::{Hovered, TargetingSystems};
 use crate::world_curve::{Flat, WorldCurve};
 
@@ -52,8 +53,8 @@ const NEAREST_OPEN: i32 = 2;
 const MAX_PATH: u32 = 80;
 const MARKER_SECS: f32 = 0.5;
 
-/// The player is walking to a clicked cell.
-#[derive(Component, Debug)]
+/// An order to walk to a clicked cell (see `orders`).
+#[derive(Debug)]
 pub struct MoveOrder {
     cell: IVec2,
     path: Vec<IVec2>,
@@ -121,7 +122,7 @@ fn click_ground(
     camera: Single<(&Camera, &GlobalTransform), With<MainCamera>>,
     curve: Res<WorldCurve>,
     grid: Option<Res<WalkGrid>>,
-    player: Single<(Entity, &SimPosition, Option<&MoveOrder>), (With<Player>, Without<Dead>)>,
+    player: Single<(Entity, &SimPosition, Option<&PlayerOrder>), (With<Player>, Without<Dead>)>,
     mut marker: Single<(&mut Transform, &mut ClickMarker, &mut Visibility)>,
     mut holding: Local<bool>,
     mut retarget: Local<f32>,
@@ -166,20 +167,18 @@ fn click_ground(
         return;
     };
     let (entity, pos, order) = *player;
-    if order.is_some_and(|o| o.cell == cell) {
+    if matches!(order, Some(PlayerOrder::Walk(o)) if o.cell == cell) {
         return;
     }
     let here = WalkGrid::cell_at(pos.current);
     let Some(path) = grid.find_path(here, cell, MAX_PATH) else {
         return;
     };
-    commands
-        .entity(entity)
-        .remove::<(AttackOrder, RestAnimation, Engaged, Swing, PickupOrder, TalkOrder)>()
-        .insert(MoveOrder {
-            cell,
-            path: into_waypoints(path),
-        });
+    let walk = MoveOrder {
+        cell,
+        path: into_waypoints(path),
+    };
+    give_order(&mut commands.entity(entity), PlayerOrder::Walk(walk));
     // Mark the spot (on a fresh click; while holding, the marker just follows).
     let (transform, click_marker, visibility) = &mut *marker;
     let spot = crate::level::cell_center(cell) + Vec3::Y * (grid.cell_height(cell) + 0.03);
@@ -192,8 +191,7 @@ fn click_ground(
     visibility.set_if_neq(Visibility::Visible);
 }
 
-/// Follows the planned path cell by cell. Moving by hand, attacking, picking something up or
-/// talking cancels it; an attack swing in progress finishes first.
+/// Follows the planned path cell by cell. An attack swing in progress finishes first.
 #[allow(clippy::type_complexity)]
 fn walk_to_click(
     mut commands: Commands,
@@ -205,25 +203,21 @@ fn walk_to_click(
             &SimPosition,
             &mut MoveIntent,
             &SpriteAnimation,
-            &mut MoveOrder,
-            Has<AttackOrder>,
-            Has<PickupOrder>,
-            Has<TalkOrder>,
+            &mut PlayerOrder,
         ),
         (With<Player>, Without<Dead>),
     >,
 ) {
-    let (entity, mover, pos, mut intent, anim, mut order, attacking, picking, talking) = player.into_inner();
-    if attacking || picking || talking || intent.0 != Vec2::ZERO {
-        commands.entity(entity).remove::<MoveOrder>();
+    let (entity, mover, pos, mut intent, anim, mut order) = player.into_inner();
+    let PlayerOrder::Walk(order) = &mut *order else {
         return;
-    }
+    };
     if anim.is_attacking() {
         return;
     }
     intent.0 = follow_path(&mut order.path, pos.current, mover.speed * time.delta_secs());
     if intent.0 == Vec2::ZERO {
-        commands.entity(entity).remove::<MoveOrder>();
+        cancel_order(&mut commands.entity(entity));
     }
 }
 
@@ -297,5 +291,29 @@ mod tests {
         let mut walled = WalkGrid::new(IVec2::splat(-5), IVec2::splat(10));
         walled.block_rect(IVec2::splat(-5), IVec2::splat(10));
         assert_eq!(destination(&walled, IVec2::ZERO), None);
+    }
+
+    /// A click on the ground calls off whatever the player was walking up to do, but a blow
+    /// already on its way still lands.
+    #[test]
+    fn a_new_order_replaces_the_old_one() {
+        use crate::combat::{AttackOrder, Engaged, Swing};
+        let mut world = World::new();
+        let monster = world.spawn_empty().id();
+        let swing = Swing {
+            target: monster,
+            until_hit: 0.2,
+        };
+        let attack = PlayerOrder::Attack(AttackOrder::new(monster));
+        let player = world.spawn((attack, Engaged(monster), swing)).id();
+        let walk = MoveOrder {
+            cell: IVec2::new(2, 3),
+            path: Vec::new(),
+        };
+        give_order(&mut world.commands().entity(player), PlayerOrder::Walk(walk));
+        world.flush();
+        assert!(matches!(world.get::<PlayerOrder>(player), Some(PlayerOrder::Walk(o)) if o.cell == IVec2::new(2, 3)));
+        assert!(world.get::<Engaged>(player).is_none(), "still fighting");
+        assert!(world.get::<Swing>(player).is_some(), "the blow was lost");
     }
 }

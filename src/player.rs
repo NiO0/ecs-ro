@@ -9,25 +9,22 @@ use leafwing_input_manager::prelude::*;
 
 use crate::camera::{CameraRig, CameraTarget, FOCUS_HEIGHT};
 use crate::combat::formulas::{max_hp, max_sp, sp_regen};
-use crate::combat::{
-    AttackCooldown, AttackOrder, CombatStance, Combatant, Dead, DisplayName, Engaged, Health, Sp, Stats, Swing,
-};
+use crate::combat::{AttackCooldown, CombatStance, Combatant, Dead, DisplayName, Engaged, Health, Sp, Stats};
 use crate::equipment::{BaseLook, Equipment};
 use crate::input::{Action, InputOverride};
 use crate::level::walk_grid::WalkGrid;
 use crate::level::{LevelEntered, PlayerSpawn, cell_center};
-use crate::loot::{Inventory, ItemDef, ItemStack, Look, PickupOrder};
+use crate::loot::{Inventory, ItemDef, ItemStack, Look};
 use crate::movement::{Dir8, Facing, MoveIntent, Mover, SimPosition, SimSystems, follow_path, into_waypoints, snap_8};
 use crate::npc::dialogue::no_dialogue;
+use crate::orders::{PlayerOrder, cancel_order, drop_everything};
 use crate::progression::Progress;
 use crate::progression::tables::Job;
 use crate::skills::buffs::{
     Buffs, apply_passives, carry_bonus, effective_stats, hp_regen_bonus, sp_regen_bonus, walk_speed_factor,
 };
-use crate::skills::{Casting, PlayingDead, Sitting, SkillOrder, Skills};
-use crate::sprite3d::{
-    BlobShadowAssets, BodySheet, LayerRole, RestAnimation, SpriteAnimation, SpriteLayer, blob_shadow,
-};
+use crate::skills::{Sitting, Skills};
+use crate::sprite3d::{BlobShadowAssets, BodySheet, LayerRole, SpriteAnimation, SpriteLayer, blob_shadow};
 use crate::targeting::{Targeting, screen_to_ground};
 
 pub struct PlayerPlugin;
@@ -252,7 +249,7 @@ pub fn move_yaw(held: &mut Option<HeldMove>, dir: Vec2, camera_yaw: f32, camera_
 /// The move stick wins (except mid-swing, which always plays out): it snaps to 8 directions,
 /// rotated by the camera's (snapped) yaw so "up" always walks away from the camera along a grid
 /// direction (see [`move_yaw`] for the camera jumping at a building's door), and cancels any
-/// attack order.
+/// order.
 /// Without stick input, an attack order walks the player into reach (melee, or a bow's range)
 /// and faces the target.
 #[allow(clippy::type_complexity)]
@@ -272,15 +269,14 @@ pub fn player_move_intent(
             &mut Facing,
             &SpriteAnimation,
             &Combatant,
-            Option<&mut AttackOrder>,
-            Has<SkillOrder>,
+            Option<&mut PlayerOrder>,
         ),
         (With<Player>, Without<Dead>),
     >,
     targets: Query<&SimPosition, Without<Player>>,
     mut held: Local<Option<HeldMove>>,
 ) {
-    let (entity, actions, mover, pos, mut intent, mut facing, anim, fighter, order, skill_order) = player.into_inner();
+    let (entity, actions, mover, pos, mut intent, mut facing, anim, fighter, order) = player.into_inner();
     // A swing plays out: movement is locked until the attack animation finishes.
     if anim.is_attacking() {
         intent.0 = Vec2::ZERO;
@@ -291,25 +287,20 @@ pub fn player_move_intent(
         .unwrap_or_else(|| actions.clamped_axis_pair(&Action::Move));
     if let Some(dir) = snap_8(stick, STICK_DEADZONE) {
         intent.0 = screen_to_ground(dir, move_yaw(&mut held, dir, rig.target_yaw(), rig.locked));
-        if order.is_some() || skill_order {
-            // Moving between swings cancels the attack (and walking up to use a skill). A cast
-            // is broken off by the move itself (see `skills::hold_pose`).
-            commands
-                .entity(entity)
-                .remove::<(AttackOrder, RestAnimation, Engaged, Swing, SkillOrder)>();
+        if order.is_some() {
+            // A cast is broken off by the move itself (see `skills::hold_pose`).
+            cancel_order(&mut commands.entity(entity));
         }
         return;
     }
     *held = None;
     intent.0 = Vec2::ZERO;
 
-    let Some(mut order) = order else {
+    let Some(PlayerOrder::Attack(order)) = order.map(Mut::into_inner) else {
         return;
     };
     let Ok(target) = targets.get(order.target) else {
-        commands
-            .entity(entity)
-            .remove::<(AttackOrder, RestAnimation, Engaged)>();
+        cancel_order(&mut commands.entity(entity));
         return;
     };
     let here = pos.current;
@@ -459,15 +450,9 @@ fn respawn(
         health.current = (health.max / 2).max(1);
         anim.restart("idle");
         targeting.target = None;
-        commands.entity(entity).remove::<(
-            Dead,
-            PickupOrder,
-            crate::click_move::MoveOrder,
-            Sitting,
-            PlayingDead,
-            Casting,
-            SkillOrder,
-        )>();
+        let mut player = commands.entity(entity);
+        drop_everything(&mut player);
+        player.remove::<Dead>();
         info!("Respawned at the spawn point with {}/{} HP", health.current, health.max);
     }
 }
@@ -488,6 +473,8 @@ fn enter_level(
             &mut Transform,
             &mut Targeting,
             &mut MoveIntent,
+            &mut SpriteAnimation,
+            Has<Dead>,
         ),
         With<Player>,
     >,
@@ -496,7 +483,7 @@ fn enter_level(
     let Some(message) = entered.read().last() else {
         return;
     };
-    let (entity, mut pos, mut transform, mut targeting, mut intent) = player.into_inner();
+    let (entity, mut pos, mut transform, mut targeting, mut intent, mut anim, dead) = player.into_inner();
     let here = WalkGrid::cell_at(pos.current);
     let still_fine = message.spawn.is_none() && grid.as_ref().is_some_and(|g| g.is_walkable(here));
     if still_fine {
@@ -508,16 +495,11 @@ fn enter_level(
     intent.0 = Vec2::ZERO;
     targeting.target = None;
     rig.focus = spawn + Vec3::Y * FOCUS_HEIGHT;
-    commands.entity(entity).remove::<(
-        AttackOrder,
-        RestAnimation,
-        Engaged,
-        Swing,
-        PickupOrder,
-        crate::click_move::MoveOrder,
-        Casting,
-        SkillOrder,
-    )>();
+    drop_everything(&mut commands.entity(entity));
+    if !dead && matches!(anim.name.as_str(), "sit" | "dead") {
+        // Up from sitting, hiding or playing dead.
+        anim.restart("idle");
+    }
 }
 
 #[cfg(test)]
@@ -542,5 +524,35 @@ mod held_move_tests {
         // Letting go and pressing again also picks up the new view.
         held = None;
         assert_eq!(move_yaw(&mut held, up, FRAC_PI_2, true), FRAC_PI_2);
+    }
+}
+
+#[cfg(test)]
+mod respawn_tests {
+    use super::*;
+    use crate::combat::AttackOrder;
+    use bevy::ecs::system::RunSystemOnce;
+
+    /// An order given just before falling (or by a click while down) is gone after respawning.
+    #[test]
+    fn respawning_forgets_old_orders() {
+        let mut world = World::new();
+        world.init_resource::<Time>();
+        world.insert_resource(PlayerSpawn(IVec2::new(3, 4)));
+        let monster = world.spawn_empty().id();
+        let player = world
+            .spawn((
+                Player,
+                Dead { respawn_in: 0.0 },
+                SimPosition::at(Vec2::ZERO),
+                Health { current: 0, max: 40 },
+                SpriteAnimation::new("dead"),
+                Targeting::default(),
+                PlayerOrder::Attack(AttackOrder::new(monster)),
+            ))
+            .id();
+        world.run_system_once(respawn).unwrap();
+        assert!(world.get::<Dead>(player).is_none());
+        assert!(world.get::<PlayerOrder>(player).is_none(), "walks off to attack again");
     }
 }

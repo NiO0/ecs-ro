@@ -30,10 +30,11 @@ use crate::mobs::ai::{Brain, Exposed, SpecialStrike};
 use crate::mobs::{Dying, Mob, MobDef, kill};
 use crate::movement::{Facing, MoveIntent, SimPosition, SimSystems};
 use crate::net::NetRole;
+use crate::orders::drop_everything;
 use crate::player::Player;
 use crate::rng::GameRng;
-use crate::skills::{Casting, PlayingDead, SkillId, SkillOrder};
-use crate::sprite3d::{BodySheet, RestAnimation, SpriteAnimation, SpriteSheet};
+use crate::skills::{PlayingDead, SkillId};
+use crate::sprite3d::{BodySheet, SpriteAnimation, SpriteSheet};
 use crate::stealth::Concealed;
 use element::Element;
 use formulas::{crit_damage, roll_attack, roll_hit_damage};
@@ -127,8 +128,8 @@ pub fn melee_reach(already_in_reach: bool) -> f32 {
 /// Seconds the player lies fallen before respawning.
 pub const RESPAWN_SECS: f32 = 3.0;
 
-/// An order to attack `target`: walk into melee range, face it, and swing.
-#[derive(Component, Debug)]
+/// An order to attack `target`: walk into melee range, face it, and swing (see `orders`).
+#[derive(Debug)]
 pub struct AttackOrder {
     pub target: Entity,
     /// Waypoints towards the target (next one last).
@@ -190,18 +191,18 @@ pub struct SwingLanded {
     pub target: Entity,
 }
 
-/// A player at 0 HP falls: plays "dead", stops, and respawns after [`RESPAWN_SECS`].
+/// A player at 0 HP falls: plays "dead", stops whatever they were doing, and respawns after
+/// [`RESPAWN_SECS`].
 pub fn fall(commands: &mut Commands, entity: Entity, anim: &mut SpriteAnimation) {
     anim.play("dead");
-    commands
-        .entity(entity)
-        .insert((
-            Dead {
-                respawn_in: RESPAWN_SECS,
-            },
-            MoveIntent::default(),
-        ))
-        .remove::<(AttackOrder, Engaged, Swing, RestAnimation, Casting, SkillOrder)>();
+    let mut player = commands.entity(entity);
+    drop_everything(&mut player);
+    player.insert((
+        Dead {
+            respawn_in: RESPAWN_SECS,
+        },
+        MoveIntent::default(),
+    ));
 }
 
 fn tick_cooldowns(time: Res<Time>, mut cooldowns: Query<&mut AttackCooldown>) {
@@ -521,6 +522,23 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
+
+    /// Whatever a player was doing when they fell is over: nothing carries on after they respawn.
+    #[test]
+    fn falling_ends_hiding() {
+        let mut world = World::new();
+        let mut anim = SpriteAnimation::new("sit");
+        let player = world
+            .spawn(crate::stealth::Hiding {
+                drain_every: 4.0,
+                until_drain: 4.0,
+            })
+            .id();
+        fall(&mut world.commands(), player, &mut anim);
+        world.flush();
+        assert!(world.get::<Dead>(player).is_some());
+        assert!(world.get::<crate::stealth::Hiding>(player).is_none(), "still hiding");
+    }
 
     const STATS: Stats = Stats {
         level: 5,

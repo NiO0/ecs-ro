@@ -24,13 +24,14 @@ use cone::cycle;
 pub use cone::{cone_candidates, point_in_quad};
 
 use crate::camera::{CameraRig, MainCamera, update_camera_rig};
-use crate::combat::{AttackOrder, Dead, Engaged, Health};
+use crate::combat::{AttackOrder, Dead, Health};
 use crate::input::{Action, BlocksWorldPointer, InputOverride, pointer_over_panel};
 use crate::mobs::{Dying, Mob};
 use crate::movement::{Facing, Mover, SimPosition};
 use crate::npc::dialogue::no_dialogue;
+use crate::orders::{PlayerOrder, cancel_order, give_order};
 use crate::player::Player;
-use crate::sprite3d::{RestAnimation, SpriteQuad};
+use crate::sprite3d::SpriteQuad;
 use crate::world_curve::{Flat, WorldCurve};
 
 pub struct TargetingPlugin;
@@ -139,13 +140,20 @@ fn update_targeting(
     hovered: Res<Hovered>,
     mouse: Res<ButtonInput<MouseButton>>,
     player: Single<
-        (Entity, &ActionState<Action>, &SimPosition, &Facing, &mut Targeting),
+        (
+            Entity,
+            &ActionState<Action>,
+            &SimPosition,
+            &Facing,
+            &mut Targeting,
+            Option<&PlayerOrder>,
+        ),
         (With<Player>, Without<Dead>),
     >,
     units: Query<(Entity, &SimPosition, &Mover), Targetable>,
     names: Query<&Name>,
 ) {
-    let (player_entity, actions, pos, facing, mut targeting) = player.into_inner();
+    let (player_entity, actions, pos, facing, mut targeting, order) = player.into_inner();
     let previous_target = targeting.target;
     let here = pos.current;
     let in_cone = |dir: Vec2| {
@@ -222,12 +230,10 @@ fn update_targeting(
     }
     if let Some(target) = attack {
         info!("Attack order on {target}");
-        commands.entity(player_entity).insert(AttackOrder::new(target));
-    }
-    if targeting.target.is_none() {
-        commands
-            .entity(player_entity)
-            .remove::<(AttackOrder, RestAnimation, Engaged)>();
+        let order = PlayerOrder::Attack(AttackOrder::new(target));
+        give_order(&mut commands.entity(player_entity), order);
+    } else if targeting.target.is_none() && matches!(order, Some(PlayerOrder::Attack(_))) {
+        cancel_order(&mut commands.entity(player_entity));
     }
 }
 
@@ -290,7 +296,7 @@ fn spawn_markers(
 fn place_markers(
     time: Res<Time>,
     hovered: Res<Hovered>,
-    player: Single<(&Targeting, Option<&AttackOrder>), With<Player>>,
+    player: Single<(&Targeting, Option<&PlayerOrder>), With<Player>>,
     units: Query<(&Transform, &Mover), Without<TargetRing>>,
     mut target_ring: Single<
         (
@@ -324,7 +330,7 @@ fn place_markers(
         targeting.target,
         pulse,
     );
-    let attacking = order.is_some_and(|o| Some(o.target) == targeting.target);
+    let attacking = matches!(order, Some(PlayerOrder::Attack(o)) if Some(o.target) == targeting.target);
     let wanted = if attacking { &ring.attacking } else { &ring.choosing };
     if material.0 != *wanted {
         material.0 = wanted.clone();

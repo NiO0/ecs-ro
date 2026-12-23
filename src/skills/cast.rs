@@ -21,22 +21,21 @@ use bevy::prelude::*;
 
 use super::buffs::{BuffKind, Buffs, effective_stats};
 use super::{Busy, FIRST_AID_HEAL, PlayingDead, Sitting, SkillFailed, SkillId, SkillKind, Skills, Target, UseSkill};
-use crate::click_move::MoveOrder;
 use crate::combat::arrows::ARROW_SPEED;
 use crate::combat::formulas::{crit_damage, roll_attack, roll_hit_damage};
 use crate::combat::tactics::{Edge, is_behind};
 use crate::combat::{
-    AttackOrder, Combatant, DamageDealt, Dead, Edges, Engaged, Healed, Health, HitOutcome, Hittable, Sp, Stats, Swing,
-    WeaponKind, land_hit,
+    AttackOrder, Combatant, DamageDealt, Dead, Edges, Healed, Health, HitOutcome, Hittable, Sp, Stats, WeaponKind,
+    land_hit,
 };
 use crate::level::walk_grid::WalkGrid;
-use crate::loot::{Inventory, ItemDef, PickupOrder};
+use crate::loot::{Inventory, ItemDef};
 use crate::message_log::LogMessage;
 use crate::mobs::ai::Leaping;
 use crate::mobs::{Dying, Mob, MobDef};
 use crate::movement::{Dash, Dir8, Facing, MoveIntent, Mover, SimPosition, follow_path, into_waypoints};
 use crate::net::NetRole;
-use crate::npc::TalkOrder;
+use crate::orders::{PlayerOrder, cancel_order, give_order};
 use crate::player::Player;
 use crate::rng::GameRng;
 use crate::sprite3d::{BodySheet, RestAnimation, SpriteAnimation, SpriteSheet};
@@ -64,8 +63,6 @@ const BACK_SLIDE_SPEED: f32 = 24.0;
 const BACK_SLIDE_HOP: f32 = 0.45;
 /// Back Stab walks up to this close (cells) to the spot behind its target.
 const BEHIND_REACH: f32 = 0.35;
-/// Orders a move (Back Slide, Hiding, Shadow Step) drops.
-type Orders = (AttackOrder, Engaged, MoveOrder, PickupOrder, TalkOrder, SkillOrder);
 /// Buffs last this long.
 pub fn buff_secs(kind: BuffKind, level: u8) -> f32 {
     match kind {
@@ -88,8 +85,8 @@ pub struct Casting {
     resume: bool,
 }
 
-/// Walking into range of `target` to use a skill on it.
-#[derive(Component, Debug)]
+/// An order to walk into range of `target` and use a skill on it (see `orders`).
+#[derive(Debug)]
 pub struct SkillOrder {
     pub skill: SkillId,
     pub level: u8,
@@ -174,26 +171,17 @@ fn start_cast(
     resume: bool,
 ) {
     let total = skill.cast_time(level);
-    commands
-        .entity(caster)
-        .insert(Casting {
-            skill,
-            level,
-            target,
-            remaining: total,
-            total,
-            last_hp: hp,
-            resume,
-        })
-        .remove::<(
-            AttackOrder,
-            Engaged,
-            MoveOrder,
-            PickupOrder,
-            TalkOrder,
-            SkillOrder,
-            Sitting,
-        )>();
+    let mut player = commands.entity(caster);
+    cancel_order(&mut player);
+    player.remove::<Sitting>().insert(Casting {
+        skill,
+        level,
+        target,
+        remaining: total,
+        total,
+        last_hp: hp,
+        resume,
+    });
 }
 
 /// The player asked for a skill (hotkey, hotbar or skill window): check it, pick its target,
@@ -208,7 +196,7 @@ pub fn use_skills(
             (&Skills, &Sp, &Health, &SimPosition, &Facing, &Combatant),
             &mut Targeting,
             &mut SpriteAnimation,
-            (Option<&SkillDelay>, Option<&AttackOrder>),
+            (Option<&SkillDelay>, Option<&PlayerOrder>),
             (Has<Dead>, Has<PlayingDead>, Has<Casting>, Has<Sitting>),
             (Has<Hiding>, Has<Concealed>),
         ),
@@ -327,7 +315,9 @@ pub fn use_skills(
             }
         };
         // A blow in the middle of a fight goes back to the fight.
-        let resume = !skill.magic() && target.is_some() && order.is_some_and(|o| Some(o.target) == target);
+        let resume = !skill.magic()
+            && target.is_some()
+            && matches!(order, Some(PlayerOrder::Attack(o)) if Some(o.target) == target);
         if sitting {
             anim.restart("idle");
             sitting = false;
@@ -336,17 +326,17 @@ pub fn use_skills(
             && let Ok((_, target_pos, _)) = monsters.get(target)
             && target_pos.current.distance(pos.current) > range
         {
-            commands
-                .entity(entity)
-                .insert(SkillOrder {
-                    skill,
-                    level,
-                    target,
-                    path: Vec::new(),
-                    repath: 0.0,
-                    resume,
-                })
-                .remove::<(AttackOrder, Engaged, MoveOrder, PickupOrder, TalkOrder, Sitting)>();
+            let order = SkillOrder {
+                skill,
+                level,
+                target,
+                path: Vec::new(),
+                repath: 0.0,
+                resume,
+            };
+            let mut player = commands.entity(entity);
+            player.remove::<Sitting>();
+            give_order(&mut player, PlayerOrder::Skill(order));
             continue;
         }
         if skill.needs_behind()
@@ -377,19 +367,22 @@ pub fn walk_to_cast(
             &Combatant,
             &Health,
             &SpriteAnimation,
-            &mut SkillOrder,
+            &mut PlayerOrder,
         ),
         (With<Player>, Without<Dead>),
     >,
     targets: Query<(&SimPosition, Option<&Facing>), (With<Mob>, Without<Dying>, Without<Player>)>,
 ) {
     for (entity, mover, pos, mut intent, mut facing, fighter, health, anim, mut order) in &mut players {
+        let PlayerOrder::Skill(order) = &mut *order else {
+            continue;
+        };
         if anim.is_attacking() {
             intent.0 = Vec2::ZERO;
             continue;
         }
         let Ok((target, target_facing)) = targets.get(order.target) else {
-            commands.entity(entity).remove::<SkillOrder>();
+            cancel_order(&mut commands.entity(entity));
             continue;
         };
         let here = pos.current;
@@ -549,36 +542,34 @@ pub fn advance_casts(
                 healed.write(Healed { target: entity, amount });
             }
             SkillId::PlayDead => {
-                commands.entity(entity).insert(PlayingDead).remove::<(Busy, Swing)>();
+                commands.entity(entity).insert(PlayingDead).remove::<Busy>();
                 anim.play("dead");
                 log.write(LogMessage::info("You lie still... (use Play Dead again to get up)"));
             }
             SkillId::BackSlide => {
                 // Away from where the character faces, still facing the same way.
                 let back = -facing.0.to_vec();
-                commands
-                    .entity(entity)
-                    .insert((
-                        Dash {
-                            velocity: back * BACK_SLIDE_SPEED,
-                            remaining: BACK_SLIDE_CELLS,
-                        },
-                        Leaping {
-                            distance: BACK_SLIDE_CELLS,
-                            height: BACK_SLIDE_HOP,
-                        },
-                    ))
-                    .remove::<Orders>();
+                let mut player = commands.entity(entity);
+                cancel_order(&mut player);
+                player.insert((
+                    Dash {
+                        velocity: back * BACK_SLIDE_SPEED,
+                        remaining: BACK_SLIDE_CELLS,
+                    },
+                    Leaping {
+                        distance: BACK_SLIDE_CELLS,
+                        height: BACK_SLIDE_HOP,
+                    },
+                ));
             }
             SkillId::Hiding => {
                 let every = 3.0 + 0.5 * f32::from(level);
-                commands
-                    .entity(entity)
-                    .insert(Hiding {
-                        drain_every: every,
-                        until_drain: every,
-                    })
-                    .remove::<Orders>();
+                let mut player = commands.entity(entity);
+                cancel_order(&mut player);
+                player.insert(Hiding {
+                    drain_every: every,
+                    until_drain: every,
+                });
                 anim.play("sit");
                 log.write(LogMessage::info(
                     "You hide. Monsters can't see you (demons can). Moving, attacking or Hiding again brings you out.",
@@ -590,10 +581,9 @@ pub fn advance_casts(
                     if let Some(dir) = Dir8::from_vec(t - spot) {
                         facing.set_if_neq(Facing(dir));
                     }
-                    commands
-                        .entity(entity)
-                        .insert(ShadowGrace(SHADOW_GRACE_SECS))
-                        .remove::<Orders>();
+                    let mut player = commands.entity(entity);
+                    cancel_order(&mut player);
+                    player.insert(ShadowGrace(SHADOW_GRACE_SECS));
                 }
             }
             SkillId::Blessing | SkillId::IncreaseAgi | SkillId::LoudExclamation => {
@@ -629,7 +619,8 @@ pub fn advance_casts(
                 if cast.resume
                     && let Some(target) = target
                 {
-                    commands.entity(entity).insert(AttackOrder::new(target));
+                    let order = PlayerOrder::Attack(AttackOrder::new(target));
+                    give_order(&mut commands.entity(entity), order);
                 }
             }
         }

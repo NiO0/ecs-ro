@@ -23,14 +23,12 @@ use leafwing_input_manager::prelude::*;
 pub use cast::{Casting, SkillDelay, SkillHit, SkillOrder, SkillUsed, Stole};
 pub use defs::{Learning, SKILLS, SkillId, SkillKind, Target};
 
-use crate::click_move::MoveOrder;
-use crate::combat::{AttackOrder, Dead, Engaged, Swing};
+use crate::combat::{Dead, Engaged, Swing};
 use crate::input::Action;
-use crate::loot::PickupOrder;
 use crate::message_log::LogMessage;
 use crate::movement::{Dash, MoveIntent, SimSystems, apply_movement};
-use crate::npc::TalkOrder;
 use crate::npc::dialogue::no_dialogue;
+use crate::orders::PlayerOrder;
 use crate::player::{Player, player_move_intent};
 use crate::progression::Progress;
 use crate::progression::tables::Job;
@@ -181,8 +179,8 @@ pub struct UseSkill(pub SkillId);
 #[derive(Message, Clone, Copy, Debug)]
 pub struct SkillFailed;
 
-/// Everything a character stops doing to sit, play dead or cast.
-pub type Busy = (AttackOrder, Engaged, RestAnimation, MoveOrder, PickupOrder, TalkOrder);
+/// Everything a character stops doing to sit or play dead.
+pub type Busy = (PlayerOrder, Engaged, Swing, RestAnimation);
 
 fn hotkeys(player: Single<&ActionState<Action>, With<Player>>, hotbar: Res<Hotbar>, mut uses: MessageWriter<UseSkill>) {
     for (slot, skill) in hotbar.0.iter().enumerate() {
@@ -225,10 +223,7 @@ fn toggle_sit(
             "Sitting needs Basic Skill level {SIT_LEVEL} (skill window: K)."
         )));
     } else if !anim.is_attacking() {
-        commands
-            .entity(entity)
-            .insert(Sitting)
-            .remove::<(Busy, Swing, SkillOrder)>();
+        commands.entity(entity).insert(Sitting).remove::<Busy>();
         anim.play("sit");
     }
 }
@@ -276,24 +271,21 @@ fn hold_pose(
             &mut MoveIntent,
             &mut SpriteAnimation,
             (Has<Sitting>, Has<PlayingDead>, Has<Casting>, Has<Hiding>, Has<Dash>),
-            Has<AttackOrder>,
-            Has<MoveOrder>,
-            Has<PickupOrder>,
-            Has<TalkOrder>,
+            Option<&PlayerOrder>,
         ),
-        With<Player>,
+        (With<Player>, Without<Dead>),
     >,
     mut log: MessageWriter<LogMessage>,
     mut failed: MessageWriter<SkillFailed>,
 ) {
-    for (entity, mut intent, mut anim, pose, attack, walk, pickup, talk) in &mut player {
+    for (entity, mut intent, mut anim, pose, order) in &mut player {
         let (sitting, playing_dead, casting, hiding, dashing) = pose;
-        let ordered = attack || walk || pickup || talk;
+        let ordered = order.is_some();
         if dashing {
             intent.0 = Vec2::ZERO;
         }
         if hiding {
-            if intent.0 != Vec2::ZERO || walk || pickup || talk {
+            if intent.0 != Vec2::ZERO || order.is_some_and(PlayerOrder::leaves_the_fight) {
                 commands.entity(entity).remove::<Hiding>();
                 anim.restart("idle");
                 log.write(LogMessage::info("You come out of hiding."));
@@ -304,7 +296,7 @@ fn hold_pose(
         if playing_dead {
             intent.0 = Vec2::ZERO;
             if ordered {
-                commands.entity(entity).remove::<(Busy, Swing)>();
+                commands.entity(entity).remove::<Busy>();
             }
             if anim.name != "dead" {
                 anim.play("dead");

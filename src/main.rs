@@ -19,6 +19,7 @@ mod movement;
 mod net;
 mod npc;
 mod occlusion;
+mod orders;
 mod pacing;
 mod player;
 mod progression;

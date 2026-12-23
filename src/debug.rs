@@ -29,8 +29,8 @@ use bevy_inspector_egui::quick::WorldInspectorPlugin;
 
 use crate::audio::AudioSettings;
 use crate::camera::{CameraRig, MainCamera, VIEW_HEIGHT_MAX, VIEW_HEIGHT_MIN, distance_for};
+use crate::combat::Health;
 use crate::combat::juice::CombatFeel;
-use crate::combat::{AttackOrder, Health};
 use crate::dualsense::{ControllerSettings, DualSense};
 use crate::equipment::Equipment;
 use crate::input::{Action, InputOverride};
@@ -45,6 +45,7 @@ use crate::mobs::ai::{AiPaused, Brain, BrainState};
 use crate::mobs::{Aggro, Dying, Mob, MobDef, Spawner, kill, random_walkable_cell, spawn_mob};
 use crate::movement::{Facing, Mover, SimPosition};
 use crate::npc::Npc;
+use crate::orders::PlayerOrder;
 use crate::pacing::{FrameStats, LIMITS, Pacing};
 use crate::player::Player;
 use crate::rng::GameRng;
@@ -1074,7 +1075,7 @@ fn auto_capture(
             &SimPosition,
             &Facing,
             &Targeting,
-            Option<&AttackOrder>,
+            Option<&PlayerOrder>,
             &SpriteAnimation,
         ),
         With<Player>,
@@ -1147,6 +1148,10 @@ fn auto_capture(
             }
         }
         for (pos, facing, targeting, order, anim) in &player {
+            let attack = match order {
+                Some(PlayerOrder::Attack(attack)) => Some(attack),
+                _ => None,
+            };
             info!(
                 "Player at ({:.3}, {:.3}), cell {}, facing {:?}, animation {:?}",
                 pos.current.x,
@@ -1160,7 +1165,7 @@ fn auto_capture(
                 "Target: {}, aim: {:?}, attack order: {}",
                 targeting.target.map_or("none".to_string(), name_of),
                 targeting.aim,
-                order.map_or("none".to_string(), |o| format!(
+                attack.map_or("none".to_string(), |o| format!(
                     "{} (in reach: {})",
                     name_of(o.target),
                     o.in_reach
