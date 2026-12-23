@@ -1,2 +1,6 @@
 /target
 /screenshots
+# Blender's backup copies of art/levels/*.blend
+*.blend1
+# Python bytecode (tools/)
+__pycache__/
