@@ -159,6 +159,7 @@ Gameplay runs in `FixedUpdate` (64 Hz) and presentation runs in `Update`. If mov
 - **Speed:** default 6 cells/s. RO's default is 150 ms per cell, about 6.7 cells/s.
 - **Cancelling:** stick input cancels `Chasing`, `Attacking`, `PickingUp` and click-walks, as moving does in RO. The target stays selected.
 - **Point and click (RO style):** left-clicking the ground walks there along an A* path; holding the button follows the cursor.
+- **One order at a time:** attack, walk, pick up, talk and walking up to use a skill are one component (`PlayerOrder`, `orders.rs`), so a new order replaces the old one. A swing that has started still lands. Falling, respawning and changing level end everything (`drop_everything`).
 
 ### 5.2 Sprite direction resolver
 - Visual direction = `quantize8(facing_angle − camera_yaw)`, in this order: `S, SW, W, NW, N, NE, E, SE`.
@@ -303,8 +304,8 @@ The model is the one gacha games like Genshin use: everyone plays in their own w
 | Own character | moves it | moves it, reports it ~20×/s, keeps its own HP |
 
 **Messages** (`net/protocol.rs`), each a postcard frame over TCP (`net/transport.rs`):
-- **Guest → host:** `Hello`, `State`, `Hit`, `Pickup`, `Travel`.
-- **Host → guests:** `Welcome` (member number, level, members, then every monster and item), `Refused`, `Joined` / `Left`, `Players` and `Mobs` (~20×/s), `MobSpawned` / `MobDied` / `Gone`, `Damage`, `ItemDropped` / `ItemGranted`, `Level`.
+- **Guest → host:** `Hello`, `State`, `Gear`, `Hit`, `Cast`, `Pickup`, `Travel`.
+- **Host → guests:** `Welcome` (member number, level, members, then every monster and item), `Refused`, `Joined` / `Left`, `Players` and `Mobs` (~20×/s), `MobSpawned` / `MobDied` / `Gone`, `Damage`, `Cast`, `ItemDropped` / `ItemGranted`, `Notice`, `Exp`, `Gear`, `Level`.
 
 **How it fits the ECS**
 - `NetRole` (Offline / Host / Guest) is the switch. `has_authority` (offline or hosting) gates the AI, the spawners and the drop rolls. A guest's `resolve_swings` writes `SwingLanded` instead of rolling.
@@ -312,9 +313,16 @@ The model is the one gacha games like Genshin use: everyone plays in their own w
 - Other players' characters are `RemotePlayer` puppets with the player's look. On the host they are real targets: monsters chase and hit them, and their swings arrive as a `Swing` that lands at once, so every combat rule applies unchanged.
 - A `Puppet` moves towards the last reported position, carried on along the reported velocity, and jumps when more than 3 cells off. Animations travel as an index plus a swing counter, so back-to-back attacks replay.
 
+**What the host checks** (`net/vet.rs`, protocol version 6)
+- **Position:** a report with broken numbers, or a cell nobody can stand on, leaves the character where it was.
+- **Combat numbers:** guests send what they fight with (`Gear`: stats, skills, buffs, weapon, class), not the results. The host clamps stats and skill levels to what the class can reach and works out ATK, HIT, reach and the rest itself (`host_fighters`).
+- **Hits and skills:** a hit must be within the weapon's reach, and a skill must be learned and within its range, plus 4 cells for lag. A guest only says it used a skill: the host times and rolls the strikes.
+- **Files:** weapons and levels must be the game's own.
+- **Hiding and Shadow Step** travel in `State` (`hidden`), so the host's monsters lose sight of a hidden guest.
+
 **Connecting:** on the same network, use the host PC's address (shown in the P window). Over the internet, use a VPN like Tailscale or ZeroTier, or forward TCP port 7777 on the host's router.
 
-**Known limits:** TCP only, so a lost packet delays the following ones. Players are trusted (positions and HP aren't checked). Auto-loot pauses in co-op. There is no relay or NAT punching yet.
+**Known limits:** TCP only, so a lost packet delays the following ones. Some things are still taken on trust: a guest's HP, SP, how fast it moves or attacks, and whether its stat and skill points add up. Play with people you know. Auto-loot pauses in co-op. There is no relay or NAT punching yet.
 
 ### 5.12 Weapon types and combat stance (M13)
 - **Weapons are items** with a `weapon: Some((kind, atk, sprite, row))` section (see `items/knife.item.ron`).
@@ -348,9 +356,8 @@ The model is the one gacha games like Genshin use: everyone plays in their own w
   - Party members holding a bow look like archers to everyone.
 - **Combat stance:** fighting puts the player in "stance": engaged, swinging, hitting or being hit. It lasts 5 s (`STANCE_SECS`) after the last of those, then the rest pose relaxes to idle. Party members' stances show through their animation reports.
 - **Co-op:**
-  - Guests send their combat numbers and weapon (`ToHost::Gear`), so the host rolls their hits with the right weapon and reach.
+  - Guests send their stats, skills and weapon (`ToHost::Gear`), so the host rolls their hits with the right weapon and reach (§5.10).
   - The host shares everyone's weapon (`ToGuest::Gear`), so each player sees the others' weapons.
-  - Network protocol version 3.
 
 ### 5.11 Levels, stats, EXP and Novice skills (M12)
 Everything follows RO pre-renewal.
@@ -798,6 +805,7 @@ Each milestone ends in a runnable build and has a clear "done when" check.
   - RO pre-renewal formulas (ATK/DEF/HIT/FLEE/crit/ASPD); swings land on the attack hit frame.
   - Passive monsters retaliate; chasers spread onto free cells around their target.
   - Death and respawn for monsters (via spawner) and player (3 s, half HP), plus HP regen.
+  - What made the player's own blow strong is named over its number, up to two words, each in its own colour: EXPOSED!, AMBUSH!, BACK!, WEAK!, HIGH GROUND, and RESISTED for an element the monster shrugs off (`EdgeFlags::labels`).
   - RO-style damage numbers from the bitmap font `ui/damage_font.png` (0–9, K, M): they rise from the top of the target, arc over, fall, shrink and fade. Plus HP bars and name labels under units.
   - Movement is locked until an attack animation finishes.
   - Per-frame head and weapon placement in `<body>.heads.ron` / `<body>.weapons.ron`, edited in-game with the sprite location editor: F9 for the head, F10 for the weapon (drag with the mouse or nudge with the arrows; image thumbnails to pick from). The female Dagger shows on the attack frames.
@@ -826,7 +834,7 @@ Each milestone ends in a runnable build and has a clear "done when" check.
   - Approximate cost of each feature (1080p): post-processing about 4–5 ms (bloom about 1.6–2.7, depth of field about 1.8, vignette about 0.6–1.5), sun shadows about 3 ms with 2 cascades, lighting with overdraw about 5 ms, tonemapping plus the final copy about 2 ms.
   - Fix: the sun's single shadow cascade is fitted to the visible ground and follows the zoom (`look::fit_sun_shadows`). 1080p went from about 20 ms to 14.2 ms (about 70 FPS). A depth prepass measured no gain; it stays a switch, off.
   - Further options in F3 → Quality: cascades 1–4, sun shadows, soft or hard edges, depth prepass, MSAA, shadow map size. Turning bloom and vignette off and capping DoF at 8 px gives 11.5 ms (about 87 FPS) at 1080p.
-- **Tooling added for verification:** `cargo dev -- --screenshot <png>` runs the game, saves a capture after N frames, logs the average frame time and exits. `--look "(field: value)"` overrides any look setting. `--profile` adds GPU time per render pass and scene counts to the log, averaged over 300 frames; `--no-vsync` uncaps the frame rate; `--size 1920x1080` sets the window size.
+- **Tooling added for verification:** `cargo dev -- --screenshot <png>` runs the game, saves a capture after N frames, logs the average frame time and exits. Every launch rolls different dice and logs its seed; add `--seed <number>` to repeat a run. `--look "(field: value)"` overrides any look setting. `--profile` adds GPU time per render pass and scene counts to the log, averaged over 300 frames; `--no-vsync` uncaps the frame rate; `--size 1920x1080` sets the window size.
 
 | # | Milestone | Done when… |
 |---|---|---|
