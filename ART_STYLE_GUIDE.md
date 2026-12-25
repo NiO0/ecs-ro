@@ -60,7 +60,7 @@ These decide whether sprites and sets look like one world.
 |---|---|
 | **World unit** | 1 Blender metre = 1 game cell (unchanged). |
 | **Character height** | A human about **1.6-1.8 m** (a little under 2 cells). In Elliot the hero is about 7-10% of the screen's height while exploring. |
-| **Sprite density** | **64 px per metre** for character and monster sprites (proposed: today it's 32, see §9). RO sprites (~105 px tall) then stand about 1.65 m tall. |
+| **Sprite density** | **64 px per metre** for character and monster sprites (proposed: today it's about 53, see §9). RO sprites (~105 px tall) then stand about 1.65 m tall. |
 | **Environment density** | **64 px/m** as the standard for ground, walls, cliffs and props, the same as the sprites. Allow **128 px/m** only for large surfaces seen up close (plazas, temple floors), painted rather than pixelled. Never under 32 px/m. |
 | **Doors, walls, steps** | Door 2.2-2.4 m tall; one-storey wall 3 m; step 0.25-0.3 m (must stay under the level's `max_step`); cliff tiers 2-4 m. |
 | **Tile size** | Seamless tiles of 128×128 (2 m) or 256×256 (4 m). Trim sheets (beams, edges, mouldings) 256×512. |
@@ -88,6 +88,10 @@ To check density in Blender: a 2 m wide face mapped to a 128 px tile is 64 px/m.
 - Tree = simple trunk + **10-30 leaf cards** (quads with an alpha-cut leaf-cluster texture), arranged
   in a few rounded clumps. Name their materials with `leaf` or `pine` so the game detects canopy, and
   start with `sway_` to sway in the wind (Grass Sway button in the add-on).
+- Point the leaf cards' **normals** outwards from their clump, as if it were a ball (in Blender: a
+  Data Transfer modifier from a sphere, Face Corner Data > Custom Normals), and paint the clump
+  darker underneath. Names starting with `leaf_` or `pine` take no shadow from their own crown, so
+  this is what makes them look round.
 - Grass tufts = 2-3 crossed cards, materials `sway_grass_tall` (players hide in it) or
   `sway_grass_short`. Bushes in the foreground can be bigger cards with large painted leaves (0:26).
 
@@ -207,12 +211,12 @@ What it needs for this style, most important first:
 
 | # | Change | Why (trailer) | Size |
 |---|---|---|---|
-| 1 | **Sprite scale to 64 px/m** (and the camera's view height to match), with environment textures authored at 64 px/m. | Characters are ~3.3 m tall today, so every set would have to be modelled at double size. At 64 px/m they're human-sized and you can model in real metres. The three test levels were built for the big sprites and would be replaced by your assets. | Small code change (sprite files + camera default); existing test levels look oversized afterwards. |
+| 1 | **Sprite scale to 64 px/m** (and the camera's view height to match), with environment textures authored at 64 px/m. | First step taken on 2026-12-24: sprites were drawn at 60%; since 2026-12-25 at 75% (about 43 px/m, a person 2.5 m tall). Before that they were ~3.3 m tall, so every set had to be modelled at double size. At 64 px/m they're human-sized and you can model in real metres. The three test levels were built for the big sprites and would be replaced by your assets. | Small code change (sprite files + camera default); existing test levels look oversized afterwards. |
 | 2 | **Mipmaps for level textures** (crisp up close, smooth in the distance). | Nearest-filtered textures without mipmaps shimmer and sparkle as the camera moves over distant ground. The trailer's distant surfaces are calm. | Medium: generate mip levels when a level's textures load. |
 | 3 | **Per-level look settings** in `.level.ron` and the Blender add-on: sun, ambient, fog, bloom, grading, camera. | Every area in the trailer has its own palette and mood (§7). Today the look is one global setting. | Medium. |
 | 4 | **Exploration camera preset**: higher (about 50-55°) and wider (about 25-30° field of view), characters 7-10% of screen height; towns and interiors keep a lower, closer view. | Elliot's camera is higher than the current Octopath-style one (40°, 12° field of view). | Small: settings, plus per-level camera (#3). |
 | 5 | **Screen-space ambient occlusion** (Bevy's SSAO) as a look option. | Contact shadows in every corner of the dioramas. Baked AO in textures (§4) covers part of it. | Small. |
-| 6 | **Water shader** for `water` materials: animated sparkles, shoreline foam, some transparency. | 0:42, 0:50: the water's sparkle is a signature of the look. | Medium-large. |
+| 6 | **Water shader** for `water` materials: sparkles, foam, depth, currents and reflections. | 0:42, 0:50: the water's sparkle is a signature of the look. | Done (`src/water.rs`). |
 | 7 | **Light shafts / volumetric fog** for forests, caves and temples (Bevy's volumetric fog), per level. | 0:26, 0:46. | Medium, and costs frame time: optional per level. |
 | 8 | **Effect extras**: anamorphic bloom streaks and a brief chromatic-aberration pulse for skills and big hits; glow-card particles for magic. | 0:10, 0:58, 0:70. | Small to medium. |
 | 9 | **Add-on helpers**: a texel-density check (warns when a face isn't at the level's px/m), and an emissive/normal-map check. | Keeps rules 5 and 8 honest while you work. | Small. |

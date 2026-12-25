@@ -145,6 +145,8 @@ pub enum Action {
     SkillList,
     /// Open or close the Monster Notes (see `bestiary`).
     Notes,
+    /// Open or close the quest log (see `story`).
+    Quests,
     /// Sit down or get up (needs Basic Skill 3).
     Sit,
     /// Use the skill in hotbar slot 1–9.
@@ -158,9 +160,11 @@ impl Action {
     /// camera. Holding L2 (LT) makes the D-pad and face buttons use hotbar skills 1–8, like a
     /// console MMO's cross hotbar (D-pad up, right, down, left: 1–4; Triangle, Circle, Cross,
     /// Square: 5–8); R2 (RT) + Triangle (Y) uses 9. Options (Menu) opens the skills, Create
-    /// (View) the status; pressing the left stick sits, the right one toggles auto-loot.
+    /// (View) the status; with R2 (RT) held they open the Monster Notes and the quest log. Pressing
+    /// the left stick sits, the right one toggles auto-loot.
     /// Mouse and keyboard target and loot by clicking; F loots, I opens the inventory, L toggles
-    /// auto-loot, C and K open the status and skill windows, Insert or X sits, 1–9 use skills.
+    /// auto-loot, C, K, J and N open the status, the skills, the quest log and the Monster Notes,
+    /// Insert or X sits, 1–9 use skills.
     pub fn default_input_map() -> InputMap<Self> {
         let digits = [
             KeyCode::Digit1,
@@ -200,6 +204,10 @@ impl Action {
             Action::Notes,
             ButtonlikeChord::new([GamepadButton::RightTrigger2, GamepadButton::Start]),
         );
+        map.insert(
+            Action::Quests,
+            ButtonlikeChord::new([GamepadButton::RightTrigger2, GamepadButton::Select]),
+        );
         map.with_dual_axis(Action::Move, VirtualDPad::wasd())
             .with_dual_axis(Action::Move, VirtualDPad::arrow_keys())
             .with_dual_axis(Action::Move, GamepadStick::LEFT)
@@ -225,6 +233,7 @@ impl Action {
             .with(Action::Status, GamepadButton::Select)
             .with(Action::SkillList, KeyCode::KeyK)
             .with(Action::Notes, KeyCode::KeyN)
+            .with(Action::Quests, KeyCode::KeyJ)
             .with(Action::SkillList, GamepadButton::Start)
             .with(Action::Sit, KeyCode::Insert)
             .with(Action::Sit, KeyCode::KeyX)

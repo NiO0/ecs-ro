@@ -11,6 +11,7 @@ use crate::camera::MainCamera;
 use crate::interior::Shrouded;
 use crate::movement::SimPosition;
 use crate::player::Player;
+use crate::sprite3d::SPRITE_SCALE;
 use crate::world_curve::WorldCurve;
 
 /// What an NPC does for the player.
@@ -54,7 +55,7 @@ const SCALE: f32 = 2.0;
 /// Shown within this many cells of the player.
 const SHOW_RANGE: f32 = 9.0;
 /// The bubble's tail points at this height above the NPC's feet (just over the head).
-const HEAD_HEIGHT: f32 = 3.1;
+const HEAD_HEIGHT: f32 = 3.1 * SPRITE_SCALE;
 
 #[derive(Component)]
 pub struct RoleBubble {

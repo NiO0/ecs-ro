@@ -1,6 +1,7 @@
 //! ECS RO: an HD-2D Ragnarok-style prototype. See PLAN.md for the roadmap.
 
 mod args;
+mod asset_folder;
 mod audio;
 mod bestiary;
 mod camera;
@@ -13,6 +14,7 @@ mod input;
 mod interior;
 mod level;
 mod look;
+mod looks;
 mod loot;
 mod message_log;
 mod mobs;
@@ -30,9 +32,11 @@ mod skills;
 mod sprite3d;
 mod sprite_editor;
 mod stealth;
+mod story;
 mod targeting;
 mod ui_style;
 mod validate;
+mod water;
 mod world_curve;
 
 use bevy::prelude::*;
@@ -57,6 +61,10 @@ fn main() {
             DefaultPlugins
                 // Pixel art must never be smoothed.
                 .set(ImagePlugin::default_nearest())
+                .set(AssetPlugin {
+                    file_path: asset_folder::asset_folder().to_string_lossy().into_owned(),
+                    ..default()
+                })
                 .set(WindowPlugin {
                     primary_window: Some(Window {
                         title: "ECS RO - Test Field".into(),
@@ -88,13 +96,13 @@ fn main() {
             loot::LootPlugin,
             message_log::MessageLogPlugin,
             occlusion::OcclusionPlugin,
-            npc::NpcPlugin,
+            (npc::NpcPlugin, story::StoryPlugin),
             click_move::ClickMovePlugin,
-            world_curve::WorldCurvePlugin,
+            (world_curve::WorldCurvePlugin, water::WaterPlugin),
             net::NetPlugin,
             progression::ProgressionPlugin,
             skills::SkillsPlugin,
-            equipment::EquipmentPlugin,
+            (equipment::EquipmentPlugin, looks::LooksPlugin),
             interior::InteriorPlugin,
             audio::SoundPlugin,
             dualsense::DualSensePlugin,

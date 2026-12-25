@@ -17,7 +17,10 @@
 //! (`TEXCOORD_1.x`, units). Bases stay put and tips swing.
 //!
 //! Materials named `*_cut` (leaf cards, banners) are seen from both sides with the light they were
-//! modelled with. Water moves: `water*` ripples and `waterfall*` runs down, a texel at a time.
+//! modelled with. Leaves (`leaf_*`, `pine*`) are lit as one soft mass: they take no shadow from
+//! their own crown, only from what stands further off ([`LEAF_SHADOW_REACH`]). Falling water
+//! (`waterfall*`) runs down a texel at a time; the surface of water (`water*`) has a material of
+//! its own, see `water.rs`.
 //!
 //! Bevy leaves out what's off screen by where things really are, so it can't be used on the bent
 //! world. [`skip_unseen`] does that for the level's own meshes, by where they're drawn.
@@ -45,6 +48,7 @@ use bevy::{
 use crate::camera::MainCamera;
 use crate::interior::CutAway;
 use crate::look::LookSettings;
+use crate::water::{WATERFALL_PREFIX, WaterMaterial, is_water};
 
 pub struct WorldCurvePlugin;
 
@@ -71,8 +75,8 @@ pub type CurvedMaterial = ExtendedMaterial<StandardMaterial, CurveExtension>;
 pub struct CurveExtension {
     /// x: bend strength (units dropped per unit² of distance along the view). y: wind sway (how
     /// far a point 1 unit above its base swings; 0 for everything but `sway_*` materials).
-    /// z: water, as pixels per texture repeat (0 = not water). w: how fast it falls (pixels per
-    /// second; 0 = it only ripples).
+    /// z: falling water, as pixels per texture repeat (0 = not water). w: how fast it falls
+    /// (pixels per second).
     #[uniform(100)]
     pub params: Vec4,
     /// The room the view is in (`interior.rs`): xyz its lowest corner, w the distance outside it
@@ -82,6 +86,10 @@ pub struct CurveExtension {
     /// xyz the room's highest corner, w how far the view is indoors (0 = outdoors, no darkening).
     #[uniform(102)]
     pub room_max: Vec4,
+    /// Leaves (all 0 for everything else). x: how far towards the sun they look for what shades
+    /// them (units). y: how far sunlight wraps round to their shaded side.
+    #[uniform(103)]
+    pub foliage: Vec4,
     /// Shade every MSAA sample (SGSSAA).
     pub sample_shading: bool,
 }
@@ -133,11 +141,15 @@ pub const SWAY_PREFIX: &str = "sway_";
 /// Materials whose glTF name ends with this have see-through parts and no back: they keep their
 /// normals on both sides.
 pub const CUT_SUFFIX: &str = "_cut";
-/// Materials whose glTF names start with these move like water. Their textures are this many
-/// pixels tall (and wide, or a divisor of it).
-const WATER_PREFIX: &str = "water";
-const WATERFALL_PREFIX: &str = "waterfall";
-const WATER_TEXTURE: f32 = 128.0;
+/// Materials whose glTF names start with these are the leaves of trees, bushes and hedges.
+const LEAF_PREFIXES: [&str; 2] = ["leaf_", "pine"];
+/// Leaves are only shaded by things at least this far away towards the sun (units): about as wide
+/// as a tree's crown, so its leaves never throw hard shadows on each other.
+const LEAF_SHADOW_REACH: f32 = 5.0;
+/// How far sunlight wraps round a crown (0 = none, half of it falls dark).
+const LEAF_WRAP: f32 = 0.2;
+/// Waterfalls' textures are this many pixels tall (and wide, or a divisor of it).
+const WATERFALL_TEXTURE: f32 = 128.0;
 /// How fast waterfalls run (pixels per second, 32 to a unit).
 const WATERFALL_SPEED: f32 = 110.0;
 /// How far a point 1 unit above its base swings in the wind (it grows with height squared).
@@ -221,11 +233,16 @@ impl WorldCurve {
 
 /// A material's name without the `.001` Blender adds when another in the file has the same name
 /// (two levels opened in one `.blend`).
-fn plain_name(name: &str) -> &str {
+pub fn plain_name(name: &str) -> &str {
     match name.rsplit_once('.') {
         Some((plain, number)) if number.len() == 3 && number.bytes().all(|b| b.is_ascii_digit()) => plain,
         _ => name,
     }
+}
+
+/// Whether a material (by its [`plain_name`]) is leaves, lit softly.
+fn is_leaves(name: &str) -> bool {
+    LEAF_PREFIXES.iter().any(|prefix| name.starts_with(prefix))
 }
 
 /// How far a shadow can reach out from what casts it (units): things this close to the view are
@@ -255,7 +272,10 @@ fn skip_unseen(
         ),
         (
             With<GltfMaterialName>,
-            With<MeshMaterial3d<CurvedMaterial>>,
+            Or<(
+                With<MeshMaterial3d<CurvedMaterial>>,
+                With<MeshMaterial3d<WaterMaterial>>,
+            )>,
             Without<CutAway>,
         ),
     >,
@@ -279,7 +299,7 @@ fn skip_unseen(
 
 /// Keeps every curved material's bend, room shade and SGSSAA in step with the settings. The
 /// materials only change when something did (a look edit, or stepping in or out of a building).
-fn sync_strength(
+pub fn sync_strength(
     look: Res<LookSettings>,
     room: Res<RoomShade>,
     mut curve: ResMut<WorldCurve>,
@@ -352,11 +372,12 @@ fn bend_new_meshes(
             continue; // still loading: try again next frame
         };
         let named = name.map_or("", |name| plain_name(&name.0));
+        if is_water(named) {
+            continue; // see `water.rs`
+        }
         let sway = named.starts_with(SWAY_PREFIX);
         let water = if named.starts_with(WATERFALL_PREFIX) {
-            Vec2::new(WATER_TEXTURE, WATERFALL_SPEED)
-        } else if named.starts_with(WATER_PREFIX) {
-            Vec2::new(WATER_TEXTURE, 0.0)
+            Vec2::new(WATERFALL_TEXTURE, WATERFALL_SPEED)
         } else {
             Vec2::ZERO
         };
@@ -376,6 +397,11 @@ fn bend_new_meshes(
                         params: Vec4::new(curve.strength, if sway { SWAY } else { 0.0 }, water.x, water.y),
                         room_min: curve.room_min,
                         room_max: curve.room_max,
+                        foliage: if is_leaves(named) {
+                            Vec4::new(LEAF_SHADOW_REACH, LEAF_WRAP, 0.0, 0.0)
+                        } else {
+                            Vec4::ZERO
+                        },
                         sample_shading: curve.sample_shading,
                     },
                 })
@@ -562,6 +588,16 @@ mod tests {
         assert_eq!(plain_name("leaf_green_cut"), "leaf_green_cut");
         assert_eq!(plain_name("sway.grass"), "sway.grass");
         assert_eq!(plain_name("wood.12"), "wood.12");
+    }
+
+    #[test]
+    fn only_leaves_are_lit_as_leaves() {
+        for name in ["leaf_green", "leaf_rose_cut", "pine", "pine_cut"] {
+            assert!(is_leaves(name), "{name}");
+        }
+        for name in ["bark", "ivy_cut", "fringe_cut", "sway_grass_tall", "planks", ""] {
+            assert!(!is_leaves(name), "{name}");
+        }
     }
 
     /// Everything that lands on the screen must count as showing, wherever it is; and what's far

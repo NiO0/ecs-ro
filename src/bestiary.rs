@@ -37,6 +37,7 @@ pub struct BestiaryPlugin;
 impl Plugin for BestiaryPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<MonsterNotes>()
+            .add_message::<Slain>()
             .add_systems(Startup, spawn_notes_window)
             .add_systems(
                 Update,
@@ -134,6 +135,11 @@ impl MonsterNotes {
     }
 }
 
+/// The player defeated a monster of this kind, alone or with others: a kill for its notes and for
+/// quests (see `story`).
+#[derive(Message, Clone, Debug)]
+pub struct Slain(pub Handle<MobDef>);
+
 fn announce(log: &mut MessageWriter<LogMessage>, def: &MobDef, found: Discovery) {
     let name = &def.name;
     let text = match found {
@@ -172,6 +178,7 @@ fn note_blows(
     mobs: Query<(&Mob, Has<Dying>)>,
     defs: Res<Assets<MobDef>>,
     mut notes: ResMut<MonsterNotes>,
+    mut slain: MessageWriter<Slain>,
     mut log: MessageWriter<LogMessage>,
 ) {
     for blow in blows.read().filter(|b| b.attacker == *player) {
@@ -187,8 +194,11 @@ fn note_blows(
         }
         if !dying {
             notes.fought.insert(blow.target);
-        } else if notes.fell.remove(&blow.target) && notes.page(&def.name).learn_from_kill() {
-            announce(&mut log, def, Discovery::Element);
+        } else if notes.fell.remove(&blow.target) {
+            slain.write(Slain(mob.def.clone()));
+            if notes.page(&def.name).learn_from_kill() {
+                announce(&mut log, def, Discovery::Element);
+            }
         }
     }
     // Every blow so far has been read: the rest fell to someone else.
@@ -203,15 +213,20 @@ fn note_kills(
     mobs: Query<&Mob>,
     defs: Res<Assets<MobDef>>,
     mut notes: ResMut<MonsterNotes>,
+    mut slain: MessageWriter<Slain>,
     mut log: MessageWriter<LogMessage>,
 ) {
     if !notes.fought.remove(&dying.entity) {
         notes.fell.insert(dying.entity);
         return;
     }
-    let Some(def) = mobs.get(dying.entity).ok().and_then(|m| defs.get(&m.def)) else {
+    let Ok(mob) = mobs.get(dying.entity) else {
         return;
     };
+    let Some(def) = defs.get(&mob.def) else {
+        return;
+    };
+    slain.write(Slain(mob.def.clone()));
     if notes.page(&def.name).learn_from_kill() {
         announce(&mut log, def, Discovery::Element);
     }
@@ -489,6 +504,14 @@ mod tests {
         assert!(!fresh.learn_from_kill());
     }
 
+    /// How many kills quests were told of.
+    #[derive(Resource, Default)]
+    struct Told(u32);
+
+    fn listen(mut slain: MessageReader<Slain>, mut told: ResMut<Told>) {
+        told.0 += slain.read().count() as u32;
+    }
+
     #[test]
     fn every_kill_counts_once_however_many_blows_it_took() {
         let mut app = App::new();
@@ -497,7 +520,9 @@ mod tests {
             .init_resource::<MonsterNotes>()
             .add_message::<DamageDealt>()
             .add_message::<LogMessage>()
-            .add_systems(Update, note_blows)
+            .add_message::<Slain>()
+            .init_resource::<Told>()
+            .add_systems(Update, (note_blows, listen).chain())
             .add_observer(note_kills);
         let def = app.world_mut().resource_mut::<Assets<MobDef>>().add(MobDef {
             name: "Test Monster".into(),
@@ -554,7 +579,9 @@ mod tests {
             }
             let notes = app.world().resource::<MonsterNotes>();
             assert!(notes.fell.is_empty());
-            notes.by_name.get("Test Monster").map_or(0, |page| page.kills)
+            let kills = notes.by_name.get("Test Monster").map_or(0, |page| page.kills);
+            assert_eq!(app.world().resource::<Told>().0, kills, "quests count the same");
+            kills
         };
         assert_eq!(strike(someone_else, &[true]), 0, "not the player's");
         assert_eq!(strike(me, &[true]), 1, "in one blow");

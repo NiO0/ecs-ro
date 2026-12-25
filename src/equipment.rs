@@ -8,6 +8,7 @@
 use bevy::prelude::*;
 
 use crate::combat::Weapon;
+use crate::looks::Hairstyle;
 use crate::loot::{Inventory, ItemDef, Look, WeaponDef};
 use crate::message_log::LogMessage;
 use crate::player::Player;
@@ -42,7 +43,8 @@ impl Equipment {
     }
 }
 
-/// A character's own body and head, worn whenever its weapon doesn't bring a look of its own.
+/// A character's own body and head (its class's: see `looks`), worn whenever its weapon doesn't
+/// bring a look of its own.
 #[derive(Component, Debug, Clone)]
 pub struct BaseLook(pub Look);
 
@@ -83,17 +85,25 @@ fn toggle_equip(
 
 /// Dresses each character in its weapon's look, or its own: the body and head layers are
 /// swapped (new layers, since a layer keeps the material of the sheet it first drew) and the
-/// body sheet that times its animations follows. The hairstyle carries over.
+/// body sheet that times its animations follows. A look without a head takes the head layer away;
+/// the next one with a head brings it back, in the character's hairstyle.
 #[allow(clippy::type_complexity)]
 fn sync_looks(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     items: Res<Assets<ItemDef>>,
     sheets: Res<Assets<SpriteSheet>>,
-    mut characters: Query<(Entity, &Equipment, &BaseLook, &mut BodySheet, &Children)>,
-    layers: Query<(Entity, &SpriteLayer)>,
+    mut characters: Query<(
+        Entity,
+        &Equipment,
+        &BaseLook,
+        &Hairstyle,
+        &mut BodySheet,
+        Option<&Children>,
+    )>,
+    mut layers: Query<(Entity, &mut SpriteLayer)>,
 ) {
-    for (character, equipment, base, mut body_sheet, children) in &mut characters {
+    for (character, equipment, base, hair, mut body_sheet, children) in &mut characters {
         let wanted = match &equipment.weapon {
             None => &base.0,
             Some(item) => match items.get(item) {
@@ -101,26 +111,37 @@ fn sync_looks(
                 None => continue, // still loading
             },
         };
-        for (role, sheet) in [(LayerRole::Body, &wanted.body), (LayerRole::Head, &wanted.head)] {
-            let Some((old, layer)) = children
-                .iter()
-                .filter_map(|child| layers.get(child).ok())
-                .find(|(_, layer)| layer.role == role)
-            else {
-                continue;
-            };
-            if layer.sheet == *sheet {
-                continue;
+        // Both sheets must be there: the body and the head change together, and the hairstyle has
+        // to fit into the head's rows.
+        if !sheets.contains(&wanted.body) {
+            continue;
+        }
+        let head = match &wanted.head {
+            None => None,
+            Some(sheet) => match sheets.get(sheet) {
+                Some(rows) => Some((sheet, hair.0 % rows.row_count().max(1))),
+                None => continue,
+            },
+        };
+        for (role, wanted) in [(LayerRole::Body, Some((&wanted.body, 0))), (LayerRole::Head, head)] {
+            let current = children
+                .into_iter()
+                .flatten()
+                .find(|child| layers.get(**child).is_ok_and(|(_, layer)| layer.role == role));
+            if let Some((old, mut layer)) = current.and_then(|child| layers.get_mut(*child).ok()) {
+                if let Some((sheet, row)) = wanted
+                    && layer.sheet == *sheet
+                {
+                    if layer.row_offset != row {
+                        layer.row_offset = row;
+                    }
+                    continue;
+                }
+                commands.entity(old).despawn();
             }
-            // Wait for the new sheet, to fit the hairstyle into its rows.
-            let Some(new_sheet) = sheets.get(sheet) else {
+            let Some((sheet, row_offset)) = wanted else {
                 continue;
             };
-            let row_offset = match role {
-                LayerRole::Head => layer.row_offset % new_sheet.row_count().max(1),
-                _ => 0,
-            };
-            commands.entity(old).despawn();
             commands.spawn((
                 Name::new(if role == LayerRole::Body { "Body" } else { "Head" }),
                 SpriteLayer {
@@ -183,5 +204,73 @@ fn sync_weapon_layers(
                 ChildOf(character),
             ));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sprite3d::SpriteSheetLoader;
+
+    const HEADS: &str = "sprites/female_heads.sprite.ron";
+
+    /// Updates until the character wears `body`; the rows of its head layers.
+    fn heads_with(app: &mut App, character: Entity, body: &str) -> Vec<u32> {
+        for _ in 0..500 {
+            app.update();
+            let sheet = &app.world().get::<BodySheet>(character).unwrap().0;
+            if sheet.path().is_some_and(|p| p.to_string() == body) {
+                let mut layers = app.world_mut().query::<(&SpriteLayer, &ChildOf)>();
+                let layers = layers.iter(app.world()).filter(|(_, of)| of.parent() == character);
+                let (heads, bodies): (Vec<_>, Vec<_>) =
+                    (layers.map(|(layer, _)| layer)).partition(|layer| layer.role == LayerRole::Head);
+                assert_eq!(bodies.len(), 1);
+                return heads.iter().map(|head| head.row_offset).collect();
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        panic!("never wore {body}");
+    }
+
+    #[test]
+    fn the_hairstyle_outlasts_a_look_without_a_head() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Image>()
+            .init_asset::<Mesh>()
+            .init_asset::<ItemDef>()
+            .init_asset::<SpriteSheet>()
+            .init_asset_loader::<SpriteSheetLoader>()
+            .add_systems(Update, sync_looks);
+        let server = app.world().resource::<AssetServer>().clone();
+        let look = |body: &str, head: Option<&str>| {
+            BaseLook(Look {
+                body: server.load(body.to_string()),
+                head: head.map(|head| server.load(head.to_string())),
+            })
+        };
+        let novice = "sprites/gm_female_body.sprite.ron";
+        let guard = "sprites/guard.sprite.ron";
+        let character = app
+            .world_mut()
+            .spawn((
+                Equipment::default(),
+                look(novice, Some(HEADS)),
+                Hairstyle(7),
+                BodySheet(Handle::default()),
+            ))
+            .id();
+        assert_eq!(heads_with(&mut app, character, novice), [7]);
+        app.world_mut().entity_mut(character).insert(look(guard, None));
+        assert_eq!(heads_with(&mut app, character, guard), [0; 0], "in one piece");
+        app.world_mut().entity_mut(character).insert(look(novice, Some(HEADS)));
+        assert_eq!(heads_with(&mut app, character, novice), [7], "the same hair as before");
+        // Another hairstyle shows at once; past the last one they start over.
+        let rows = {
+            let sheets = app.world().resource::<Assets<SpriteSheet>>();
+            sheets.get(&server.get_handle(HEADS).unwrap()).unwrap().row_count()
+        };
+        app.world_mut().entity_mut(character).insert(Hairstyle(rows + 2));
+        assert_eq!(heads_with(&mut app, character, novice), [2]);
     }
 }

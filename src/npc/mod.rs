@@ -13,13 +13,14 @@ use leafwing_input_manager::prelude::*;
 
 use crate::combat::{Dead, DisplayName};
 use crate::input::{Action, BlocksWorldPointer, InputOverride, pointer_over_panel};
-use crate::level::{cell_center, walk_grid::WalkGrid};
+use crate::level::{CurrentLevel, cell_center, walk_grid::WalkGrid};
 use crate::movement::{Dir8, Facing, MoveIntent, Mover, SimPosition, SimSystems, follow_path, into_waypoints};
 use crate::orders::{PlayerOrder, cancel_order, give_order};
 use crate::player::{Player, player_move_intent};
 use crate::sprite3d::{
     BlobShadowAssets, BodySheet, LayerRole, SpriteAnimation, SpriteLayer, SpriteQuad, SpriteSheet, blob_shadow,
 };
+use crate::story::{StorySetUp, StorySystems};
 use crate::targeting::{Hovered, TargetingSystems, point_in_quad};
 use crate::world_curve::WorldCurve;
 use dialogue::{ActiveDialogue, Dialogue, Talk, dialogue_input, no_dialogue, show_dialogue};
@@ -43,6 +44,13 @@ impl Plugin for NpcPlugin {
             .add_systems(
                 Update,
                 (dialogue_input, show_dialogue, rest_npcs).chain().after(GameplayInput),
+            )
+            .add_systems(
+                Update,
+                talk_at_start
+                    .run_if(|| crate::args::has("--talk"))
+                    .after(StorySystems)
+                    .before(dialogue_input),
             )
             .add_systems(
                 Update,
@@ -304,9 +312,9 @@ fn begin_talk(
     (player_pos, player_facing, intent): (Vec2, &mut Facing, &mut MoveIntent),
     (npc_entity, npc, name, npc_pos, npc_facing): (Entity, &Npc, &DisplayName, Vec2, &mut Facing),
 ) {
-    let Some(dialogue) = dialogues.get(&npc.dialogue) else {
+    if !dialogues.contains(&npc.dialogue) {
         return;
-    };
+    }
     if let Some(dir) = Dir8::from_vec(npc_pos - player_pos) {
         player_facing.0 = dir;
     }
@@ -315,7 +323,51 @@ fn begin_talk(
     }
     intent.0 = Vec2::ZERO;
     cancel_order(&mut commands.entity(player));
-    active.0 = Some(Talk::new(npc_entity, &name.0, npc.dialogue.clone(), &dialogue.start));
+    active.0 = Some(Talk::new(npc_entity, &name.0, npc.dialogue.clone()));
+}
+
+/// `--talk <name>`: opens an NPC's conversation as soon as the level is there and the story is
+/// set up (see `story`).
+#[allow(clippy::type_complexity)]
+fn talk_at_start(
+    mut commands: Commands,
+    mut done: Local<bool>,
+    set_up: Res<StorySetUp>,
+    level: Res<CurrentLevel>,
+    mut active: ResMut<ActiveDialogue>,
+    dialogues: Res<Assets<Dialogue>>,
+    player: Single<(Entity, &SimPosition, &mut Facing, &mut MoveIntent), (With<Player>, Without<Npc>)>,
+    mut npcs: Query<(Entity, &Npc, &DisplayName, &SimPosition, &mut Facing), Without<Player>>,
+) {
+    if *done || !set_up.0 || level.shown.is_none() || level.switching() || npcs.is_empty() {
+        return;
+    }
+    let wanted = crate::args::value("--talk").unwrap_or_default();
+    let named = |name: &DisplayName| name.0.eq_ignore_ascii_case(wanted.trim());
+    let Some((npc_entity, npc, name, npc_pos, mut npc_facing)) = npcs.iter_mut().find(|(_, _, name, ..)| named(name))
+    else {
+        let mut here: Vec<&str> = npcs.iter().map(|(_, _, name, ..)| name.0.as_str()).collect();
+        here.sort_unstable();
+        warn!(
+            "--talk {wanted}: nobody here is called that (there's {})",
+            here.join(", ")
+        );
+        *done = true;
+        return;
+    };
+    if !dialogues.contains(&npc.dialogue) {
+        return;
+    }
+    *done = true;
+    let (player, pos, mut facing, mut intent) = player.into_inner();
+    begin_talk(
+        &mut commands,
+        &mut active,
+        &dialogues,
+        player,
+        (pos.current, &mut facing, &mut intent),
+        (npc_entity, npc, name, npc_pos.current, &mut npc_facing),
+    );
 }
 
 /// Walks to the NPC that was clicked and talks on arrival.

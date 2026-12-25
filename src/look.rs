@@ -38,7 +38,8 @@ impl Plugin for LookPlugin {
             );
         }
         app.init_resource::<LookSettings>()
-            .insert_resource(ClearColor(Color::srgb(0.55, 0.68, 0.82)))
+            // The alpha is how far off it is, for water's reflections (see water.wgsl).
+            .insert_resource(ClearColor(Color::srgba(0.55, 0.68, 0.82, 1000.0)))
             .add_systems(
                 Update,
                 apply_look
@@ -211,6 +212,8 @@ pub struct LookSettings {
     pub soft_shadows: bool,
     /// Draw depth first so every pixel is shaded once, however many surfaces overlap it.
     pub depth_prepass: bool,
+    /// Water mirrors what stands around it (`water.rs`); off, only the sky.
+    pub water_reflections: bool,
 
     // Frame pacing (pacing.rs)
     /// Frames per second to hold to; 0 = the display's refresh rate.
@@ -262,6 +265,7 @@ impl Default for LookSettings {
             shadow_cascades: 1,
             soft_shadows: true,
             depth_prepass: false,
+            water_reflections: true,
 
             frame_limit: 0,
             vsync: Vsync::Auto,
@@ -460,13 +464,14 @@ fn fit_sun_shadows(
 /// Cascades covering the visible ground for a camera `camera_distance` from the player, `pitch`
 /// above the horizon with a vertical field of view `fov` (all angles in radians). The screen's
 /// bottom and top edges meet the ground at the near and far ends; the margins cover tall
-/// objects and shadows cast from just off screen.
+/// objects and shadows cast from just off screen. At flat angles the far end would run to the horizon,
+/// so it stops at 250 units, or further out if the camera itself hangs far away (a narrow FOV).
 pub fn sun_cascades(camera_distance: f32, pitch: f32, fov: f32, cascades: usize) -> CascadeShadowConfig {
     let height = camera_distance * pitch.sin();
     let bottom_edge = (pitch + fov / 2.0).min(1.55);
     let top_edge = (pitch - fov / 2.0).max(0.08);
     let near = (height / bottom_edge.sin() * 0.85 - 2.0).max(1.0);
-    let far = (height / top_edge.sin() * 1.15 + 6.0).min(250.0);
+    let far = (height / top_edge.sin() * 1.15 + 6.0).min((camera_distance * 1.5).max(250.0));
     CascadeShadowConfigBuilder {
         num_cascades: cascades,
         minimum_distance: near,
@@ -498,5 +503,32 @@ fn sync_component<C>(
             commands.entity(entity).remove::<C>();
         }
         (false, None) => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::camera::{VIEW_HEIGHT_MAX, VIEW_HEIGHT_MIN, distance_for};
+
+    /// Building the cascades panics if their far end isn't beyond the near one.
+    #[test]
+    fn the_sun_has_shadows_at_every_setting_of_the_look_panel() {
+        for fov_deg in 6..=60 {
+            for pitch_deg in 15..=75 {
+                for view_height in [VIEW_HEIGHT_MIN, 14.0, VIEW_HEIGHT_MAX] {
+                    let (fov, pitch) = ((fov_deg as f32).to_radians(), (pitch_deg as f32).to_radians());
+                    let distance = distance_for(view_height, fov_deg as f32);
+                    for cascades in 1..=4 {
+                        let config = sun_cascades(distance, pitch, fov, cascades);
+                        let far = *config.bounds.last().expect("at least one cascade");
+                        assert!(
+                            config.minimum_distance < distance && far > distance,
+                            "the player is outside the shadows at fov {fov_deg}, pitch {pitch_deg}, zoom {view_height}"
+                        );
+                    }
+                }
+            }
+        }
     }
 }

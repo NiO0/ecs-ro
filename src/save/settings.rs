@@ -57,6 +57,7 @@ kept_settings!(Graphics of LookSettings {
     shadow_cascades: usize,
     soft_shadows: bool,
     depth_prepass: bool,
+    water_reflections: bool,
     frame_limit: u32,
     vsync: Vsync,
 });

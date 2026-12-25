@@ -24,7 +24,7 @@ use crate::camera::CameraRig;
 use crate::mobs::Dying;
 use crate::movement::HitStop;
 use crate::player::Player;
-use crate::sprite3d::{BodySheet, SpriteAnimation, SpriteLayer, SpriteSheet};
+use crate::sprite3d::{BodySheet, SPRITE_SCALE, SpriteAnimation, SpriteLayer, SpriteSheet};
 use crate::world_curve::{CurvedMaterial, Flat};
 
 pub struct JuicePlugin;
@@ -291,7 +291,7 @@ fn react_to_blows(
         }
 
         if feel.sparks {
-            let at = target_at.translation + Vec3::Y * 0.75 - dir * 0.25;
+            let at = target_at.translation + (Vec3::Y * 0.75 - dir * 0.25) * SPRITE_SCALE;
             let tint = if hurt_me {
                 SparkTint::Red
             } else if kind.crit {

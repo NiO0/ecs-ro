@@ -8,6 +8,8 @@
 mod asset;
 mod view;
 
+#[cfg(test)]
+pub use asset::SpriteSheetLoader;
 pub use asset::{AttachKey, Part, SpriteSheet, validate as validate_sprite};
 pub use view::{Views, view_direction};
 
@@ -23,6 +25,13 @@ use bevy::{
 use crate::camera::{CameraRig, MainCamera, update_camera_rig};
 use crate::level::textures::radial_gradient;
 use crate::movement::{Facing, HitStop, SimPosition};
+
+/// How big people, monsters and dropped items stand in the world: 1.0 draws 32 px to a unit, like
+/// the ground's textures. Everything placed on a character (its shadow, name bubble, arrows,
+/// spell effects) follows it. Studio and the Blender add-on draw them at the same size: change
+/// `SPRITE_SCALE` in `tools/studio/lib/sprite.js` and `tools/blender/ro_level_tools/catalog.py`
+/// too (a Studio test compares the three).
+pub const SPRITE_SCALE: f32 = 0.75;
 
 pub struct Sprite3dPlugin;
 
@@ -158,13 +167,15 @@ impl FromWorld for BlobShadowAssets {
     }
 }
 
-/// RO-style soft round shadow under a character (spawn as a child).
+/// RO-style soft round shadow under a character (spawn as a child). `radius` is for a sprite at
+/// full size, before [`SPRITE_SCALE`].
 pub fn blob_shadow(assets: &BlobShadowAssets, radius: f32) -> impl Bundle {
+    let width = radius * 2.0 * SPRITE_SCALE;
     (
         Name::new("Blob Shadow"),
         Mesh3d(assets.mesh.clone()),
         MeshMaterial3d(assets.material.clone()),
-        Transform::from_xyz(0.0, 0.012, 0.0).with_scale(Vec3::new(radius * 2.0, 1.0, radius * 2.0)),
+        Transform::from_xyz(0.0, 0.012, 0.0).with_scale(Vec3::new(width, 1.0, width)),
         NotShadowCaster,
     )
 }

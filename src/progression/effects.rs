@@ -5,6 +5,7 @@
 use bevy::{light::NotShadowCaster, prelude::*};
 
 use crate::camera::{MainCamera, update_camera_rig};
+use crate::sprite3d::SPRITE_SCALE;
 use crate::world_curve::WorldCurve;
 
 pub struct EffectsPlugin;
@@ -39,7 +40,7 @@ const RINGS: usize = 3;
 const LIGHT_SECS: f32 = 1.2;
 const BANNER_SECS: f32 = 2.6;
 /// Banners start this high over the character's feet (cells).
-const BANNER_HEIGHT: f32 = 3.3;
+const BANNER_HEIGHT: f32 = 3.3 * SPRITE_SCALE;
 
 #[derive(Resource)]
 struct RingAssets {
@@ -127,7 +128,7 @@ fn start_effects(
                     range: 7.0,
                     ..default()
                 },
-                Transform::from_xyz(0.0, 1.5, 0.0),
+                Transform::from_xyz(0.0, 1.5 * SPRITE_SCALE, 0.0),
             ));
         });
         let banners = [(up.base, "Level Up!", GOLD), (up.job, "Job Level Up!", JOB_BLUE)];

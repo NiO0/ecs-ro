@@ -43,6 +43,25 @@ impl Inventory {
         self.weight(items) + extra <= capacity
     }
 
+    /// How many of an item (its file) are in the bag.
+    pub fn count_of(&self, path: &str) -> u32 {
+        let same = |s: &&ItemStack| s.item.path().is_some_and(|p| p.path() == std::path::Path::new(path));
+        self.stacks.iter().filter(same).map(|s| s.qty).sum()
+    }
+
+    /// Takes up to `qty` of an item out of the bag; how many there were to take.
+    pub fn take(&mut self, item: &Handle<ItemDef>, qty: u32) -> u32 {
+        let Some(at) = self.stacks.iter().position(|s| s.item == *item) else {
+            return 0;
+        };
+        let taken = qty.min(self.stacks[at].qty);
+        self.stacks[at].qty -= taken;
+        if self.stacks[at].qty == 0 {
+            self.stacks.remove(at);
+        }
+        taken
+    }
+
     /// Adds `qty` of an item if the total stays within `capacity`; same items share a stack.
     pub fn try_add(
         &mut self,
@@ -109,6 +128,19 @@ mod tests {
         inventory.try_add(&apple, 2, 50, &items).unwrap();
         assert_eq!(inventory.try_add(&apple, 1, 50, &items), Err(Overweight));
         assert_eq!(count(&inventory, &apple), 2);
+    }
+
+    #[test]
+    fn taking_leaves_the_rest() {
+        let mut items = Assets::<ItemDef>::default();
+        let jellopy = item(&mut items, "Jellopy", 1);
+        let mut inventory = Inventory::default();
+        inventory.try_add(&jellopy, 5, 100, &items).unwrap();
+        assert_eq!(inventory.take(&jellopy, 3), 3);
+        assert_eq!(count(&inventory, &jellopy), 2);
+        assert_eq!(inventory.take(&jellopy, 3), 2, "no more than there are");
+        assert!(inventory.stacks.is_empty());
+        assert_eq!(inventory.take(&jellopy, 1), 0);
     }
 
     #[test]

@@ -9,29 +9,14 @@
     morph::{morph_position, morph_normal, morph_tangent},
     forward_io::{Vertex, VertexOutput},
     view_transformations::position_world_to_clip,
-    mesh_view_bindings::{view, globals},
+    mesh_view_bindings::globals,
 }
+#import "shaders/curve.wgsl"::bend
 
 // x: strength (units dropped per unit² of distance along the view). y: wind sway (see sway()).
-// z, w: moving water (see world_curve_fragment.wgsl).
-// Keep in sync with CurveExtension::params.
+// z, w: falling water (see world_curve_fragment.wgsl).
+// Keep in sync with CurveExtension::params and WaterMaterial::params.
 @group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> curve_params: vec4<f32>;
-
-// Drops a point by strength * d², d = its distance along the view from the point the camera
-// looks at on the ground. Keep in sync with WorldCurve::bend.
-fn bend(p: vec3<f32>) -> vec3<f32> {
-    let strength = curve_params.x;
-    let forward = -view.world_from_view[2].xyz;
-    let flat = vec2<f32>(forward.x, forward.z);
-    if strength == 0.0 || length(flat) < 1e-4 || forward.y > -1e-4 {
-        return p;
-    }
-    let eye = view.world_position;
-    let t = eye.y / -forward.y;
-    let pivot = eye.xz + flat * t;
-    let d = dot(p.xz - pivot, normalize(flat));
-    return vec3<f32>(p.x, p.y - strength * d * d, p.z);
-}
 
 // Wind on grass: a point `height` units above its blade's base swings by
 // curve_params.y * height², so bases stay planted and tips wave. Slow gusts roll across the
@@ -110,7 +95,7 @@ fn vertex(vertex_no_morph: Vertex) -> VertexOutput {
 #ifdef VERTEX_UVS_B
     out.world_position = vec4<f32>(sway(out.world_position.xyz, vertex.uv_b.x), out.world_position.w);
 #endif
-    out.position = position_world_to_clip(bend(out.world_position.xyz));
+    out.position = position_world_to_clip(bend(out.world_position.xyz, curve_params.x));
 #endif
 
 #ifdef VERTEX_UVS_A

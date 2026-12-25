@@ -32,6 +32,7 @@ use crate::combat::formulas::max_hp;
 use crate::combat::{Combatant, Dead, DisplayName, Health, Stats, Swing};
 use crate::equipment::Equipment;
 use crate::level::{CurrentLevel, HostChoosesLevel};
+use crate::looks::{Hairstyle, Wardrobe};
 use crate::loot::GroundItem;
 use crate::message_log::LogMessage;
 use crate::mobs::{Dying, Mob};
@@ -40,7 +41,7 @@ use crate::player::{Player, spawn_character};
 use crate::progression::{LeveledUp, Progress};
 use crate::save::RestoreCharacter;
 use crate::skills::PlayingDead;
-use crate::sprite3d::{BlobShadowAssets, LayerRole, RestAnimation, SpriteAnimation, SpriteLayer};
+use crate::sprite3d::{BlobShadowAssets, RestAnimation, SpriteAnimation};
 use crate::stealth::{Hiding, ShadowGrace};
 pub use panel::CoopPanel;
 use protocol::{AnimSync, DEFAULT_PORT, MemberInfo, PeerId, PlayerState};
@@ -267,12 +268,13 @@ pub struct SessionEnded(pub String);
 /// Another player's character: the same look as the local player, moved by their reports.
 pub fn spawn_remote_player(
     commands: &mut Commands,
-    asset_server: &AssetServer,
+    (asset_server, wardrobe): (&AssetServer, &Wardrobe),
     meshes: &mut Assets<Mesh>,
     shadow: &BlobShadowAssets,
     info: &MemberInfo,
 ) -> Entity {
-    let entity = spawn_character(commands, asset_server, meshes, shadow, &info.name, info.hair);
+    let wears = (info.job, Hairstyle(info.hair));
+    let entity = spawn_character(commands, wardrobe, meshes, shadow, &info.name, wears);
     commands.entity(entity).insert((
         Name::new(format!("Party Member: {}", info.name)),
         RemotePlayer {
@@ -287,7 +289,6 @@ pub fn spawn_remote_player(
         // real numbers once their game says what they fight with (see `host::host_fighters`).
         Combatant::for_player(&info.stats, None),
         weapon_equipment(asset_server, &info.weapon),
-        crate::player::class_look(asset_server, info.job),
     ));
     entity
 }
@@ -390,15 +391,6 @@ fn show_player_state(
         commands.entity(entity).try_remove::<Dead>();
     }
     leveled
-}
-
-/// The hairstyle of a character (its head layer's row block).
-pub fn hair_of(children: &Children, layers: &Query<&SpriteLayer>) -> u32 {
-    children
-        .iter()
-        .filter_map(|child| layers.get(child).ok())
-        .find(|layer| layer.role == LayerRole::Head)
-        .map_or(0, |layer| layer.row_offset)
 }
 
 /// The rest pose a puppet shows when standing still.

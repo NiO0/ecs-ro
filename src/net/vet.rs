@@ -39,7 +39,7 @@ pub fn state(report: &PlayerState, last: Option<&PlayerState>, grid: Option<&Wal
     Some(state)
 }
 
-/// A hairstyle number within reason (one that doesn't exist shows no hair).
+/// A hairstyle number within reason (past the last one, they start over: see `looks`).
 pub fn hair(style: u32) -> u32 {
     style.min(255)
 }

@@ -13,6 +13,7 @@ use super::cast::{BOW_RELEASE, STRAFE_GAP, strike_times};
 use super::{Casting, SkillId, SkillUsed};
 use crate::camera::{MainCamera, update_camera_rig};
 use crate::combat::arrows::{self, ARROW_SPEED, ArrowAssets};
+use crate::sprite3d::SPRITE_SCALE;
 use crate::world_curve::{Flat, WorldCurve};
 
 pub struct SkillFxPlugin;
@@ -33,8 +34,8 @@ const FALL_SECS: f32 = 0.22;
 /// Seconds the shout floats over the caster.
 const SHOUT_SECS: f32 = 1.4;
 /// How high (cells) over a character's feet things happen: its middle, and over its head.
-const CHEST: f32 = 0.8;
-const OVERHEAD: f32 = 3.0;
+const CHEST: f32 = 0.8 * SPRITE_SCALE;
+const OVERHEAD: f32 = 3.0 * SPRITE_SCALE;
 
 #[derive(Resource)]
 struct FxAssets {

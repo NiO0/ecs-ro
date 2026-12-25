@@ -15,6 +15,7 @@ use super::SpecialKind;
 use super::ai::{Exposed, Leaping, Telegraph};
 use crate::combat::juice::{Flash, Lift};
 use crate::movement::Dash;
+use crate::sprite3d::SPRITE_SCALE;
 use crate::world_curve::Flat;
 
 pub struct TellsPlugin;
@@ -231,6 +232,7 @@ fn daze_exposed(
             continue;
         };
         let angle = star.phase + t * 4.0;
-        transform.translation = owner_at.translation + Vec3::new(angle.cos() * 0.45, 1.6, angle.sin() * 0.45);
+        transform.translation =
+            owner_at.translation + Vec3::new(angle.cos() * 0.45, 1.6, angle.sin() * 0.45) * SPRITE_SCALE;
     }
 }

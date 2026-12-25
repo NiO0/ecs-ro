@@ -21,6 +21,7 @@ use crate::movement::Dir8;
 pub struct SpriteSheet {
     pub image: Handle<Image>,
     pub image_size: Vec2,
+    /// As drawn in the world: the file's own number over [`SPRITE_SCALE`](super::SPRITE_SCALE).
     pub pixels_per_unit: f32,
     /// Where on a body frame an attached head goes: offset from the frame's top-centre, in px (y down).
     pub head_anchor: Option<Vec2>,
@@ -281,10 +282,25 @@ fn default_ppu() -> f32 {
 enum PivotDef {
     /// Bottom edge: a body standing on the ground.
     Feet,
+    /// This many px above the bottom edge: a body whose frames reach below the ground point (a
+    /// foot, a weapon or a cape nearer to the viewer).
+    FromBottom(f32),
     /// This many px below the top edge: a head hung from its neck point.
     FromTop(f32),
     /// Half way down: a weapon placed by its middle.
     Center,
+}
+
+impl PivotDef {
+    /// Px below the top edge of a frame `height` px high.
+    fn y(self, height: f32) -> f32 {
+        match self {
+            PivotDef::Feet => height,
+            PivotDef::FromBottom(px) => height - px,
+            PivotDef::FromTop(px) => px,
+            PivotDef::Center => height / 2.0,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -366,11 +382,7 @@ impl AssetLoader for SpriteSheetLoader {
             .frames
             .iter()
             .map(|&(row, col, x, y, w, h, cx)| {
-                let pivot_y = match def.pivot {
-                    PivotDef::Feet => h as f32,
-                    PivotDef::FromTop(px) => px,
-                    PivotDef::Center => h as f32 / 2.0,
-                };
+                let pivot_y = def.pivot.y(h as f32);
                 let rect = Rect::new(x as f32, y as f32, (x + w) as f32, (y + h) as f32);
                 (
                     (row, col),
@@ -419,7 +431,7 @@ impl AssetLoader for SpriteSheetLoader {
         Ok(SpriteSheet {
             image,
             image_size: Vec2::new(frames_file.size.0 as f32, frames_file.size.1 as f32),
-            pixels_per_unit: def.pixels_per_unit,
+            pixels_per_unit: def.pixels_per_unit / super::SPRITE_SCALE,
             head_anchor: def.head_anchor.map(Vec2::from),
             attachments,
             attachment_paths,
@@ -527,4 +539,19 @@ pub fn validate(path: &Path, text: &str) -> Vec<String> {
         }
     }
     problems
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pivots_are_measured_from_their_own_edge() {
+        let y = |text: &str| ron::from_str::<PivotDef>(text).unwrap().y(100.0);
+        assert_eq!(y("Feet"), 100.0);
+        assert_eq!(y("FromBottom(12)"), 88.0);
+        assert_eq!(y("FromBottom(0.0)"), y("Feet"));
+        assert_eq!(y("FromTop(24.0)"), 24.0);
+        assert_eq!(y("Center"), 50.0);
+    }
 }

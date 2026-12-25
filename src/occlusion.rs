@@ -15,6 +15,7 @@ use crate::camera::{MainCamera, update_camera_rig};
 use crate::interior::{CutAway, Indoors};
 use crate::level::bake::FLOOR_PREFIX;
 use crate::player::Player;
+use crate::sprite3d::SPRITE_SCALE;
 use crate::world_curve::{CurvedMaterial, OutOfSight, Sway};
 
 pub struct OcclusionPlugin;
@@ -35,7 +36,7 @@ const FADED_ALPHA: f32 = 0.4;
 /// Time to fade fully out or back in.
 const FADE_SECS: f32 = 0.2;
 /// Heights on the player (units above the feet) the camera should always see.
-const SIGHT_POINTS: [f32; 3] = [0.3, 1.4, 2.6];
+const SIGHT_POINTS: [f32; 3] = [0.3 * SPRITE_SCALE, 1.4 * SPRITE_SCALE, 2.6 * SPRITE_SCALE];
 /// Objects flatter than this (ground, rugs, shadows, rings) never hide anything.
 const MIN_HEIGHT: f32 = 0.3;
 

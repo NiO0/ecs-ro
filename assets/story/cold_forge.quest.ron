@@ -1,0 +1,18 @@
+// A quest: steps to do one after another. Each has a goal:
+//   Kill("mob", n), Collect("item", n)       done by themselves, as is
+//   Reach("levels/<name>/<name>.level.ron", (x, z), radius)
+//   Talk                                     a dialogue moves it on: QuestStep("quest", "step")
+//                                            or FinishQuest("quest")
+// After the last step the rewards are given: Give("item", n), Exp(base, job).
+// The conversations are in npcs/blacksmith.dialogue.ron and npcs/healer.dialogue.ron.
+(
+    name: "The Cold Forge",
+    summary: "A Drops crept into the Blacksmith's bellows, and the fire is going out. The bellows need a patch, and the slimes a lesson.",
+    giver: Some("blacksmith"),
+    steps: [
+        (id: "hunt", text: "Defeat 3 Drops in the slime meadow, north-east", goal: Kill("drops", 3)),
+        (id: "gather", text: "Gather 2 Jellopy to patch the bellows", goal: Collect("jellopy", 2)),
+        (id: "return", text: "Bring the Jellopy to the Blacksmith", goal: Talk),
+    ],
+    rewards: [Exp(40, 30)],
+)

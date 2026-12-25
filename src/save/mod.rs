@@ -8,9 +8,9 @@
 //! - `--save-dir <folder>`: keep the files somewhere else.
 //! - `--no-save`: start fresh and write nothing.
 //!
-//! Runs that set up a test (`--screenshot` and the [`DEV_FLAGS`]) neither read nor write anything
-//! unless they name a `--save-dir`, so they always start the same and never touch the player's own
-//! character.
+//! Runs that set up a test (`--screenshot`, the [`DEV_FLAGS`] and the [`STORY_FLAGS`]) neither read
+//! nor write anything unless they name a `--save-dir`, so they always start the same and never touch
+//! the player's own character.
 //!
 //! In a friend's world the character is saved as usual, but its place stays the last one in the
 //! player's own world. The files' formats are in [`character`] and [`settings`], how they're kept
@@ -24,21 +24,21 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use bevy::asset::io::file::FileAssetReader;
 use bevy::prelude::*;
 use bevy::time::common_conditions::on_real_timer;
 use bevy::window::ExitSystems;
 use serde::Serialize;
 
 use crate::args;
+use crate::asset_folder::asset_folder;
 use crate::level::walk_grid::WalkGrid;
 use crate::level::{CurrentLevel, GoToLevel, ResumeAt};
 use crate::message_log::LogMessage;
 use crate::movement::SimPosition;
-use crate::net::{NetRole, game_file, hair_of};
+use crate::net::{NetRole, game_file};
 use crate::player::Player;
 use crate::progression::{DEV_FLAGS, LeveledUp};
-use crate::sprite3d::{LayerRole, SpriteLayer};
+use crate::story::STORY_FLAGS;
 use character::{Character, CharacterFile, Habits, LeftOut, Place};
 use settings::{Current, Settings, SettingsFile};
 use store::{Found, Problem, Writer};
@@ -57,7 +57,8 @@ const SAVE_EVERY: Duration = Duration::from_secs(10);
 
 impl Plugin for SavePlugin {
     fn build(&self, app: &mut App) {
-        let set_up = args::has("--screenshot") || DEV_FLAGS.iter().any(|flag| args::has(flag));
+        let mut set_up = DEV_FLAGS.iter().chain(&STORY_FLAGS).chain(&["--screenshot"]);
+        let set_up = set_up.any(|flag| args::has(flag));
         if args::has("--no-save") || (set_up && !args::has("--save-dir")) {
             info!("Starting fresh; this run won't be saved");
             return;
@@ -110,7 +111,7 @@ impl Plugin for SavePlugin {
 /// Whether the game has this file of its own. A save can name one that was since renamed or
 /// removed.
 fn game_has(path: &str, folder: &str, ending: &str) -> bool {
-    game_file(path, folder, ending) && FileAssetReader::new("assets").root_path().join(path).is_file()
+    game_file(path, folder, ending) && asset_folder().join(path).is_file()
 }
 
 /// A save file this copy of the game may write.
@@ -255,23 +256,14 @@ impl Save {
 
 fn restore_character(
     mut save: ResMut<Save>,
-    player: Single<(Character, &Children), With<Player>>,
+    mut who: Single<Character, With<Player>>,
     mut habits: Habits,
-    mut layers: Query<&mut SpriteLayer>,
     assets: Res<AssetServer>,
 ) {
     let Some(file) = save.character_read.clone() else {
         return;
     };
-    let (mut who, children) = player.into_inner();
     save.left_out = file.put_on(&mut who, &mut habits, &assets);
-    for child in children {
-        if let Ok(mut layer) = layers.get_mut(*child)
-            && layer.role == LayerRole::Head
-        {
-            layer.row_offset = file.hair;
-        }
-    }
     info!("Welcome back, {} (base level {})", file.name, file.stats.level);
 }
 
@@ -303,13 +295,12 @@ fn notice_trouble(mut save: ResMut<Save>, mut log: MessageWriter<LogMessage>) {
 
 fn keep_character(
     mut save: ResMut<Save>,
-    player: Single<(Character, &SimPosition, &Children), With<Player>>,
+    player: Single<(Character, &SimPosition), With<Player>>,
     habits: Habits,
-    layers: Query<&SpriteLayer>,
     level: Res<CurrentLevel>,
     role: Res<NetRole>,
 ) {
-    let (who, position, children) = player.into_inner();
+    let (who, position) = player.into_inner();
     let place = match level.path() {
         Some(path) if *role != NetRole::Guest && !level.switching() => Some(Place {
             level: path,
@@ -320,7 +311,7 @@ fn keep_character(
     };
     let save = &mut *save;
     if let Some(kept) = &mut save.character {
-        let now = CharacterFile::of(&who, &habits, hair_of(children, &layers), place, &save.left_out);
+        let now = CharacterFile::of(&who, &habits, place, &save.left_out);
         kept.keep(now, &save.writer);
     }
 }

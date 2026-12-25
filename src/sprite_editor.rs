@@ -446,7 +446,7 @@ fn editor_panel(
         }
     }
     if save {
-        let path = std::path::Path::new("assets").join(&save_path);
+        let path = crate::asset_folder::asset_folder().join(&save_path);
         // Whole tenths of a pixel, so nudging never leaves float noise like 7.6000004 in the file.
         let mut table = sheet.attachments(part).clone();
         for key in table.values_mut().flatten().flatten() {

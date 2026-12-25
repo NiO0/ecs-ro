@@ -1,6 +1,8 @@
-//! NPC conversations: `assets/npcs/<id>.dialogue.ron`, shown RO-style in a box with the NPC's
-//! name, a few lines of text, then a Next / Close button or a menu of choices. Nodes can heal the
-//! player, give items, teach skills, change their class or warp them to another level.
+//! NPC conversations: `assets/npcs/<id>.dialogue.ron`, shown RO-style in a box with the speaker's
+//! name (and portrait), a few lines of text, then a Next / Close button or a menu of choices.
+//! Nodes can heal the player, give and take items, teach skills, change their class, warp them to
+//! another level or move the story on. Where a conversation starts and which choices it offers can
+//! depend on what the player has done (see `story`).
 
 use bevy::{
     asset::{AssetLoader, LoadContext, io::Reader},
@@ -20,20 +22,76 @@ use crate::loot::{Inventory, ItemDef, item_path};
 use crate::message_log::LogMessage;
 use crate::player::Player;
 use crate::progression::tables::Job;
-use crate::progression::{LeveledUp, Progress};
+use crate::progression::{ExpEarned, LeveledUp, Progress};
 use crate::skills::{SkillId, Skills};
+use crate::story::{CastMember, Condition, Facts, Library, Speakers, Story, all_hold};
 
 /// A menu choice leading here ends the conversation (when no node has this name).
 pub const CLOSE: &str = "close";
 
 #[derive(Asset, TypePath, Debug)]
 pub struct Dialogue {
+    /// Who talks, by cast id; the NPC itself if none.
+    pub speaker: Option<String>,
     pub start: String,
+    /// Other nodes to start at, checked in this order as the conversation opens.
+    pub starts: Vec<Start>,
     pub nodes: HashMap<String, DialogueNode>,
+}
+
+impl Dialogue {
+    /// The node the conversation opens at.
+    pub fn opening(&self, facts: &Facts) -> &str {
+        let start = self.starts.iter().find(|start| all_hold(&start.when, facts));
+        start.map_or(&self.start, |start| &start.node)
+    }
+
+    fn has(&self, node: &str) -> bool {
+        self.nodes.contains_key(node)
+    }
+
+    /// The buttons under a node. A choice whose conditions don't hold isn't offered; if none is
+    /// left, there's a Close button.
+    fn answers(&self, node: &DialogueNode, facts: &Facts) -> Vec<Answer> {
+        let answer = |label: &str, to: &str| Answer {
+            label: label.into(),
+            to: (to != CLOSE || self.has(CLOSE)).then(|| to.into()),
+        };
+        let mut answers: Vec<Answer> = match &node.then {
+            Then::Next(next) => vec![Answer {
+                label: "Next".into(),
+                to: Some(next.clone()),
+            }],
+            Then::Menu(choices) => choices.iter().map(|(label, to)| answer(label, to)).collect(),
+            Then::Choices(choices) => {
+                let offered = choices.iter().filter(|choice| all_hold(&choice.when, facts));
+                offered.map(|choice| answer(&choice.label, &choice.to)).collect()
+            }
+            Then::End => Vec::new(),
+        };
+        if answers.is_empty() {
+            answers.push(Answer {
+                label: "Close".into(),
+                to: None,
+            });
+        }
+        answers
+    }
+}
+
+/// A node to start at when every condition holds.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Start {
+    #[serde(default)]
+    when: Vec<Condition>,
+    node: String,
 }
 
 #[derive(Debug, Clone)]
 pub struct DialogueNode {
+    /// Who says this line, if not the one the conversation is with: a cast id, or "player".
+    pub speaker: Option<String>,
     /// Lines shown together in the box.
     pub say: Vec<String>,
     /// Applied when the node is shown.
@@ -48,8 +106,27 @@ pub enum Then {
     Next(String),
     /// Choices: (label, node).
     Menu(Vec<(String, String)>),
+    /// Choices that can have conditions.
+    Choices(Vec<Choice>),
     /// A "Close" button.
     End,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Choice {
+    label: String,
+    to: String,
+    /// Offered only when all of these hold.
+    #[serde(default)]
+    when: Vec<Condition>,
+}
+
+/// A button in the box: its label, and the node it leads to (none closes the box).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Answer {
+    pub label: String,
+    pub to: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -58,6 +135,10 @@ pub enum Effect {
     Heal,
     /// Give the player items (if they can carry them).
     Give(Handle<ItemDef>, u32),
+    /// Take items from the player (as many of them as they have).
+    Take(Handle<ItemDef>, u32),
+    /// Base and job EXP.
+    Exp(u64, u64),
     /// Close the conversation and go to a level (asset path) at a cell.
     Warp(String, IVec2),
     /// Teach the player a skill (RO's quest skills).
@@ -69,18 +150,35 @@ pub enum Effect {
     ChangeJob(Job, String),
     /// The class trial: become this class at once (see `Progress::try_job`).
     TryJob(Job),
+    /// Remember something about the player, for conditions.
+    SetFlag(String),
+    ClearFlag(String),
+    /// Start a quest (once).
+    StartQuest(String),
+    /// Jump to a step of a quest.
+    QuestStep(String, String),
+    /// Finish a quest, with its rewards (once).
+    FinishQuest(String),
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct DialogueFile {
+    /// Cast id (`assets/story/<id>.cast.ron`).
+    #[serde(default)]
+    speaker: Option<String>,
     start: String,
+    #[serde(default)]
+    starts: Vec<Start>,
     nodes: std::collections::HashMap<String, NodeFile>,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct NodeFile {
+    /// Cast id, or "player".
+    #[serde(default)]
+    speaker: Option<String>,
     say: Vec<String>,
     #[serde(default)]
     effects: Vec<EffectFile>,
@@ -92,6 +190,10 @@ enum EffectFile {
     Heal,
     /// Item id (`assets/items/<id>.item.ron`) and how many.
     Give(String, u32),
+    /// Item id and how many.
+    Take(String, u32),
+    /// Base and job EXP.
+    Exp(u64, u64),
     /// Level asset path and arrival cell.
     Warp(String, (i32, i32)),
     /// Skill id, e.g. "first_aid" (see `skills::SKILLS`).
@@ -102,6 +204,13 @@ enum EffectFile {
     ChangeJob(String, String),
     /// Class id: the class trial.
     TryJob(String),
+    SetFlag(String),
+    ClearFlag(String),
+    /// Quest id (`assets/story/<id>.quest.ron`).
+    StartQuest(String),
+    /// Quest id and step id.
+    QuestStep(String, String),
+    FinishQuest(String),
 }
 
 /// Asset path of a dialogue id, e.g. "guide" → "npcs/guide.dialogue.ron".
@@ -136,6 +245,13 @@ impl AssetLoader for DialogueLoader {
                     .filter_map(|effect| match effect {
                         EffectFile::Heal => Some(Effect::Heal),
                         EffectFile::Give(item, qty) => Some(Effect::Give(load_context.load(item_path(&item)), qty)),
+                        EffectFile::Take(item, qty) => Some(Effect::Take(load_context.load(item_path(&item)), qty)),
+                        EffectFile::Exp(base, job) => Some(Effect::Exp(base, job)),
+                        EffectFile::SetFlag(flag) => Some(Effect::SetFlag(flag)),
+                        EffectFile::ClearFlag(flag) => Some(Effect::ClearFlag(flag)),
+                        EffectFile::StartQuest(quest) => Some(Effect::StartQuest(quest)),
+                        EffectFile::QuestStep(quest, step) => Some(Effect::QuestStep(quest, step)),
+                        EffectFile::FinishQuest(quest) => Some(Effect::FinishQuest(quest)),
                         EffectFile::Warp(level, cell) => Some(Effect::Warp(level, IVec2::from(cell))),
                         EffectFile::Equip(item) => Some(Effect::Equip(load_context.load(item_path(&item)))),
                         EffectFile::ChangeJob(key, not_ready) => {
@@ -164,6 +280,7 @@ impl AssetLoader for DialogueLoader {
                 (
                     name,
                     DialogueNode {
+                        speaker: node.speaker,
                         say: node.say,
                         effects,
                         then: node.then,
@@ -172,7 +289,9 @@ impl AssetLoader for DialogueLoader {
             })
             .collect();
         Ok(Dialogue {
+            speaker: file.speaker,
             start: file.start,
+            starts: file.starts,
             nodes,
         })
     }
@@ -182,22 +301,33 @@ impl AssetLoader for DialogueLoader {
     }
 }
 
-/// Checks a `.dialogue.ron`: the start and every link lead to nodes, and items and levels exist
-/// (see `crate::validate`).
+/// Checks a `.dialogue.ron`: the starts and every link lead to nodes, and the items, levels,
+/// quests and people it names exist (see `crate::validate`).
 pub fn validate(_path: &Path, text: &str, assets: &Path) -> Vec<String> {
     let file: DialogueFile = match ron::from_str(text) {
         Ok(file) => file,
         Err(e) => return vec![format!("does not parse: {e}")],
     };
+    let library = Library::new(assets);
     let mut problems = Vec::new();
     let exists = |node: &str| file.nodes.contains_key(node);
+    problems.extend(file.speaker.as_ref().and_then(|speaker| library.speaker(speaker)));
     if !exists(&file.start) {
         problems.push(format!("start node {:?} does not exist", file.start));
+    }
+    for Start { when, node } in &file.starts {
+        if !exists(node) {
+            problems.push(format!("start node {node:?} does not exist"));
+        }
+        let wrong = when.iter().filter_map(|condition| condition.problem(&library));
+        problems.extend(wrong.map(|p| format!("start at {node:?}: {p}")));
     }
     let mut names: Vec<&String> = file.nodes.keys().collect();
     names.sort();
     for name in names {
         let node = &file.nodes[name];
+        let speaker = node.speaker.as_ref().and_then(|speaker| library.speaker(speaker));
+        problems.extend(speaker.map(|p| format!("node {name:?}: {p}")));
         match &node.then {
             Then::Next(next) if !exists(next) => problems.push(format!("node {name:?}: Next({next:?}) does not exist")),
             Then::Menu(choices) if choices.is_empty() => problems.push(format!("node {name:?}: empty menu")),
@@ -210,9 +340,29 @@ pub fn validate(_path: &Path, text: &str, assets: &Path) -> Vec<String> {
                     }
                 }
             }
+            Then::Choices(choices) if choices.is_empty() => problems.push(format!("node {name:?}: no choices")),
+            Then::Choices(choices) => {
+                for Choice { label, to, when } in choices {
+                    if !exists(to) && to != CLOSE {
+                        problems.push(format!("node {name:?}: choice {label:?} leads to missing node {to:?}"));
+                    }
+                    let wrong = when.iter().filter_map(|condition| condition.problem(&library));
+                    problems.extend(wrong.map(|p| format!("node {name:?}: choice {label:?}: {p}")));
+                }
+            }
             _ => {}
         }
         for effect in &node.effects {
+            let problem = match effect {
+                EffectFile::Take(item, _) => library.item(item),
+                EffectFile::StartQuest(quest) | EffectFile::FinishQuest(quest) => library.quest(quest),
+                EffectFile::QuestStep(quest, step) => library.step(quest, step),
+                EffectFile::SetFlag(flag) | EffectFile::ClearFlag(flag) if flag.is_empty() => {
+                    Some("a flag without a name".into())
+                }
+                _ => None,
+            };
+            problems.extend(problem.map(|p| format!("node {name:?}: {p}")));
             match effect {
                 EffectFile::Give(item, _) if !assets.join(item_path(item)).is_file() => {
                     problems.push(format!("node {name:?}: item {item:?} not found"))
@@ -268,23 +418,35 @@ pub struct Talk {
     pub npc: Entity,
     pub npc_name: String,
     pub dialogue: Handle<Dialogue>,
-    pub node: String,
-    /// Highlighted menu choice.
-    pub selected: usize,
-    /// The node's effects have run.
+    /// None until `dialogue_input` has found out where the conversation starts.
+    pub node: Option<String>,
+    /// The node's effects have run, and its answers are known.
     pub applied: bool,
+    /// The node's buttons, as they were offered when it came up: both the box and the input go by
+    /// this list, so the one that's picked is the one that's shown.
+    pub answers: Vec<Answer>,
+    /// The highlighted answer.
+    pub selected: usize,
 }
 
 impl Talk {
-    pub fn new(npc: Entity, npc_name: &str, dialogue: Handle<Dialogue>, start: &str) -> Self {
+    pub fn new(npc: Entity, npc_name: &str, dialogue: Handle<Dialogue>) -> Self {
         Self {
             npc,
             npc_name: npc_name.to_string(),
             dialogue,
-            node: start.to_string(),
-            selected: 0,
+            node: None,
             applied: false,
+            answers: Vec::new(),
+            selected: 0,
         }
+    }
+
+    fn go_to(&mut self, node: String) {
+        self.node = Some(node);
+        self.applied = false;
+        self.answers.clear();
+        self.selected = 0;
     }
 }
 
@@ -308,7 +470,7 @@ pub fn dialogue_input(
         With<Player>,
     >,
     mut last_stick: Local<i32>,
-    mut log: MessageWriter<LogMessage>,
+    mut story: Story,
     (mut go, mut leveled): (MessageWriter<GoToLevel>, MessageWriter<LeveledUp>),
 ) {
     // Work on a copy and write it back only when it changes, so the box is rebuilt only then.
@@ -316,13 +478,26 @@ pub fn dialogue_input(
         *last_stick = 0;
         return;
     };
-    let dialogue = dialogues.get(&talk.dialogue);
-    let Some(node) = dialogue.and_then(|d| d.nodes.get(&talk.node)) else {
+    let Some(dialogue) = dialogues.get(&talk.dialogue) else {
         active.0 = None;
         return;
     };
     let (entity, actions, (mut health, mut sp, mut inventory, stats), (mut skills, mut equipment, mut progress)) =
         player.into_inner();
+
+    if talk.node.is_none() {
+        let facts = Facts {
+            journal: &story.journal,
+            carried: &|item| inventory.count_of(item),
+            job: progress.job,
+            level: stats.level,
+        };
+        talk.go_to(dialogue.opening(&facts).to_string());
+    }
+    let Some(node) = talk.node.as_ref().and_then(|name| dialogue.nodes.get(name)) else {
+        active.0 = None;
+        return;
+    };
 
     if !talk.applied {
         talk.applied = true;
@@ -331,14 +506,16 @@ pub fn dialogue_input(
                 Effect::Heal => {
                     health.current = health.max;
                     sp.current = sp.max;
-                    log.write(LogMessage::info("HP and SP fully restored."));
+                    story.log.write(LogMessage::info("HP and SP fully restored."));
                 }
                 Effect::Learn(skill) => {
                     let name = skill.def().name;
                     if skills.learn(*skill) {
-                        log.write(LogMessage::party(format!("You learned {name}! It is on your hotbar.")));
+                        story
+                            .log
+                            .write(LogMessage::party(format!("You learned {name}! It is on your hotbar.")));
                     } else {
-                        log.write(LogMessage::info(format!("You already know {name}.")));
+                        story.log.write(LogMessage::info(format!("You already know {name}.")));
                     }
                 }
                 Effect::Give(item, qty) => {
@@ -347,12 +524,42 @@ pub fn dialogue_input(
                     };
                     let capacity = inventory.capacity(stats);
                     match inventory.try_add(item, *qty, capacity, &items) {
-                        Ok(()) => log.write(LogMessage::loot(format!("You got {} x {qty}", def.name))),
-                        Err(_) => log.write(LogMessage::warn(
+                        Ok(()) => story
+                            .log
+                            .write(LogMessage::loot(format!("You got {} x {qty}", def.name))),
+                        Err(_) => story.log.write(LogMessage::warn(
                             "You cannot carry more items because you are overweight.",
                         )),
                     };
                 }
+                Effect::Take(item, qty) => {
+                    let taken = inventory.take(item, *qty);
+                    if equipment.weapon.as_ref() == Some(item) && !inventory.stacks.iter().any(|s| s.item == *item) {
+                        equipment.weapon = None;
+                    }
+                    if taken > 0 {
+                        let name = items.get(item).map_or("something", |def| &def.name);
+                        story
+                            .log
+                            .write(LogMessage::info(format!("You hand over {name} x {taken}.")));
+                    }
+                }
+                Effect::Exp(base, job) => {
+                    story.exp.write(ExpEarned {
+                        player: entity,
+                        base: *base,
+                        job: *job,
+                    });
+                }
+                Effect::SetFlag(flag) => {
+                    story.journal.flags.insert(flag.clone());
+                }
+                Effect::ClearFlag(flag) => {
+                    story.journal.flags.remove(flag);
+                }
+                Effect::StartQuest(quest) => story.start(quest),
+                Effect::QuestStep(quest, step) => story.step(quest, step),
+                Effect::FinishQuest(quest) => story.finish(quest, entity),
                 Effect::Equip(item) => {
                     let Some(def) = items.get(item) else {
                         continue;
@@ -360,7 +567,7 @@ pub fn dialogue_input(
                     if let Some(weapon) = &def.weapon
                         && !progress.job.can_use(weapon.kind)
                     {
-                        log.write(LogMessage::warn(format!(
+                        story.log.write(LogMessage::warn(format!(
                             "A {} can't fight with a {}.",
                             progress.job.name(),
                             weapon.kind.name().to_lowercase()
@@ -370,7 +577,7 @@ pub fn dialogue_input(
                     let owned = inventory.stacks.iter().any(|stack| stack.item == *item);
                     let capacity = inventory.capacity(stats);
                     if !owned && inventory.try_add(item, 1, capacity, &items).is_err() {
-                        log.write(LogMessage::warn(
+                        story.log.write(LogMessage::warn(
                             "You cannot carry more items because you are overweight.",
                         ));
                         continue;
@@ -378,11 +585,13 @@ pub fn dialogue_input(
                     if equipment.weapon.as_ref() != Some(item) {
                         equipment.weapon = Some(item.clone());
                     }
-                    log.write(LogMessage::loot(format!("You take the {} in hand.", def.name)));
+                    story
+                        .log
+                        .write(LogMessage::loot(format!("You take the {} in hand.", def.name)));
                 }
                 Effect::ChangeJob(job, not_ready) => match progress.change_job(*job, &skills) {
                     Ok(()) => {
-                        log.write(LogMessage::party(format!(
+                        story.log.write(LogMessage::party(format!(
                             "You are now a {}! Learn its skills in the skill window (K).",
                             job.name()
                         )));
@@ -391,13 +600,11 @@ pub fn dialogue_input(
                             base: false,
                             job: true,
                         });
-                        put_away_unusable(&mut equipment, *job, &items, &mut log);
+                        put_away_unusable(&mut equipment, *job, &items, &mut story.log);
                     }
                     Err(why) => {
-                        log.write(LogMessage::warn(why));
-                        talk.node = not_ready.clone();
-                        talk.selected = 0;
-                        talk.applied = false;
+                        story.log.write(LogMessage::warn(why));
+                        talk.go_to(not_ready.clone());
                         active.0 = Some(talk);
                         return;
                     }
@@ -405,7 +612,7 @@ pub fn dialogue_input(
                 Effect::TryJob(job) => {
                     progress.try_job(*job, &mut skills);
                     let points = progress.skill_points;
-                    log.write(LogMessage::party(format!(
+                    story.log.write(LogMessage::party(format!(
                         "Class trial: you are a {} (job level {}, {points} skill points to spend in the skill window, K).",
                         job.name(),
                         progress.job_level
@@ -415,7 +622,7 @@ pub fn dialogue_input(
                         base: false,
                         job: true,
                     });
-                    put_away_unusable(&mut equipment, *job, &items, &mut log);
+                    put_away_unusable(&mut equipment, *job, &items, &mut story.log);
                 }
                 Effect::Warp(level, cell) => {
                     go.write(GoToLevel {
@@ -427,12 +634,16 @@ pub fn dialogue_input(
                 }
             }
         }
+        // After the effects, which can change what there is to choose from.
+        let facts = Facts {
+            journal: &story.journal,
+            carried: &|item| inventory.count_of(item),
+            job: progress.job,
+            level: stats.level,
+        };
+        talk.answers = dialogue.answers(node, &facts);
     }
 
-    let choices = match &node.then {
-        Then::Menu(choices) => choices.len(),
-        _ => 1,
-    };
     // Up / down on the move stick, D-pad or keys moves the highlight, once per push.
     let stick = actions.clamped_axis_pair(&Action::Move).y;
     let push = if stick > 0.5 || actions.pressed(&Action::ZoomIn) {
@@ -443,7 +654,7 @@ pub fn dialogue_input(
         0
     };
     if push != *last_stick && push != 0 {
-        talk.selected = (talk.selected as i32 - push).rem_euclid(choices as i32) as usize;
+        talk.selected = (talk.selected as i32 - push).rem_euclid(talk.answers.len() as i32) as usize;
     }
     *last_stick = push;
 
@@ -460,21 +671,8 @@ pub fn dialogue_input(
         return;
     }
     if confirm {
-        let has = |name: &str| dialogue.is_some_and(|d| d.nodes.contains_key(name));
-        let next = match &node.then {
-            Then::Next(next) => Some(next.clone()),
-            Then::End => None,
-            Then::Menu(choices) => choices
-                .get(talk.selected)
-                .map(|(_, target)| target.clone())
-                .filter(|target| target != CLOSE || has(CLOSE)),
-        };
-        match next {
-            Some(next) => {
-                talk.node = next;
-                talk.selected = 0;
-                talk.applied = false;
-            }
+        match talk.answers.get(talk.selected).and_then(|answer| answer.to.clone()) {
+            Some(next) => talk.go_to(next),
             None => {
                 active.0 = None;
                 return;
@@ -506,7 +704,7 @@ fn put_away_unusable(
     }
 }
 
-/// A button in the dialogue box: the menu choice it picks (0 for Next / Close).
+/// A button in the dialogue box: the answer it picks.
 #[derive(Component)]
 pub struct DialogueButton(pub usize);
 
@@ -519,23 +717,34 @@ const BUTTON_SELECTED: Color = Color::srgba(0.45, 0.6, 1.0, 0.35);
 const NAME_COLOR: Color = Color::srgb(0.55, 0.75, 1.0);
 
 /// Rebuilds the box whenever the conversation moves on (or closes it).
+#[allow(clippy::too_many_arguments)]
 pub fn show_dialogue(
     mut commands: Commands,
     active: Res<ActiveDialogue>,
     dialogues: Res<Assets<Dialogue>>,
+    speakers: Speakers,
+    mut recast: MessageReader<AssetEvent<CastMember>>,
     boxes: Query<Entity, With<DialogueBox>>,
     mut buttons: Query<(&DialogueButton, &Interaction, &mut BackgroundColor)>,
     (style, last): (Res<PadStyle>, Res<LastInput>),
 ) {
-    if active.is_changed() || last.is_changed() {
+    // The node just reached hasn't got its answers yet: the box follows with the next frame.
+    if active.0.as_ref().is_some_and(|talk| !talk.applied) {
+        return;
+    }
+    let recast = recast.read().count() > 0;
+    if active.is_changed() || last.is_changed() || recast {
         for entity in &boxes {
             commands.entity(entity).despawn();
         }
         if let Some(talk) = &active.0
-            && let Some(node) = dialogues.get(&talk.dialogue).and_then(|d| d.nodes.get(&talk.node))
+            && let Some(dialogue) = dialogues.get(&talk.dialogue)
+            && let Some(node) = talk.node.as_ref().and_then(|name| dialogue.nodes.get(name))
         {
+            let speaker = node.speaker.as_ref().or(dialogue.speaker.as_ref());
+            let speaker = speakers.find(speaker, &talk.npc_name);
             let pad = (*last == LastInput::Pad).then_some(*style);
-            spawn_box(&mut commands, talk, node, pad);
+            spawn_box(&mut commands, talk, node, &speaker, pad);
         }
         return;
     }
@@ -563,14 +772,10 @@ fn dialogue_hint(is_menu: bool, pad: Option<PadStyle>) -> String {
     }
 }
 
-fn spawn_box(commands: &mut Commands, talk: &Talk, node: &DialogueNode, pad: Option<PadStyle>) {
-    let choices: Vec<String> = match &node.then {
-        Then::Menu(choices) => choices.iter().map(|(label, _)| label.clone()).collect(),
-        Then::Next(_) => vec!["Next".into()],
-        Then::End => vec!["Close".into()],
-    };
-    let is_menu = matches!(node.then, Then::Menu(_));
-    let hint = dialogue_hint(is_menu, pad);
+/// A portrait's size in the box (px); a picture of another shape keeps its proportions.
+const PORTRAIT: f32 = 112.0;
+
+fn spawn_box(commands: &mut Commands, talk: &Talk, node: &DialogueNode, speaker: &CastMember, pad: Option<PadStyle>) {
     commands
         .spawn((
             Name::new("Dialogue Box"),
@@ -590,8 +795,7 @@ fn spawn_box(commands: &mut Commands, talk: &Talk, node: &DialogueNode, pad: Opt
                 BlocksWorldPointer,
                 Node {
                     width: Val::Px(540.0),
-                    flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(8.0),
+                    column_gap: Val::Px(14.0),
                     padding: UiRect::all(Val::Px(14.0)),
                     border: UiRect::all(Val::Px(1.0)),
                     border_radius: BorderRadius::all(Val::Px(6.0)),
@@ -601,52 +805,276 @@ fn spawn_box(commands: &mut Commands, talk: &Talk, node: &DialogueNode, pad: Opt
                 BorderColor::all(Color::srgba(1.0, 1.0, 1.0, 0.2)),
             ))
             .with_children(|panel| {
-                panel.spawn((
-                    Text::new(format!("[{}]", talk.npc_name)),
-                    TextFont::from_font_size(16.0),
-                    TextColor(NAME_COLOR),
-                ));
-                panel.spawn((
-                    Text::new(node.say.join("\n")),
-                    TextFont::from_font_size(15.0),
-                    TextColor(Color::srgb(0.95, 0.95, 0.92)),
-                ));
+                if let Some(portrait) = &speaker.portrait {
+                    panel.spawn((
+                        ImageNode::new(portrait.clone()),
+                        Node {
+                            width: Val::Px(PORTRAIT),
+                            flex_shrink: 0.0,
+                            align_self: AlignSelf::FlexStart,
+                            ..default()
+                        },
+                    ));
+                }
                 panel
                     .spawn(Node {
-                        flex_direction: if is_menu {
-                            FlexDirection::Column
-                        } else {
-                            FlexDirection::Row
-                        },
-                        justify_content: JustifyContent::FlexEnd,
-                        row_gap: Val::Px(4.0),
-                        margin: UiRect::top(Val::Px(4.0)),
+                        flex_direction: FlexDirection::Column,
+                        flex_grow: 1.0,
+                        flex_basis: Val::Px(0.0),
+                        row_gap: Val::Px(8.0),
                         ..default()
                     })
-                    .with_children(|row| {
-                        for (i, label) in choices.iter().enumerate() {
-                            row.spawn((
-                                DialogueButton(i),
-                                Button,
-                                Node {
-                                    padding: UiRect::axes(Val::Px(12.0), Val::Px(5.0)),
-                                    border_radius: BorderRadius::all(Val::Px(4.0)),
-                                    ..default()
-                                },
-                                BackgroundColor(if i == talk.selected { BUTTON_SELECTED } else { BUTTON }),
-                            ))
-                            .with_child((
-                                Text::new(label.clone()),
-                                TextFont::from_font_size(14.0),
-                                TextColor(Color::WHITE),
-                            ));
-                        }
-                    });
-                panel.spawn((
-                    Text::new(hint),
-                    TextFont::from_font_size(11.0),
-                    TextColor(Color::srgba(1.0, 1.0, 1.0, 0.45)),
-                ));
+                    .with_children(|lines| spawn_lines(lines, talk, node, speaker, pad));
             });
         });
+}
+
+/// What's in the box beside the portrait: the name, the text, the answers and the keys.
+fn spawn_lines(
+    lines: &mut ChildSpawnerCommands,
+    talk: &Talk,
+    node: &DialogueNode,
+    speaker: &CastMember,
+    pad: Option<PadStyle>,
+) {
+    let is_menu = matches!(node.then, Then::Menu(_) | Then::Choices(_));
+    lines
+        .spawn(Node {
+            align_items: AlignItems::Baseline,
+            column_gap: Val::Px(10.0),
+            ..default()
+        })
+        .with_children(|row| {
+            row.spawn((
+                Text::new(format!("[{}]", speaker.name)),
+                TextFont::from_font_size(16.0),
+                TextColor(NAME_COLOR),
+            ));
+            if let Some(title) = &speaker.title {
+                row.spawn((
+                    Text::new(title),
+                    TextFont::from_font_size(12.0),
+                    TextColor(Color::srgba(1.0, 1.0, 1.0, 0.5)),
+                ));
+            }
+        });
+    lines.spawn((
+        Text::new(node.say.join("\n")),
+        TextFont::from_font_size(15.0),
+        TextColor(Color::srgb(0.95, 0.95, 0.92)),
+    ));
+    lines
+        .spawn(Node {
+            flex_direction: if is_menu {
+                FlexDirection::Column
+            } else {
+                FlexDirection::Row
+            },
+            justify_content: JustifyContent::FlexEnd,
+            row_gap: Val::Px(4.0),
+            margin: UiRect::top(Val::Px(4.0)),
+            ..default()
+        })
+        .with_children(|row| {
+            for (i, answer) in talk.answers.iter().enumerate() {
+                row.spawn((
+                    DialogueButton(i),
+                    Button,
+                    Node {
+                        padding: UiRect::axes(Val::Px(12.0), Val::Px(5.0)),
+                        border_radius: BorderRadius::all(Val::Px(4.0)),
+                        ..default()
+                    },
+                    BackgroundColor(if i == talk.selected { BUTTON_SELECTED } else { BUTTON }),
+                ))
+                .with_child((
+                    Text::new(&answer.label),
+                    TextFont::from_font_size(14.0),
+                    TextColor(Color::WHITE),
+                ));
+            }
+        });
+    lines.spawn((
+        Text::new(dialogue_hint(is_menu, pad)),
+        TextFont::from_font_size(11.0),
+        TextColor(Color::srgba(1.0, 1.0, 1.0, 0.45)),
+    ));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::story::{Journal, QuestState};
+
+    /// A dialogue file as the game holds it (without effects, which need the asset server).
+    fn read(text: &str) -> Dialogue {
+        let file: DialogueFile = ron::from_str(text).unwrap();
+        let node = |(name, node): (String, NodeFile)| {
+            let node = DialogueNode {
+                speaker: node.speaker,
+                say: node.say,
+                effects: Vec::new(),
+                then: node.then,
+            };
+            (name, node)
+        };
+        Dialogue {
+            speaker: file.speaker,
+            start: file.start,
+            starts: file.starts,
+            nodes: file.nodes.into_iter().map(node).collect(),
+        }
+    }
+
+    const STORY: &str = r#"(
+        speaker: Some("smith"),
+        start: "hello",
+        starts: [
+            (when: [QuestDone("blade")], node: "thanks"),
+            (when: [QuestAt("blade", "return"), HasItem("sword", 1)], node: "found"),
+            (when: [QuestActive("blade")], node: "waiting"),
+        ],
+        nodes: {
+            "hello": (say: ["Hello."], then: Choices([
+                (label: "I'll help.", to: "waiting", when: [Not(QuestStarted("blade"))]),
+                (label: "A mage?", to: "waiting", when: [Job("mage"), BaseLevel(10)]),
+                (label: "Goodbye.", to: "close"),
+            ])),
+            "waiting": (speaker: Some("player"), say: ["Soon."], then: Choices([
+                (label: "Here.", to: "found", when: [Flag("found")]),
+            ])),
+            "found": (say: ["You found it!"], effects: [Take("sword", 1), FinishQuest("blade")], then: Next("thanks")),
+            "thanks": (say: ["Thanks."], then: End),
+        },
+    )"#;
+
+    fn with(journal: &Journal, job: Job, swords: u32, check: impl FnOnce(&Facts)) {
+        check(&Facts {
+            journal,
+            carried: &|item| if item == "items/sword.item.ron" { swords } else { 0 },
+            job,
+            level: 12,
+        });
+    }
+
+    fn journal(quest: Option<QuestState>) -> Journal {
+        Journal {
+            quests: quest.map(|state| ("blade".to_string(), state)).into_iter().collect(),
+            ..default()
+        }
+    }
+
+    #[test]
+    fn a_conversation_opens_where_the_story_is() {
+        let dialogue = read(STORY);
+        let opening = |quest, swords| {
+            let mut node = String::new();
+            with(&journal(quest), Job::Novice, swords, |facts| {
+                node = dialogue.opening(facts).into()
+            });
+            node
+        };
+        assert_eq!(opening(None, 0), "hello");
+        assert_eq!(opening(Some(QuestState::at("hunt", 0)), 0), "waiting");
+        assert_eq!(opening(Some(QuestState::at("return", 0)), 1), "found");
+        assert_eq!(
+            opening(Some(QuestState::at("return", 0)), 0),
+            "waiting",
+            "every condition counts"
+        );
+        assert_eq!(
+            opening(Some(QuestState::finished()), 0),
+            "thanks",
+            "the first that holds wins"
+        );
+    }
+
+    #[test]
+    fn hidden_choices_leave_no_gaps() {
+        let dialogue = read(STORY);
+        let answers = |node: &str, quest, job| {
+            let mut answers = Vec::new();
+            with(&journal(quest), job, 0, |facts| {
+                answers = dialogue.answers(&dialogue.nodes[node], facts);
+            });
+            let to = |a: Answer| (a.label, a.to.unwrap_or("-".into()));
+            answers.into_iter().map(to).collect::<Vec<_>>()
+        };
+        let list = |pairs: &[(&str, &str)]| -> Vec<(String, String)> {
+            pairs.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect()
+        };
+        let help = ("I'll help.", "waiting");
+        assert_eq!(answers("hello", None, Job::Thief), list(&[help, ("Goodbye.", "-")]));
+        let busy = Some(QuestState::at("hunt", 0));
+        // What's shown is what's picked: the second button is Goodbye now.
+        assert_eq!(
+            answers("hello", busy, Job::Mage),
+            list(&[("A mage?", "waiting"), ("Goodbye.", "-")])
+        );
+        assert_eq!(
+            answers("waiting", None, Job::Mage),
+            list(&[("Close", "-")]),
+            "none left"
+        );
+        assert_eq!(answers("found", None, Job::Mage), list(&[("Next", "thanks")]));
+        assert_eq!(answers("thanks", None, Job::Mage), list(&[("Close", "-")]));
+    }
+
+    #[test]
+    fn files_from_before_the_story_mean_the_same() {
+        let dialogue = read(
+            r#"(start: "hello", nodes: {
+                "hello": (say: ["Hi."], effects: [Heal, Give("jellopy", 1)], then: Menu([("Shop", "shop"), ("Bye", "close")])),
+                "shop": (say: ["Closed."], then: Menu([("Leave", "close"), ("Back", "hello")])),
+            })"#,
+        );
+        assert!(dialogue.speaker.is_none() && dialogue.starts.is_empty());
+        with(&Journal::default(), Job::Novice, 0, |facts| {
+            assert_eq!(dialogue.opening(facts), "hello");
+            let to = |node: &str| -> Vec<_> {
+                let answers = dialogue.answers(&dialogue.nodes[node], facts);
+                answers.into_iter().map(|answer| answer.to).collect()
+            };
+            assert_eq!(to("hello"), [Some("shop".to_string()), None]);
+            assert_eq!(to("shop"), [None, Some("hello".to_string())]);
+        });
+        // A node named "close" is a node like any other.
+        let named = read(
+            r#"(start: "a", nodes: {
+            "a": (say: [], then: Menu([("Bye", "close")])), "close": (say: ["Bye."], then: End)})"#,
+        );
+        with(&Journal::default(), Job::Novice, 0, |facts| {
+            assert_eq!(named.answers(&named.nodes["a"], facts)[0].to.as_deref(), Some("close"));
+        });
+    }
+
+    #[test]
+    fn mistakes_in_the_story_are_reported() {
+        let text = r#"(
+            speaker: Some("nobody"), start: "a",
+            starts: [(when: [QuestDone("no_quest")], node: "gone"), (when: [Not(Job("king"))], node: "a")],
+            nodes: {"a": (
+                speaker: Some("ghost"), say: ["A"],
+                effects: [StartQuest("no_quest"), QuestStep("no_quest", "b"), Take("moon_hat", 1), SetFlag("")],
+                then: Choices([(label: "Go", to: "nowhere", when: [HasItem("moon_hat", 1)])]),
+            ), "b": (speaker: Some("player"), say: ["B"], then: Choices([]))},
+        )"#;
+        let problems = validate(Path::new("a.dialogue.ron"), text, Path::new("assets")).join("\n");
+        for expected in [
+            "speaker \"nobody\" not found",
+            "start node \"gone\" does not exist",
+            "start at \"gone\": quest \"no_quest\" not found",
+            "start at \"a\": unknown class \"king\"",
+            "node \"a\": speaker \"ghost\" not found",
+            "node \"a\": quest \"no_quest\" not found",
+            "node \"a\": item \"moon_hat\" not found",
+            "node \"a\": a flag without a name",
+            "choice \"Go\" leads to missing node \"nowhere\"",
+            "choice \"Go\": item \"moon_hat\" not found",
+            "node \"b\": no choices",
+        ] {
+            assert!(problems.contains(expected), "missing {expected:?} in:\n{problems}");
+        }
+        assert!(!problems.contains("player"), "{problems}");
+    }
 }

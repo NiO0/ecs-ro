@@ -12,7 +12,7 @@ mod item;
 mod ui;
 
 pub use inventory::{Inventory, ItemStack};
-pub use item::{ItemDef, Look, WeaponDef, item_path, validate as validate_item};
+pub use item::{ItemDef, Look, LookFile, WeaponDef, item_path, validate as validate_item};
 
 use bevy::{
     camera::visibility::NoFrustumCulling, ecs::system::SystemParam, light::NotShadowCaster,
@@ -36,7 +36,8 @@ use crate::orders::{PlayerOrder, cancel_order, give_order};
 use crate::player::{Player, player_move_intent};
 use crate::rng::GameRng;
 use crate::sprite3d::{
-    BlobShadowAssets, SpriteAnimation, SpriteQuad, billboard_axes, blob_shadow, quad_mesh, sprite_material,
+    BlobShadowAssets, SPRITE_SCALE, SpriteAnimation, SpriteQuad, billboard_axes, blob_shadow, quad_mesh,
+    sprite_material,
 };
 use crate::targeting::{Hovered, TargetingSystems, point_in_quad};
 use crate::world_curve::WorldCurve;
@@ -108,7 +109,7 @@ const POP_HEIGHT: f32 = 1.1;
 const PICKUP_REACH: f32 = 1.5;
 const LOOT_SEARCH: f32 = 8.0;
 /// Ground icons use the same pixel scale as the character sprites.
-const ICON_PIXELS_PER_UNIT: f32 = 32.0;
+const ICON_PIXELS_PER_UNIT: f32 = 32.0 / SPRITE_SCALE;
 /// How many kills the F8 drop test simulates.
 const SIMULATED_KILLS: u32 = 1000;
 

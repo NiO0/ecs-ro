@@ -41,7 +41,8 @@ pub struct WeaponDef {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Look {
     pub body: Handle<SpriteSheet>,
-    pub head: Handle<SpriteSheet>,
+    /// None for a body drawn in one piece, with a head of its own.
+    pub head: Option<Handle<SpriteSheet>>,
 }
 
 impl WeaponDef {
@@ -84,12 +85,37 @@ struct WeaponFile {
     look: Option<LookFile>,
 }
 
+/// A [`Look`] in a file.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct LookFile {
+pub struct LookFile {
     /// Asset paths of the body and head `.sprite.ron`s.
-    body: String,
-    head: String,
+    pub body: String,
+    #[serde(default)]
+    pub head: Option<String>,
+}
+
+impl LookFile {
+    /// Files with looks are read with this: before heads became optional they were written
+    /// `head: "..."`, which still means `head: Some("...")`.
+    pub fn ron() -> ron::Options {
+        ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME)
+    }
+
+    pub fn load(self, sheet: &mut impl FnMut(String) -> Handle<SpriteSheet>) -> Look {
+        Look {
+            body: sheet(self.body),
+            head: self.head.map(sheet),
+        }
+    }
+
+    pub fn sheets(&self) -> impl Iterator<Item = &String> {
+        std::iter::once(&self.body).chain(&self.head)
+    }
+}
+
+fn parse(text: &[u8]) -> Result<ItemDefFile, ron::error::SpannedError> {
+    LookFile::ron().from_bytes(text)
 }
 
 #[derive(Default, TypePath)]
@@ -108,7 +134,7 @@ impl AssetLoader for ItemDefLoader {
     ) -> Result<ItemDef, BevyError> {
         let mut bytes = Vec::new();
         reader.read_to_end(&mut bytes).await?;
-        let file: ItemDefFile = ron::de::from_bytes(&bytes)?;
+        let file = parse(&bytes)?;
         Ok(ItemDef {
             icon: load_context.load(file.icon),
             name: file.name,
@@ -119,10 +145,7 @@ impl AssetLoader for ItemDefLoader {
                 atk: w.atk,
                 sprite: load_context.load(w.sprite),
                 row: w.row,
-                look: w.look.map(|l| Look {
-                    body: load_context.load(l.body),
-                    head: load_context.load(l.head),
-                }),
+                look: w.look.map(|l| l.load(&mut |sheet| load_context.load(sheet))),
             }),
         })
     }
@@ -134,7 +157,7 @@ impl AssetLoader for ItemDefLoader {
 
 /// Checks a `.item.ron`, its icon and its weapon sprite (see `crate::validate`).
 pub fn validate(_path: &Path, text: &str, assets: &Path) -> Vec<String> {
-    let file = match ron::from_str::<ItemDefFile>(text) {
+    let file = match parse(text.as_bytes()) {
         Ok(file) => file,
         Err(e) => return vec![format!("does not parse: {e}")],
     };
@@ -149,11 +172,33 @@ pub fn validate(_path: &Path, text: &str, assets: &Path) -> Vec<String> {
         if weapon.kind == WeaponKind::Unarmed {
             problems.push("a weapon can't be of kind Unarmed".into());
         }
-        for sheet in weapon.look.iter().flat_map(|l| [&l.body, &l.head]) {
+        for sheet in weapon.look.iter().flat_map(LookFile::sheets) {
             if !assets.join(sheet).is_file() {
                 problems.push(format!("look sprite {sheet:?} not found"));
             }
         }
     }
     problems
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_weapons_look_may_have_a_head_or_not() {
+        let head = |look: &str| {
+            let text = format!(
+                r#"(name: "Bow", icon: "b.png", weight: 5, weapon: Some((
+                    kind: Bow, atk: 15, sprite: "bows.sprite.ron", look: Some((body: "a.sprite.ron"{look})))))"#
+            );
+            let file = parse(text.as_bytes()).unwrap();
+            file.weapon.unwrap().look.unwrap().head
+        };
+        let sheet = Some("h.sprite.ron".to_string());
+        assert_eq!(head(r#", head: "h.sprite.ron""#), sheet, "as files before had it");
+        assert_eq!(head(r#", head: Some("h.sprite.ron")"#), sheet);
+        assert_eq!(head(", head: None"), None);
+        assert_eq!(head(""), None);
+    }
 }

@@ -78,6 +78,8 @@ ecs RO/
 │  └─ ui/fonts/
 ├─ tools/
 │  └─ gen_placeholders.rs        # generates debug sprite sheets so we can work without art
+├─ studio.cmd                    # starts Studio, the tools for making content (§6.3)
+├─ art/                          # what content is made from: levels/*.blend, maps/, pieces/, characters/, story/
 └─ src/
    ├─ main.rs                    # App setup, plugin registration
    ├─ core/       # AppState (Loading/InGame), config, system-set ordering
@@ -466,6 +468,17 @@ The game keeps the player's character and settings in text files (RON), in `%APP
 - **Test runs:** `--screenshot` and the character flags (`--job`, `--stats`, ...) neither read nor write saves unless a `--save-dir` is given, so they always start the same and never touch the player's character.
 - **Class trial:** the Job Master's trial now lasts like everything else, so his text warns that it replaces the class you have.
 
+### 5.16 Story: cast, quests and conditions
+`src/story/` reads who is in the story (`assets/story/<id>.cast.ron`) and its quests (`<id>.quest.ron`). Dialogues can ask for conditions (`when`) and change the story with effects. The formats and their exact rules are in `tools/studio/DESIGN.md` §5.
+
+- **Journal:** the player's flags and quest steps, saved with the character. The quest log is on **J**; notices tell of a new step.
+- **Quests move on by themselves** for defeating, gathering and reaching; talking moves them on from a dialogue. They can't be repeated.
+- **Co-op:** everyone has a journal of their own. A kill counts for whoever hurt the monster.
+- **To look at a conversation:** `--talk Guide`, `--quest "<id>:<step>"`, `--flags "a,b"`. Such runs are never saved.
+
+### 5.17 What each class wears
+`assets/looks.ron` names a body sheet and a head sheet for every class (`src/looks.rs`), so a new body needs no code. `head: None` is for bodies drawn with their own head. A weapon's own look (the bow's archer) still wins.
+
 ---
 
 ## 6. Content pipeline
@@ -535,6 +548,8 @@ A level is a folder `assets/levels/<name>/` with a `<name>.level.ron` and, usual
 `--validate` checks that each interior's area is inside the grid, and that every `cutaway` prefix names something in the glb.
 Saving the `.level.ron`, its walkmap or its `.glb` rebuilds the level in place (`cargo dev`); a change that lands mid-rebuild (the add-on writes the `.glb`, then the `.level.ron`) gets a rebuild of its own, and the curved-world material and mesh copies are made again for reloaded assets. The sun, ambient light, fog and post-processing come from the F3 look settings.
 
+**Where the game looks for `assets/`** (`asset_folder.rs`): in `BEVY_ASSET_ROOT` if it's set, in the project when Cargo starts it, else beside the program or in the nearest folder above it. So `target/release/ecs_ro.exe` can be started by itself. To run the game away from the project, put `assets/` next to the `.exe`; without it only the interface shows.
+
 **Checking content.** `cargo dev -- --validate` checks every sprite, monster, item and level file under `assets/`: it must parse, and every file it refers to must exist. Examples: a missing image or frame, a `hit_frame` past the end, an unknown drop item, a spawner outside the grid, a walkmap of the wrong size, a warp to a missing level. `cargo test` runs the same check.
 
 **The three levels are built by scripts in Blender** (`tools/levels`):
@@ -556,7 +571,9 @@ blender --background --factory-startup --python tools/levels/build.py -- [test_f
 | object `col_*` | blocks the cells under it; hidden |
 | material `sway_*` | waves in the wind; casts no shadow |
 | material `*_cut` | has see-through parts and is seen from both sides (leaf cards, banners) |
-| material `water*` | ripples; `waterfall*` runs down. Their textures are 128 px tall |
+| material `leaf_*`, `pine*` | lit as one soft mass: no shadow from its own crown, only from things 5 units or more towards the sun. Its volume comes from the mesh: normals rounded over each clump and the whole crown, and shade colours darker below and between clumps (`kit.crown`) |
+| material `water*` | the surface of water, drawn by `water.rs` whatever its texture: see-through over its bed, so model the bed under it (it looks deep from about 1.5 units). The second UV map says how the current runs (x, z in units per second), and vertex colours without red say where it foams. Without them it is a calm pool |
+| material `waterfall*` | falling water; runs down. The texture is 128 px tall |
 | material `grass_tall` in its name | tall grass to hide in |
 
 An object made of several materials fades as one when it hides the player.
@@ -625,6 +642,16 @@ An object made of several materials fades as one when it hides the player.
 *Later:* import Aseprite files directly using tags such as `walk_S`. Add **layered characters** like RO's body + head + headgear + weapon as stacked billboards that share one animator.
 
 > **About assets:** RO's original sprites, maps and data belong to Gravity. They're fine for private experiments, but anything you distribute needs original or licensed art. The plan works fully with generated placeholders and your own or CC0 art (Kenney, OpenGameArt).
+
+### 6.3 Studio: maps, story and characters without code
+`studio.cmd` opens three tools in the browser: the **Map Builder**, the **Story** editor and the **Character Creator**. It needs Node 20 and nothing else, and listens on this computer only. How to use it: `tools/studio/README.md`; how it's built: `tools/studio/DESIGN.md`.
+
+- **Two ways to a level.** A map made in the Map Builder is kept in `art/maps/<id>.map.json` and built into `assets/levels/<id>/` whenever it's saved. The levels made in Blender (§6.1) stay as they are: Studio can change who and what stands in them, not their ground, and never builds over them.
+- **Its pieces** are the same models the Blender levels use, exported from `tools/levels/kit.py` by `tools/levels/export_kit.py`. After a change in `kit.py`, run that script again.
+- **Own pieces:** every Blender file in `art/pieces/` becomes a piece by itself. A map can also be opened in Blender, as a copy.
+- **Raised paths, ramps, built edges and waterfalls** lie over the map's ground and never change it (`tools/studio/lib/map/RAISED.md`). The Blender levels' `ground.py` has the new ramps too, but those levels show them only after they are built again.
+- **One size for people:** `SPRITE_SCALE` stands in `src/sprite3d/mod.rs`, `tools/studio/lib/sprite.js` and `tools/blender/ro_level_tools/catalog.py`. Change all three; `scale.test.mjs` compares them.
+- **Tests:** `node --test "tools/studio/tests/**/*.test.mjs"`.
 
 ---
 
@@ -793,12 +820,18 @@ Each milestone ends in a runnable build and has a clear "done when" check.
     - Stepping on the warp took both players to the Meadow.
     - Both run at 60 FPS.
   - **Network systems run in `PreUpdate`,** so whatever they spawn or despawn is settled before the game's systems run.
-  - **Two copies by hand:** run `cargo dev -- --host` in one terminal and `cargo dev -- --join 127.0.0.1 --name Two` in another. Running `target/debug/ecs_ro.exe` directly needs `BEVY_ASSET_ROOT` set to the project folder.
+  - **Two copies by hand:** run `cargo dev -- --host` in one terminal and `cargo dev -- --join 127.0.0.1 --name Two` in another.
   - **Windows Firewall** asks to allow the game the first time it hosts; allow it on private networks.
 - **Visual polish (2026-10-07):**
   - **Anti-aliasing:** F3 → Quality offers Off / FXAA / SMAA / MSAA 2× / MSAA 4×, plus **MSAA 2× / 4× + SGSSAA** for high-end machines; the default is SMAA High. At 1600×900 on the integrated GPU SMAA costs +1.2 ms (FXAA +1.3, MSAA 2× +3.5, MSAA 4× +6.6). It smooths geometry edges as well as MSAA 4× and leaves pixel-art sprites sharp; FXAA softens them slightly.
   - **SGSSAA (sparse-grid supersampling):** world materials have their own fragment shader (`assets/shaders/world_curve_fragment.wgsl`, Bevy's PBR forward shader). A `SAMPLE_SHADING` variant reads `sample_index`, which makes the GPU shade every MSAA sample. That smooths alpha-cut sprite outlines and texture detail too, not just geometry edges. It costs about as much as rendering the scene 2 or 4 times: at a close zoom on the integrated GPU, 27 ms (2×) and 36 ms (4×), against 16 ms with SMAA.
   - **Less edge distortion:** the lens is now 12° (was 22°). Zoom is the visible world height around the player, so a narrower lens moves the camera back and keeps the framing; walls near the screen edges lean much less. Fog is measured beyond the player, so a distant camera doesn't fog the scene. A fully undistorted orthographic camera was ruled out because Bevy's depth of field (the tilt-shift look) needs perspective.
+  - **Water** (`water.rs`, `assets/shaders/water.wgsl`):
+    - It is drawn after everything solid and looks the finished picture up: through the surface at the bed, and off the surface at what stands behind it, for the reflections. Solid materials leave their distance in the picture's alpha channel for this, so it needs no depth prepass and no second camera.
+    - Everything is worked out per texel (1/32 unit) and 12 times a second: depth in dithered steps, a web of light on the bed, foam at the shore and round posts and rocks, strands carried by the current, ripples and rings where it is calm, sparkles in the sun.
+    - Only what is on screen can be mirrored; the rest mirrors the sky. F3 → Quality → Water reflections turns the mirroring off.
+    - Cost, with the Training Area's river filling the view at 2000 × 1125 on a Radeon RX 6700 XT: 0.7 ms of GPU time, 0.4 ms without reflections, plus one copy of the picture (not measured on an integrated GPU).
+    - The levels' scripts give it its current and foam: `lake(..., flow=, churn=)` with `current`, `splash` and `flows` from `ground.py`; `kit.waterfall` models the falls.
   - **Curved world** (`world_curve.rs`, `assets/shaders/world_curve.wgsl`):
     - **Look:** the ground bends down along the view, away from the point the camera looks at, by `strength · d²` (`world_curve` in F3 → Camera; default 0.006, 0 = flat).
     - **How it's drawn:** only the drawn position bends. Lighting, shadows, collision and the simulation stay flat, so shadows line up. Every world `StandardMaterial` is swapped for a curved twin; animated overlays (target and hover rings, aim arrow, click marker) opt out with `Flat`.
@@ -875,6 +908,8 @@ Each milestone ends in a runnable build and has a clear "done when" check.
 - **M2:** RO body and head sheets, layered billboards, 5/2-view mirroring, idle/walk animation, blob shadows, and the H key cycling 19 hairstyles.
 - **M3:** leafwing actions, 8-way snapping, camera-relative movement, fixed-step simulation with interpolation, walk grid with wall sliding, and the F2 overlay.
 - **Scale decision:** a character is ~3 cells tall, matching RO, so RO's cell-based ranges and speeds carry over unchanged. Props are sized to match.
+  - **Changed 2026-12-24, a first step:** the world was too small for the characters, so people, monsters and dropped items are drawn at 60% (`SPRITE_SCALE` in `src/sprite3d/mod.rs`): a person is about 2 cells tall. Cells, ranges, speeds, collision and the levels are as before. The sprites now have about 53 px per unit, the ground's textures still 32.
+  - **Changed 2026-12-25:** 75% instead of 60%: a person is about 2.5 cells tall, and the sprites have about 43 px per unit. What stands in the inns was made for people of 3.3 cells and is 75% of that now too.
 - **Still open:**
   - Head keys for the remaining animations (sit, stance, cast poses) via the F9 editor.
   - Auto-loot also catches drops from F5 debug kills anywhere on the map (only the player kills monsters otherwise).

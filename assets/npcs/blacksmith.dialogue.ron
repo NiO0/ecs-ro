@@ -1,6 +1,15 @@
 // The Blacksmith hands out one of each weapon type, for trying them out.
+// The quest story/cold_forge.quest.ron starts and ends here: what the Blacksmith says first
+// (`starts`) and some of the choices (`when`) depend on how far it is.
 (
+    speaker: Some("blacksmith"),
     start: "hello",
+    starts: [
+        (when: [QuestDone("cold_forge")], node: "roaring"),
+        (when: [QuestAt("cold_forge", "return")], node: "back"),
+        (when: [QuestAt("cold_forge", "gather")], node: "quieter"),
+        (when: [QuestActive("cold_forge")], node: "wheezing"),
+    ],
     nodes: {
         "hello": (
             say: [
@@ -8,12 +17,13 @@
                 "Daggers are quick, but weak against big monsters. Swords hit medium-sized ones hardest.",
                 "A rod is even against every size. A bow shoots from afar and grows with DEX.",
             ],
-            then: Menu([
-                ("A sword, please.", "sword"),
-                ("A rod, please.", "rod"),
-                ("A bow, please.", "bow"),
-                ("A spare knife, please.", "knife"),
-                ("Just looking.", "close"),
+            then: Choices([
+                (label: "A sword, please.", to: "sword"),
+                (label: "A rod, please.", to: "rod"),
+                (label: "A bow, please.", to: "bow"),
+                (label: "A spare knife, please.", to: "knife"),
+                (label: "Your fire looks weak.", to: "trouble", when: [Not(QuestStarted("cold_forge"))]),
+                (label: "Just looking.", to: "close"),
             ]),
         ),
         "sword": (
@@ -34,6 +44,62 @@
         "knife": (
             say: ["A knife: small, light and quick."],
             effects: [Give("knife", 1)],
+            then: Next("hello"),
+        ),
+
+        // The Cold Forge
+        "trouble": (
+            say: [
+                "You noticed? A Drops crept into my bellows last night, and now they only wheeze.",
+                "If somebody taught those slimes a lesson, and brought me jellopy to patch the leather...",
+            ],
+            then: Choices([
+                (label: "Leave it to me.", to: "accept"),
+                (label: "Maybe later.", to: "close"),
+            ]),
+        ),
+        "accept": (
+            say: [
+                "Ha! Good. They're in the slime meadow, to the north-east. Three fewer should do it.",
+                "And keep the jellopy they leave behind: I need two pieces.",
+            ],
+            effects: [StartQuest("cold_forge")],
+            then: Next("promise"),
+        ),
+        "promise": (
+            speaker: Some("player"),
+            say: ["Three slimes, two pieces of jellopy. Keep the fire going!"],
+            then: End,
+        ),
+        "wheezing": (
+            say: ["Still wheezing... The Drops are in the slime meadow, north-east of here."],
+            then: Next("hello"),
+        ),
+        "quieter": (
+            say: ["It's quieter in the meadow already! Now I only need two pieces of jellopy."],
+            then: Next("hello"),
+        ),
+        "back": (
+            say: ["You're back, and you smell of slime. Did you bring the jellopy?"],
+            then: Choices([
+                (label: "Here you are.", to: "patched", when: [HasItem("jellopy", 2)]),
+                (label: "Not yet.", to: "hello"),
+            ]),
+        ),
+        "patched": (
+            say: ["Let's see... a little heat, a good push... there! Listen to that roar!"],
+            effects: [Take("jellopy", 2), FinishQuest("cold_forge")],
+            then: Choices([
+                (label: "The Healer told me how to beat them.", to: "kettle", when: [Flag("healer_tip")]),
+                (label: "Goodbye.", to: "close"),
+            ]),
+        ),
+        "kettle": (
+            say: ["Did she? Then I owe her a new kettle. Don't tell her: it's a surprise."],
+            then: End,
+        ),
+        "roaring": (
+            say: ["Hear that? The fire hasn't burned this hot in years, thanks to you."],
             then: Next("hello"),
         ),
     },

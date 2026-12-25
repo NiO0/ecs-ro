@@ -3,6 +3,8 @@
 
 use bevy::{light::NotShadowCaster, prelude::*};
 
+use crate::sprite3d::SPRITE_SCALE;
+
 pub struct ArrowsPlugin;
 
 impl Plugin for ArrowsPlugin {
@@ -14,8 +16,8 @@ impl Plugin for ArrowsPlugin {
 /// Cells per second.
 pub const ARROW_SPEED: f32 = 16.0;
 /// Heights (cells) the arrow leaves from and aims at.
-const BOW_HEIGHT: f32 = 1.4;
-const TARGET_HEIGHT: f32 = 0.7;
+const BOW_HEIGHT: f32 = 1.4 * SPRITE_SCALE;
+const TARGET_HEIGHT: f32 = 0.7 * SPRITE_SCALE;
 /// How high the flight arcs at its middle.
 const ARC: f32 = 0.35;
 
@@ -27,7 +29,9 @@ pub struct ArrowAssets {
 
 impl FromWorld for ArrowAssets {
     fn from_world(world: &mut World) -> Self {
-        let mesh = world.resource_mut::<Assets<Mesh>>().add(Cuboid::new(0.035, 0.035, 0.6));
+        let mesh = world
+            .resource_mut::<Assets<Mesh>>()
+            .add(Cuboid::new(0.03, 0.03, 0.6 * SPRITE_SCALE));
         let material = world.resource_mut::<Assets<StandardMaterial>>().add(StandardMaterial {
             base_color: Color::srgb(0.55, 0.38, 0.22),
             perceptual_roughness: 0.9,

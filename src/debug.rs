@@ -14,6 +14,8 @@
 //! `--look "(anti_aliasing: Off, bloom: 0.3)"` overrides any LookSettings fields at startup;
 //! `--fps 45` and `--vsync on|off|auto` set the frame pacing (pacing.rs), `--no-vsync` uncaps it.
 //! `--weapon sword` starts with that item (`assets/items/<id>.item.ron`) in the bag and in hand.
+//! `--flags`, `--quest` and `--talk` set up a moment of the story, with or without a capture (see
+//! `story`).
 
 use std::f32::consts::{FRAC_1_SQRT_2, FRAC_PI_2};
 use std::path::PathBuf;
@@ -40,6 +42,7 @@ use crate::level::{
     walk_grid::{CORNERS, MonsterGrid, WalkGrid},
 };
 use crate::look::{AntiAliasing, LookSettings, Tonemapper, Vsync};
+use crate::looks::Hairstyle;
 use crate::loot::{GroundItem, Inventory, ItemStack, item_path};
 use crate::mobs::ai::{AiPaused, Brain, BrainState};
 use crate::mobs::{Aggro, Dying, Mob, MobDef, Spawner, kill, random_walkable_cell, spawn_mob};
@@ -49,7 +52,7 @@ use crate::orders::PlayerOrder;
 use crate::pacing::{FrameStats, LIMITS, Pacing};
 use crate::player::Player;
 use crate::rng::GameRng;
-use crate::sprite3d::{BlobShadowAssets, LayerRole, SpriteAnimation, SpriteLayer, SpriteSheet};
+use crate::sprite3d::{BlobShadowAssets, LayerRole, SPRITE_SCALE, SpriteAnimation, SpriteLayer, SpriteSheet};
 use crate::targeting::{CONE_HALF_ANGLE, CONE_RANGE, Targeting, TargetingSystems, cone_candidates};
 use crate::world_curve::WorldCurve;
 use leafwing_input_manager::prelude::ActionState;
@@ -127,7 +130,7 @@ pub struct DebugUi {
 #[derive(Component)]
 struct HelpText;
 
-const KEYBOARD_HELP: &str = "WASD / click ground: move | click monster: attack | click NPC / item, F: talk / loot | I bag (double-click a weapon: equip) | C status | K skills | N monster notes | 1-9 skills | Insert/X sit | L auto-loot | P co-op | Esc clear target | Q/E, right-drag: camera | wheel zoom | H hair";
+const KEYBOARD_HELP: &str = "WASD / click ground: move | click monster: attack | click NPC / item, F: talk / loot | I bag (double-click a weapon: equip) | C status | K skills | J quests | N monster notes | 1-9 skills | Insert/X sit | L auto-loot | P co-op | Esc clear target | Q/E, right-drag: camera | wheel zoom | H hair";
 const DEBUG_HELP: &str = "F1 inspector | F2 grid/AI | F3 look | F4 spawn mob | F5 kill mobs | F6 post FX | F7 freeze AI | F8 drop test | F9/F10 head/weapon editor | F11 next level | F12 screenshot";
 
 /// The pad's controls, named for the pad in hand (see `input::Action::default_input_map`).
@@ -136,7 +139,7 @@ fn pad_help(style: PadStyle) -> String {
     let [l1, r1, l2, r2] = style.shoulders();
     let [create, options] = style.middle();
     format!(
-        "Pad: left stick move | right stick aim (45 deg cone) | {l1}/{r1} cycle | {bottom} attack | {left} talk / loot | {top} bag | {right} clear | D-pad camera & zoom | hold {l2} + D-pad / face buttons: skills 1-8 | {r2}+{top}: skill 9 | {options} skills | {r2}+{options} notes | {create} status | L3 sit | R3 auto-loot"
+        "Pad: left stick move | right stick aim (45 deg cone) | {l1}/{r1} cycle | {bottom} attack | {left} talk / loot | {top} bag | {right} clear | D-pad camera & zoom | hold {l2} + D-pad / face buttons: skills 1-8 | {r2}+{top}: skill 9 | {options} skills | {r2}+{options} notes | {create} status | {r2}+{create} quests | L3 sit | R3 auto-loot"
     )
 }
 
@@ -175,15 +178,20 @@ fn debug_hotkeys(
     keys: Res<ButtonInput<KeyCode>>,
     mut ui: ResMut<DebugUi>,
     mut look: ResMut<LookSettings>,
-    mut layers: Query<&mut SpriteLayer>,
+    player: Single<(&mut Hairstyle, &Children), With<Player>>,
+    layers: Query<&SpriteLayer>,
     sheets: Res<Assets<SpriteSheet>>,
 ) {
     if keys.just_pressed(KeyCode::KeyH) {
-        for mut layer in &mut layers {
-            if let (LayerRole::Head, Some(sheet)) = (layer.role, sheets.get(&layer.sheet)) {
-                layer.row_offset = (layer.row_offset + 1) % sheet.row_count().max(1);
-                info!("Hairstyle {}", layer.row_offset);
+        let (mut hair, children) = player.into_inner();
+        let head = |child| layers.get(child).ok().filter(|l| l.role == LayerRole::Head);
+        match children.iter().find_map(head).and_then(|l| sheets.get(&l.sheet)) {
+            Some(sheet) => {
+                let styles = sheet.row_count().max(1);
+                hair.0 = (hair.0 % styles + 1) % styles;
+                info!("Hairstyle {}", hair.0);
             }
+            None => info!("This look has a head of its own: no hairstyles"),
         }
     }
     if keys.just_pressed(KeyCode::F1) {
@@ -422,7 +430,7 @@ fn look_panel(
     let mut juice = *combat_feel;
     // Edit a copy so change detection (and re-applying the look) only fires on real edits.
     let mut edited = look.clone();
-    let mut distance = rig.target_distance;
+    let mut view_height = rig.view_height;
     let fps = diagnostics
         .get(&FrameTimeDiagnosticsPlugin::FPS)
         .and_then(|d| d.smoothed())
@@ -445,7 +453,9 @@ fn look_panel(
                         .fixed_decimals(4)
                         .text("World curve"),
                 );
-                ui.add(egui::Slider::new(&mut distance, VIEW_HEIGHT_MIN..=VIEW_HEIGHT_MAX).text("Zoom (view height)"));
+                ui.add(
+                    egui::Slider::new(&mut view_height, VIEW_HEIGHT_MIN..=VIEW_HEIGHT_MAX).text("Zoom (view height)"),
+                );
             });
 
             egui::CollapsingHeader::new("Post-processing")
@@ -519,6 +529,7 @@ fn look_panel(
                 ui.add(egui::Slider::new(&mut edited.shadow_cascades, 1..=4).text("Shadow cascades"));
                 ui.checkbox(&mut edited.soft_shadows, "Soft shadow edges");
                 ui.checkbox(&mut edited.depth_prepass, "Depth prepass (less overdraw)");
+                ui.checkbox(&mut edited.water_reflections, "Water reflections");
             });
 
             egui::CollapsingHeader::new("Audio").show(ui, |ui| {
@@ -557,7 +568,7 @@ fn look_panel(
                 }
                 if ui.button("Reset").clicked() {
                     edited = LookSettings::default();
-                    distance = edited.view_height;
+                    view_height = edited.view_height;
                 }
             });
         });
@@ -566,8 +577,8 @@ fn look_panel(
     audio.set_if_neq(volumes);
     controller.set_if_neq(feel);
     combat_feel.set_if_neq(juice);
-    if distance != rig.view_height {
-        rig.view_height = distance;
+    if view_height != rig.view_height {
+        rig.view_height = view_height;
     }
     Ok(())
 }
@@ -827,6 +838,7 @@ fn parse_presses(script: &str) -> Vec<(KeyCode, u32)> {
                 "E" => KeyCode::KeyE,
                 "F" => KeyCode::KeyF,
                 "I" => KeyCode::KeyI,
+                "J" => KeyCode::KeyJ,
                 "L" => KeyCode::KeyL,
                 "C" => KeyCode::KeyC,
                 "K" => KeyCode::KeyK,
@@ -889,9 +901,8 @@ fn apply_capture_options(
     mut rig: Single<&mut CameraRig>,
     mut look: ResMut<LookSettings>,
     mut ui: ResMut<DebugUi>,
-    mut layers: Query<&mut SpriteLayer>,
     mut input_override: ResMut<InputOverride>,
-    mut player_health: Query<&mut Health, With<Player>>,
+    mut player: Query<(&mut Health, &mut Hairstyle), With<Player>>,
     (asset_server, mut gear): (Res<AssetServer>, Query<(&mut Inventory, &mut Equipment), With<Player>>),
 ) {
     input_override.scripted_mouse = true;
@@ -906,15 +917,13 @@ fn apply_capture_options(
         }
     }
     if let Some(hp) = capture.hp {
-        for mut health in &mut player_health {
+        for (mut health, _) in &mut player {
             health.current = hp.clamp(1, health.max);
         }
     }
     if let Some(hair) = capture.hair {
-        for mut layer in &mut layers {
-            if layer.role == LayerRole::Head {
-                layer.row_offset = hair;
-            }
+        for (_, mut style) in &mut player {
+            style.0 = hair;
         }
     }
     ui.look_panel = capture.look_panel;
@@ -1005,8 +1014,9 @@ fn scripted_input(
                 let nearest = mobs
                     .iter()
                     .min_by(|a, b| a.translation.distance(here).total_cmp(&b.translation.distance(here)));
-                input_override.cursor =
-                    nearest.and_then(|m| curve.to_viewport(camera, camera_transform, m.translation + Vec3::Y * 0.4));
+                input_override.cursor = nearest.and_then(|m| {
+                    curve.to_viewport(camera, camera_transform, m.translation + Vec3::Y * 0.4 * SPRITE_SCALE)
+                });
                 mouse.press(MouseButton::Left);
             }
             PadStep::Click { frame: at } if at + 1 == frame => mouse.release(MouseButton::Left),
@@ -1020,8 +1030,13 @@ fn scripted_input(
                         .distance(here)
                         .total_cmp(&b.translation.xz().distance(here))
                 });
-                input_override.cursor = nearest
-                    .and_then(|item| curve.to_viewport(camera, camera_transform, item.translation + Vec3::Y * 0.3));
+                input_override.cursor = nearest.and_then(|item| {
+                    curve.to_viewport(
+                        camera,
+                        camera_transform,
+                        item.translation + Vec3::Y * 0.3 * SPRITE_SCALE,
+                    )
+                });
             }
             PadStep::ClickNpc { frame: at } if (at..at + 10).contains(&frame) => {
                 let here = player.iter().next().map_or(Vec2::ZERO, |p| p.current);
@@ -1032,8 +1047,9 @@ fn scripted_input(
                         .distance(here)
                         .total_cmp(&b.translation.xz().distance(here))
                 });
-                input_override.cursor = nearest
-                    .and_then(|npc| curve.to_viewport(camera, camera_transform, npc.translation + Vec3::Y * 1.5));
+                input_override.cursor = nearest.and_then(|npc| {
+                    curve.to_viewport(camera, camera_transform, npc.translation + Vec3::Y * 1.5 * SPRITE_SCALE)
+                });
             }
             PadStep::ClickItem { frame: at } | PadStep::ClickNpc { frame: at } if at + 10 == frame => {
                 mouse.press(MouseButton::Left)

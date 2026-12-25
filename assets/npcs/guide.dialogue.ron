@@ -4,6 +4,7 @@
 //   Next("node")            a Next button
 //   Menu([("label", "node"), ...])   choices; a choice leading to "close" ends the talk
 //   End                     a Close button
+// Choices with conditions, other starts and quests: see blacksmith.dialogue.ron.
 (
     start: "hello",
     nodes: {

@@ -12,23 +12,24 @@ use bevy::{asset::LoadState, prelude::*};
 use super::protocol::{DEFAULT_PORT, ItemDrop, Loadout, MobSpawn, MobTell, ToGuest, ToHost, Unit, VERSION};
 use super::transport::Link;
 use super::{
-    NetId, NetIds, NetRole, Party, PartyMember, Puppet, RemotePlayer, ReportQuery, SessionEnded, facing_from, hair_of,
+    NetId, NetIds, NetRole, Party, PartyMember, Puppet, RemotePlayer, ReportQuery, SessionEnded, facing_from,
     player_state, show_player_state, spawn_remote_player, weapon_equipment, weapon_path,
 };
 use crate::combat::{DamageDealt, Dead, DisplayName, Health, HitOutcome, Stats, Swing, SwingLanded, fall};
-use crate::equipment::{BaseLook, Equipment};
+use crate::equipment::Equipment;
 use crate::level::{CurrentLevel, GoToLevel, HostChoosesLevel, LevelScoped, walk_grid::WalkGrid};
+use crate::looks::{Hairstyle, Wardrobe, Wears};
 use crate::loot::{GroundItem, GroundItemSpawner, Inventory, ItemDef, PickupRequest};
 use crate::message_log::LogMessage;
 use crate::mobs::ai::{Brain, Exposed, Telegraph};
 use crate::mobs::{Dying, Mob, MobDef, SpecialKind, kill, spawn_mob};
 use crate::movement::{Facing, SimPosition};
-use crate::player::{Player, class_body, class_look};
+use crate::player::Player;
 use crate::progression::{ExpEarned, LeveledUp, Progress};
 use crate::rng::GameRng;
 use crate::skills::buffs::Buffs;
 use crate::skills::{SkillUsed, Skills};
-use crate::sprite3d::{BlobShadowAssets, SpriteAnimation, SpriteLayer};
+use crate::sprite3d::{BlobShadowAssets, SpriteAnimation};
 
 pub struct GuestPlugin;
 
@@ -124,8 +125,7 @@ struct HostSaid(ToGuest);
 fn finish_connecting(
     mut commands: Commands,
     mut connecting: ResMut<Connecting>,
-    me: Single<(&DisplayName, &Stats, &Children, &Equipment, &Progress), With<Player>>,
-    layers: Query<&SpriteLayer>,
+    me: Single<(&DisplayName, &Stats, &Hairstyle, &Equipment, &Progress), With<Player>>,
     mut ended: MessageWriter<SessionEnded>,
 ) {
     if !connecting.task.as_ref().is_some_and(|task| task.is_finished()) {
@@ -141,11 +141,11 @@ fn finish_connecting(
     match result.and_then(Link::new) {
         Ok(mut link) => {
             info!("Connected to {}", connecting.address);
-            let (name, stats, children, gear, progress) = *me;
+            let (name, stats, hair, gear, progress) = *me;
             link.send(&ToHost::Hello {
                 version: VERSION,
                 name: name.0.clone(),
-                hair: hair_of(children, &layers),
+                hair: hair.0,
                 stats: *stats,
                 weapon: weapon_path(gear),
                 job: progress.job,
@@ -209,8 +209,9 @@ fn guest_session(
         &mut RemotePlayer,
         Has<Dead>,
     )>,
-    mut equipment: Query<(&mut Equipment, &mut BaseLook), (With<RemotePlayer>, Without<Player>)>,
-    (asset_server, mut meshes, shadow): (Res<AssetServer>, ResMut<Assets<Mesh>>, Res<BlobShadowAssets>),
+    mut equipment: Query<(&mut Equipment, &mut Wears), (With<RemotePlayer>, Without<Player>)>,
+    (asset_server, wardrobe): (Res<AssetServer>, Res<Wardrobe>),
+    (mut meshes, shadow): (ResMut<Assets<Mesh>>, Res<BlobShadowAssets>),
     (mut ended, mut leveled): (MessageWriter<SessionEnded>, MessageWriter<LeveledUp>),
     mut log: MessageWriter<LogMessage>,
 ) {
@@ -235,7 +236,8 @@ fn guest_session(
                     current.request(&asset_server, level, None);
                 }
                 for info in list.iter().filter(|m| m.peer != *you) {
-                    let entity = spawn_remote_player(&mut commands, &asset_server, &mut meshes, &shadow, info);
+                    let clothes = (&*asset_server, &*wardrobe);
+                    let entity = spawn_remote_player(&mut commands, clothes, &mut meshes, &shadow, info);
                     party.others.push(PartyMember {
                         info: info.clone(),
                         entity,
@@ -252,7 +254,8 @@ fn guest_session(
                 ended.write(SessionEnded(format!("Could not join: {reason}.")));
             }
             ToGuest::Joined(info) => {
-                let entity = spawn_remote_player(&mut commands, &asset_server, &mut meshes, &shadow, info);
+                let clothes = (&*asset_server, &*wardrobe);
+                let entity = spawn_remote_player(&mut commands, clothes, &mut meshes, &shadow, info);
                 party.others.push(PartyMember {
                     info: info.clone(),
                     entity,
@@ -261,19 +264,10 @@ fn guest_session(
             }
             ToGuest::Gear { peer, weapon, job } => {
                 if let Some(entity) = party.entity(*peer)
-                    && let Ok((mut gear, mut look)) = equipment.get_mut(entity)
+                    && let Ok((mut gear, mut wears)) = equipment.get_mut(entity)
                 {
                     gear.set_if_neq(weapon_equipment(&asset_server, weapon));
-                    if look
-                        .0
-                        .body
-                        .path()
-                        .and_then(|p| p.path().to_str().map(String::from))
-                        .as_deref()
-                        != Some(class_body(*job))
-                    {
-                        *look = class_look(&asset_server, *job);
-                    }
+                    wears.set_if_neq(Wears(*job));
                 }
             }
             ToGuest::Left(peer) => {

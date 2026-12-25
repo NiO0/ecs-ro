@@ -1,0 +1,13 @@
+// Someone in the story. The dialogue box shows the name, the title and the portrait (if there is
+// one: a picture under assets/); the rest is for placing the character in levels.
+(
+    name: "Blacksmith",
+    title: Some("Smith of the Test Field"),
+    portrait: None,
+    sprite: "sprites/gm_female_body.sprite.ron",
+    head: Some("sprites/female_heads.sprite.ron"),
+    hair: 6,
+    role: Some(Smith),
+    dialogue: Some("blacksmith"),
+    notes: "Proud of the forge, and quick to laugh. Hands out weapons to anyone who asks.",
+)

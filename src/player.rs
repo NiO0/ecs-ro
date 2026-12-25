@@ -14,7 +14,8 @@ use crate::equipment::{BaseLook, Equipment};
 use crate::input::{Action, InputOverride};
 use crate::level::walk_grid::WalkGrid;
 use crate::level::{LevelEntered, PlayerSpawn, cell_center};
-use crate::loot::{Inventory, ItemDef, ItemStack, Look};
+use crate::looks::{Hairstyle, Wardrobe, Wears};
+use crate::loot::{Inventory, ItemDef, ItemStack};
 use crate::movement::{Dir8, Facing, MoveIntent, Mover, SimPosition, SimSystems, follow_path, into_waypoints, snap_8};
 use crate::npc::dialogue::no_dialogue;
 use crate::orders::{PlayerOrder, cancel_order, drop_everything};
@@ -32,7 +33,7 @@ pub struct PlayerPlugin;
 impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, spawn_player)
-            .add_systems(Update, (enter_level, dress_for_class))
+            .add_systems(Update, enter_level)
             .add_systems(
                 FixedUpdate,
                 (
@@ -54,7 +55,6 @@ const STICK_DEADZONE: f32 = 0.3;
 const APPROACH_REPATH_SECS: f32 = 0.4;
 /// The name shown under the player.
 pub const PLAYER_NAME: &str = "Player";
-const BODY_SPRITE: &str = "sprites/gm_female_body.sprite.ron";
 /// Starting stats: a level-1 character that kills a 10 HP Drops in about two hits.
 /// Edit them live in the F1 inspector; ATK, HIT, FLEE, ASPD and max HP follow.
 pub const START_STATS: Stats = Stats {
@@ -76,49 +76,20 @@ struct Regen {
     hp: f32,
     sp: f32,
 }
-const HEAD_SPRITE: &str = "sprites/female_heads.sprite.ron";
 
-/// The body a class wears. Classes without sprites of their own yet keep the Novice's.
-pub fn class_body(job: Job) -> &'static str {
-    match job {
-        Job::Mage => "sprites/mage_female_body.sprite.ron",
-        Job::Swordman => "sprites/swordman_female_body.sprite.ron",
-        _ => BODY_SPRITE,
-    }
-}
-
-/// A class's own look (body and head); a weapon with a look of its own still wins (see
-/// `equipment`).
-pub fn class_look(asset_server: &AssetServer, job: Job) -> BaseLook {
-    BaseLook(Look {
-        body: asset_server.load(class_body(job)),
-        head: asset_server.load(HEAD_SPRITE),
-    })
-}
-
-/// Changing class changes clothes.
-fn dress_for_class(
-    asset_server: Res<AssetServer>,
-    mut players: Query<(&Progress, &mut BaseLook), (With<Player>, Changed<Progress>)>,
-) {
-    for (progress, mut look) in &mut players {
-        let wanted = class_body(progress.job);
-        if look.0.body.path().is_none_or(|p| p.path().to_str() != Some(wanted)) {
-            *look = class_look(&asset_server, progress.job);
-        }
-    }
-}
 /// Every new character starts with a Knife in hand, as in RO.
 const START_WEAPON: &str = "items/knife.item.ron";
 
 fn spawn_player(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
+    wardrobe: Res<Wardrobe>,
     mut meshes: ResMut<Assets<Mesh>>,
     shadow: Res<BlobShadowAssets>,
 ) {
     // Placed on the level's spawn once the level is built (see `enter_level`).
-    let player = spawn_character(&mut commands, &asset_server, &mut meshes, &shadow, PLAYER_NAME, 0);
+    let wears = (Job::Novice, Hairstyle::default());
+    let player = spawn_character(&mut commands, &wardrobe, &mut meshes, &shadow, PLAYER_NAME, wears);
     let knife: Handle<ItemDef> = asset_server.load(START_WEAPON);
     commands.entity(player).insert((
         Name::new("Player"),
@@ -150,19 +121,19 @@ fn spawn_player(
     ));
 }
 
-/// A player character as everyone sees it: the layered sprite (body, and head with hairstyle
-/// `hair`), its name, walking and blob shadow. The weapon layer follows its [`Equipment`] (see
-/// `equipment`). The player and the other party members (see `net`) are built on it.
+/// A player character as everyone sees it: the layered sprite (its class's body, and a head with
+/// its hairstyle if the body has none), its name, walking and blob shadow. The weapon layer
+/// follows its [`Equipment`] (see `equipment`). The player and the other party members (see `net`)
+/// are built on it.
 pub fn spawn_character(
     commands: &mut Commands,
-    asset_server: &AssetServer,
+    wardrobe: &Wardrobe,
     meshes: &mut Assets<Mesh>,
     shadow: &BlobShadowAssets,
     name: &str,
-    hair: u32,
+    (job, hair): (Job, Hairstyle),
 ) -> Entity {
-    let body = asset_server.load(BODY_SPRITE);
-    let head = asset_server.load(HEAD_SPRITE);
+    let look = wardrobe.of(job);
     commands
         .spawn((
             Name::new(name.to_string()),
@@ -173,12 +144,9 @@ pub fn spawn_character(
             },
             SimPosition::at(Vec2::ZERO),
             SpriteAnimation::new("idle"),
-            BodySheet(body.clone()),
+            BodySheet(look.body.clone()),
             Equipment::default(),
-            BaseLook(Look {
-                body: body.clone(),
-                head: head.clone(),
-            }),
+            (Wears(job), hair, BaseLook(look.clone())),
             Transform::default(),
             Visibility::default(),
         ))
@@ -186,21 +154,23 @@ pub fn spawn_character(
             character.spawn((
                 Name::new("Body"),
                 SpriteLayer {
-                    sheet: body,
+                    sheet: look.body.clone(),
                     role: LayerRole::Body,
                     row_offset: 0,
                 }
                 .bundle(meshes),
             ));
-            character.spawn((
-                Name::new("Head"),
-                SpriteLayer {
-                    sheet: head,
-                    role: LayerRole::Head,
-                    row_offset: hair,
-                }
-                .bundle(meshes),
-            ));
+            if let Some(head) = &look.head {
+                character.spawn((
+                    Name::new("Head"),
+                    SpriteLayer {
+                        sheet: head.clone(),
+                        role: LayerRole::Head,
+                        row_offset: hair.0,
+                    }
+                    .bundle(meshes),
+                ));
+            }
             character.spawn(blob_shadow(shadow, 0.45));
         })
         .id()

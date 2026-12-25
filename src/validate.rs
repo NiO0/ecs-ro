@@ -1,4 +1,4 @@
-//! Content checks (PLAN.md M8): every sprite, monster, item and level file under `assets/`
+//! Content checks (PLAN.md M8): every sprite, monster, item, level and story file under `assets/`
 //! must parse and only refer to files that exist, so content can be added without touching code
 //! and mistakes show up before the game runs.
 //!
@@ -6,7 +6,8 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::{level, loot, mobs, npc, sprite3d};
+use crate::asset_folder::asset_folder;
+use crate::{level, looks, loot, mobs, npc, sprite3d, story};
 
 /// All problems found under `assets`, each prefixed with the file it is in.
 pub fn validate_assets(assets: &Path) -> Vec<String> {
@@ -26,6 +27,12 @@ pub fn validate_assets(assets: &Path) -> Vec<String> {
             level::def::validate
         } else if name.ends_with(".dialogue.ron") {
             npc::dialogue::validate
+        } else if name.ends_with(".cast.ron") {
+            story::validate_cast
+        } else if name.ends_with(".quest.ron") {
+            story::validate_quest
+        } else if path == assets.join(looks::LOOKS_FILE) {
+            looks::validate
         } else {
             continue;
         };
@@ -59,7 +66,7 @@ fn collect_files(dir: &Path, files: &mut Vec<PathBuf>) {
 
 /// `--validate`: prints a report for `assets/` and returns the process exit code.
 pub fn report() -> i32 {
-    let problems = validate_assets(Path::new("assets"));
+    let problems = validate_assets(asset_folder());
     if problems.is_empty() {
         println!("assets: no problems found");
         0

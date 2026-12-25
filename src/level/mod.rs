@@ -22,6 +22,7 @@ use bevy::{
 };
 
 use crate::args;
+use crate::asset_folder::asset_folder;
 use crate::look::{Lamp, Sun};
 use crate::mobs::Spawner;
 use crate::movement::SimPosition;
@@ -595,7 +596,7 @@ fn cycle_levels(keys: Res<ButtonInput<KeyCode>>, current: Res<CurrentLevel>, mut
 /// Every `.level.ron` under `assets/levels`, as asset paths, sorted.
 pub fn level_paths() -> Vec<String> {
     let mut paths = Vec::new();
-    let Ok(dirs) = std::fs::read_dir("assets/levels") else {
+    let Ok(dirs) = std::fs::read_dir(asset_folder().join("levels")) else {
         return paths;
     };
     for dir in dirs.flatten() {

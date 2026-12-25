@@ -2,7 +2,7 @@
 //! numbers (`"items/knife.item.ron"`, `"fire_bolt"`), so items and skills can be added or put in
 //! another order without old files coming to mean something else.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::ecs::query::QueryData;
 use bevy::ecs::system::SystemParam;
@@ -15,12 +15,14 @@ use crate::bestiary::{MonsterNotes, Notes};
 use crate::combat::formulas::{max_hp, max_sp};
 use crate::combat::{DisplayName, Health, Sp, Stats};
 use crate::equipment::Equipment;
+use crate::looks::Hairstyle;
 use crate::loot::{AutoLoot, Inventory, ItemStack};
 use crate::player::{PLAYER_NAME, START_STATS};
 use crate::progression::Progress;
 use crate::progression::tables::{Job, base_exp_to_next, job_exp_to_next};
 use crate::skills::buffs::{Buffs, effective_stats};
 use crate::skills::{Hotbar, HotbarOffered, SkillId, Skills};
+use crate::story::{Journal, QuestState, TrackerShown};
 
 /// The version written into character files. New fields don't need a new one (older files get
 /// their defaults); raise it, and convert older files in [`parse`], when a field that's already
@@ -57,6 +59,14 @@ pub struct CharacterFile {
     pub auto_loot: bool,
     /// Monster Notes, by monster name.
     pub monster_notes: BTreeMap<String, Notes>,
+    /// What the story remembers (see `story`).
+    pub flags: BTreeSet<String>,
+    /// Quests started, by id. Quests and steps this version of the game doesn't have stay here
+    /// too: the journal keeps them, though it can't show them.
+    pub quests: BTreeMap<String, QuestState>,
+    /// Quest rewards there was no room for yet: item files and how many of each.
+    pub owed: Vec<(String, u32)>,
+    pub quest_tracker: bool,
     pub place: Option<Place>,
 }
 
@@ -92,6 +102,10 @@ impl Default for CharacterFile {
             weapon: None,
             auto_loot: false,
             monster_notes: BTreeMap::new(),
+            flags: BTreeSet::new(),
+            quests: BTreeMap::new(),
+            owed: Vec::new(),
+            quest_tracker: true,
             place: None,
         }
     }
@@ -113,6 +127,7 @@ pub fn parse(text: &str) -> Result<CharacterFile, Problem> {
 #[query_data(mutable)]
 pub struct Character {
     name: &'static mut DisplayName,
+    hair: &'static mut Hairstyle,
     stats: &'static mut Stats,
     progress: &'static mut Progress,
     skills: &'static mut Skills,
@@ -135,6 +150,8 @@ pub struct Habits<'w> {
     offered: ResMut<'w, HotbarOffered>,
     auto_loot: ResMut<'w, AutoLoot>,
     notes: ResMut<'w, MonsterNotes>,
+    journal: ResMut<'w, Journal>,
+    tracker: ResMut<'w, TrackerShown>,
 }
 
 /// Things in a file that this version of the game doesn't have. They go back into the file with
@@ -146,13 +163,13 @@ pub struct LeftOut {
 }
 
 impl CharacterFile {
-    pub fn of(who: &CharacterItem, habits: &Habits, hair: u32, place: Option<Place>, left_out: &LeftOut) -> Self {
+    pub fn of(who: &CharacterItem, habits: &Habits, place: Option<Place>, left_out: &LeftOut) -> Self {
         let path = |stack: &ItemStack| Some((stack.item.path()?.to_string(), stack.qty));
         let key = |id: SkillId| id.def().key.to_string();
         Self {
             version: VERSION,
             name: who.name.0.clone(),
-            hair,
+            hair: who.hair.0,
             stats: *who.stats,
             job: who.progress.job.key().into(),
             job_level: who.progress.job_level,
@@ -174,6 +191,10 @@ impl CharacterFile {
             monster_notes: (habits.notes.by_name.iter())
                 .map(|(name, notes)| (name.clone(), notes.clone()))
                 .collect(),
+            flags: habits.journal.flags.clone(),
+            quests: habits.journal.quests.clone(),
+            owed: habits.journal.owed.clone(),
+            quest_tracker: habits.tracker.0,
             place,
         }
     }
@@ -184,6 +205,7 @@ impl CharacterFile {
         let mut left_out = LeftOut::default();
         let name: String = self.name.trim().chars().take(NAME_CHARS).collect();
         who.name.0 = if name.is_empty() { PLAYER_NAME.into() } else { name };
+        who.hair.0 = self.hair;
 
         let stats = self.stats.within_limits();
         let job = Job::from_key(&self.job).unwrap_or_default();
@@ -256,6 +278,12 @@ impl CharacterFile {
         habits.notes.by_name = (self.monster_notes.iter())
             .map(|(name, notes)| (name.clone(), notes.clone()))
             .collect();
+        *habits.journal = Journal {
+            flags: self.flags.clone(),
+            quests: self.quests.clone(),
+            owed: self.owed.clone(),
+        };
+        habits.tracker.0 = self.quest_tracker;
         left_out
     }
 }
@@ -276,10 +304,12 @@ mod tests {
             .init_resource::<Hotbar>()
             .init_resource::<HotbarOffered>()
             .init_resource::<AutoLoot>()
-            .init_resource::<MonsterNotes>();
+            .init_resource::<MonsterNotes>()
+            .init_resource::<Journal>()
+            .init_resource::<TrackerShown>();
         app.world_mut().spawn((
             Player,
-            DisplayName(PLAYER_NAME.into()),
+            (DisplayName(PLAYER_NAME.into()), Hairstyle::default()),
             START_STATS,
             Progress::default(),
             Skills::default(),
@@ -300,7 +330,7 @@ mod tests {
             .run_system_once(
                 move |mut who: Single<Character, With<Player>>, mut habits: Habits, assets: Res<AssetServer>| {
                     let left_out = file.put_on(&mut who, &mut habits, &assets);
-                    CharacterFile::of(&who, &habits, file.hair, place.clone(), &left_out)
+                    CharacterFile::of(&who, &habits, place.clone(), &left_out)
                 },
             )
             .unwrap();
@@ -342,6 +372,14 @@ mod tests {
                 },
             )]
             .into(),
+            flags: ["met_guide".to_string()].into(),
+            quests: [
+                ("jellopy_run".to_string(), QuestState::at("hunt", 3)),
+                ("old_song".to_string(), QuestState::finished()),
+            ]
+            .into(),
+            owed: vec![("items/sword.item.ron".into(), 1)],
+            quest_tracker: false,
             place: Some(Place {
                 level: "levels/meadow/meadow.level.ron".into(),
                 cell: Some((-4, 11)),
@@ -387,6 +425,8 @@ mod tests {
         // What the file doesn't say is as for a new character.
         assert_eq!(now.status_points, Progress::default().status_points);
         assert!(now.hp > 1);
+        assert!(now.flags.is_empty() && now.quests.is_empty() && now.owed.is_empty());
+        assert!(now.quest_tracker);
     }
 
     #[test]
@@ -405,6 +445,30 @@ mod tests {
             2,
             "not in the bag itself"
         );
+    }
+
+    /// Quests as version 1 writes them; see `version_1_files_can_still_be_read`.
+    #[test]
+    fn quests_and_flags_can_still_be_read() {
+        let text = r#"(
+            version: 1,
+            flags: ["met_guide"],
+            quests: {
+                "moon_hunt": (step: "howl", count: 2),
+                "old_song": (step: "", done: true),
+            },
+            owed: [("items/moon_hat.item.ron", 1)],
+            quest_tracker: false,
+        )"#;
+        let file = parse(text).unwrap();
+        let (now, app) = play(&file);
+        let journal = app.world().resource::<Journal>();
+        assert!(journal.flags.contains("met_guide"));
+        assert_eq!(journal.quests["moon_hunt"], QuestState::at("howl", 2));
+        assert!(journal.quests["old_song"].done);
+        // Neither the quest nor the item is in the game: they stay in the file.
+        assert_eq!((&now.quests, &now.owed), (&file.quests, &file.owed));
+        assert!(!now.quest_tracker);
     }
 
     #[test]

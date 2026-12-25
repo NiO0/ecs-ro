@@ -22,6 +22,7 @@ use crate::input::{Action, BlocksWorldPointer, LastInput, PadStyle};
 use crate::player::Player;
 use crate::progression::Progress;
 use crate::progression::tables::Job;
+use crate::sprite3d::SPRITE_SCALE;
 use crate::ui_style::{
     BUTTON, BUTTON_HOVER, GOLD, PANEL, PANEL_BORDER, TEXT, TEXT_DIM, WINDOW_LAYER, button, button_color, panel,
     set_text, text, toggle,
@@ -978,7 +979,11 @@ fn sync_cast_bar(
         return;
     };
     let (camera, camera_transform) = *camera;
-    let Some(screen) = curve.to_viewport(camera, camera_transform, transform.translation + Vec3::Y * 3.3) else {
+    let Some(screen) = curve.to_viewport(
+        camera,
+        camera_transform,
+        transform.translation + Vec3::Y * 3.3 * SPRITE_SCALE,
+    ) else {
         return;
     };
     node.left = Val::Px(screen.x - (CAST_BAR_WIDTH + 40.0) / 2.0);

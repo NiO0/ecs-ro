@@ -16,23 +16,24 @@ use super::protocol::{
 };
 use super::transport::Link;
 use super::{
-    NetId, NetIds, Party, PartyMember, Puppet, RemotePlayer, ReportQuery, SwingCount, anim_sync, facing_code, hair_of,
+    NetId, NetIds, Party, PartyMember, Puppet, RemotePlayer, ReportQuery, SwingCount, anim_sync, facing_code,
     player_state, show_player_state, spawn_remote_player, velocity, vet, weapon_equipment, weapon_path,
 };
 use crate::combat::{Combatant, DamageDealt, Dead, DisplayName, Health, Stats, Swing};
-use crate::equipment::{BaseLook, Equipment};
+use crate::equipment::Equipment;
 use crate::level::{CurrentLevel, GoToLevel, level_paths, walk_grid::WalkGrid};
+use crate::looks::{Hairstyle, Wardrobe, Wears};
 use crate::loot::{GroundItem, ItemDef, PopArc};
 use crate::message_log::LogMessage;
 use crate::mobs::ai::{Exposed, Telegraph};
 use crate::mobs::{Dying, Mob, SpecialKind};
 use crate::movement::{Facing, SimPosition};
-use crate::player::{Player, class_look, fighter};
+use crate::player::{Player, fighter};
 use crate::progression::tables::Job;
 use crate::progression::{ExpEarned, LeveledUp, Progress};
 use crate::skills::buffs::Buffs;
 use crate::skills::{PendingHits, SkillHit, SkillUsed, Skills, StealFailed, Stole};
-use crate::sprite3d::{BlobShadowAssets, SpriteAnimation, SpriteLayer};
+use crate::sprite3d::{BlobShadowAssets, SpriteAnimation};
 
 pub struct HostPlugin;
 
@@ -176,11 +177,11 @@ fn host_accept(
     mut session: ResMut<HostSession>,
     mut party: ResMut<Party>,
     current: Res<CurrentLevel>,
-    me: Single<(&DisplayName, &Stats, &Children, &Equipment, &Progress), With<Player>>,
-    layers: Query<&SpriteLayer>,
+    me: Single<(&DisplayName, &Stats, &Hairstyle, &Equipment, &Progress), With<Player>>,
     mobs: Query<MobView, Without<Dying>>,
     items: Query<(&NetId, &GroundItem, &Transform, Option<&PopArc>)>,
-    (asset_server, mut meshes, shadow): (Res<AssetServer>, ResMut<Assets<Mesh>>, Res<BlobShadowAssets>),
+    (asset_server, wardrobe): (Res<AssetServer>, Res<Wardrobe>),
+    (mut meshes, shadow): (ResMut<Assets<Mesh>>, Res<BlobShadowAssets>),
     mut log: MessageWriter<LogMessage>,
 ) {
     let session = &mut *session;
@@ -248,15 +249,16 @@ fn host_accept(
             weapon: vet::weapon(weapon),
             job,
         };
-        let entity = spawn_remote_player(&mut commands, &asset_server, &mut meshes, &shadow, &info);
+        let clothes = (&*asset_server, &*wardrobe);
+        let entity = spawn_remote_player(&mut commands, clothes, &mut meshes, &shadow, &info);
 
         // Tell the others, then welcome the newcomer with everyone and everything in the world.
         session.broadcast(&ToGuest::Joined(info.clone()));
-        let (my_name, my_stats, my_layers, my_gear, my_progress) = *me;
+        let (my_name, my_stats, my_hair, my_gear, my_progress) = *me;
         let host = MemberInfo {
             peer: 0,
             name: my_name.0.clone(),
-            hair: hair_of(my_layers, &layers),
+            hair: my_hair.0,
             stats: *my_stats,
             weapon: weapon_path(my_gear),
             job: my_progress.job,
@@ -351,7 +353,7 @@ fn host_handle(
         Has<Dead>,
     )>,
     asset_server: Res<AssetServer>,
-    mut looks: Query<&mut BaseLook, With<RemotePlayer>>,
+    mut classes: Query<&mut Wears, With<RemotePlayer>>,
     targets: Query<&SimPosition, (With<Mob>, Without<Dying>)>,
     items: Query<(&GroundItem, &Transform), Without<PopArc>>,
 ) {
@@ -410,8 +412,8 @@ fn host_handle(
                 if let Ok((.., mut gear, _)) = members.get_mut(guest.entity) {
                     gear.set_if_neq(weapon_equipment(&asset_server, &weapon));
                 }
-                if class_changed && let Ok(mut look) = looks.get_mut(guest.entity) {
-                    *look = class_look(&asset_server, *job);
+                if let Ok(mut wears) = classes.get_mut(guest.entity) {
+                    wears.set_if_neq(Wears(*job));
                 }
                 gear_news.push(ToGuest::Gear {
                     peer: guest.info.peer,
