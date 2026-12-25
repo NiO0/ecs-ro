@@ -1,0 +1,1433 @@
+{
+ "version": 1,
+ "name": "Character",
+ "canvas": {"width": 128, "height": 128, "ground": [64, 116]},
+ "rig": {
+  "preset": "woman",
+  "body": {},
+  "palette": {"skin": "#e2be9a", "hair": "#475f7e", "eyes": "#4a78c8", "underwear": "#d8d2c4"},
+  "parts": [{"type": "hair_bob", "id": "hair_bob", "params": {"length": 1}, "colors": {}}],
+  "drawn": {
+   "preset": "woman",
+   "body": {},
+   "palette": {"skin": "#e2be9a", "hair": "#475f7e", "eyes": "#4a78c8", "underwear": "#d8d2c4"},
+   "parts": [{"type": "hair_bob", "id": "hair_bob", "params": {"length": 1}, "colors": {}}]
+  }
+ },
+ "ramps": [],
+ "animations": [
+  {
+   "id": "idle",
+   "views": "Five",
+   "fps": 4,
+   "looping": true,
+   "hit_frame": null,
+   "frames": [
+    {
+     "id": "idle0",
+     "pose": {"carry": true},
+     "anchors": {
+      "S": {"neck": {"x": 64, "y": 42}, "handR": {"x": 48, "y": 81, "angle": -162, "length": 0.74}, "handL": {"x": 80, "y": 81, "angle": 162, "length": 0.74}},
+      "SW": {"neck": {"x": 64, "y": 41}, "handR": {"x": 49, "y": 74, "angle": -122, "length": 0.96, "behind": true}, "handL": {"x": 72, "y": 84, "angle": -143, "length": 0.82}},
+      "W": {"neck": {"x": 64, "y": 42}, "handR": {"x": 59, "y": 71, "angle": -101, "length": 0.94, "behind": true}, "handL": {"x": 59, "y": 86, "angle": -113}},
+      "NW": {"neck": {"x": 64, "y": 44}, "handR": {"x": 72, "y": 74, "angle": -80, "length": 0.49, "behind": true}, "handL": {"x": 49, "y": 84, "angle": -95, "length": 0.81}},
+      "N": {
+       "neck": {"x": 64, "y": 45},
+       "handR": {"x": 80, "y": 79, "angle": 60, "length": 0.26, "behind": true},
+       "handL": {"x": 48, "y": 79, "angle": -60, "length": 0.26, "behind": true}
+      }
+     }
+    },
+    {
+     "id": "idle1",
+     "pose": {"handR": [0.24, -0.918, 0.1], "handL": [0.24, -0.918, 0.1], "carry": true},
+     "anchors": {
+      "S": {"neck": {"x": 64, "y": 42}, "handR": {"x": 48, "y": 80, "angle": -162, "length": 0.74}, "handL": {"x": 80, "y": 80, "angle": 162, "length": 0.74}},
+      "SW": {"neck": {"x": 64, "y": 41}, "handR": {"x": 49, "y": 73, "angle": -122, "length": 0.96, "behind": true}, "handL": {"x": 72, "y": 84, "angle": -143, "length": 0.82}},
+      "W": {"neck": {"x": 64, "y": 42}, "handR": {"x": 59, "y": 71, "angle": -101, "length": 0.94, "behind": true}, "handL": {"x": 59, "y": 86, "angle": -113}},
+      "NW": {"neck": {"x": 64, "y": 44}, "handR": {"x": 72, "y": 73, "angle": -80, "length": 0.49, "behind": true}, "handL": {"x": 49, "y": 84, "angle": -95, "length": 0.81}},
+      "N": {
+       "neck": {"x": 64, "y": 45},
+       "handR": {"x": 80, "y": 79, "angle": 60, "length": 0.26, "behind": true},
+       "handL": {"x": 48, "y": 79, "angle": -60, "length": 0.26, "behind": true}
+      }
+     }
+    },
+    {
+     "id": "idle2",
+     "pose": {"handR": [0.24, -0.895, 0.1], "handL": [0.24, -0.895, 0.1], "carry": true},
+     "anchors": {
+      "S": {"neck": {"x": 64, "y": 42}, "handR": {"x": 48, "y": 80, "angle": -162, "length": 0.74}, "handL": {"x": 80, "y": 80, "angle": 162, "length": 0.74}},
+      "SW": {"neck": {"x": 64, "y": 41}, "handR": {"x": 49, "y": 73, "angle": -122, "length": 0.96, "behind": true}, "handL": {"x": 72, "y": 83, "angle": -143, "length": 0.82}},
+      "W": {"neck": {"x": 64, "y": 42}, "handR": {"x": 59, "y": 70, "angle": -101, "length": 0.94, "behind": true}, "handL": {"x": 59, "y": 85, "angle": -113}},
+      "NW": {"neck": {"x": 64, "y": 44}, "handR": {"x": 72, "y": 73, "angle": -80, "length": 0.49, "behind": true}, "handL": {"x": 49, "y": 83, "angle": -95, "length": 0.81}},
+      "N": {
+       "neck": {"x": 64, "y": 45},
+       "handR": {"x": 80, "y": 78, "angle": 60, "length": 0.26, "behind": true},
+       "handL": {"x": 48, "y": 78, "angle": -60, "length": 0.26, "behind": true}
+      }
+     }
+    },
+    {
+     "id": "idle3",
+     "pose": {"handR": [0.24, -0.91, 0.1], "handL": [0.24, -0.91, 0.1], "carry": true},
+     "anchors": {
+      "S": {"neck": {"x": 64, "y": 42}, "handR": {"x": 48, "y": 80, "angle": -162, "length": 0.74}, "handL": {"x": 80, "y": 80, "angle": 162, "length": 0.74}},
+      "SW": {"neck": {"x": 64, "y": 41}, "handR": {"x": 49, "y": 73, "angle": -122, "length": 0.96, "behind": true}, "handL": {"x": 72, "y": 84, "angle": -143, "length": 0.82}},
+      "W": {"neck": {"x": 64, "y": 42}, "handR": {"x": 59, "y": 70, "angle": -101, "length": 0.94, "behind": true}, "handL": {"x": 59, "y": 85, "angle": -113}},
+      "NW": {"neck": {"x": 64, "y": 44}, "handR": {"x": 72, "y": 73, "angle": -80, "length": 0.49, "behind": true}, "handL": {"x": 49, "y": 84, "angle": -95, "length": 0.81}},
+      "N": {
+       "neck": {"x": 64, "y": 45},
+       "handR": {"x": 80, "y": 79, "angle": 60, "length": 0.26, "behind": true},
+       "handL": {"x": 48, "y": 79, "angle": -60, "length": 0.26, "behind": true}
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "walk",
+   "views": "Five",
+   "fps": 12,
+   "looping": true,
+   "hit_frame": null,
+   "frames": [
+    {
+     "id": "walk0",
+     "pose": {
+      "root": [0, -0.057999999999999996, 0],
+      "pelvis": [2, 6, 0],
+      "chest": [3, -13, 0],
+      "head": [-3, 7, 0],
+      "handR": [0.24, -0.8400000000000001, -0.36],
+      "handL": [0.24, -0.8400000000000001, 0.48],
+      "elbowR": [0.35, -0.3, -1],
+      "elbowL": [0.35, -0.3, -1],
+      "footR": [-0.1, 0, 0.4],
+      "footL": [-0.1, 0, -0.4],
+      "toeR": [-16, -6],
+      "toeL": [30, -6],
+      "kneeR": [0.12, 0, 1],
+      "kneeL": [0.12, 0, 1],
+      "carry": true,
+      "swing": [0, -0.30000000000000004]
+     },
+     "anchors": {
+      "S": {"neck": {"x": 64, "y": 44}, "handR": {"x": 49, "y": 70, "angle": -155, "length": 0.82, "behind": true}, "handL": {"x": 78, "y": 87, "angle": 171, "length": 0.78}},
+      "SW": {"neck": {"x": 62, "y": 43}, "handR": {"x": 64, "y": 66, "angle": -122, "length": 0.99, "behind": true}, "handL": {"x": 61, "y": 88, "angle": -141, "length": 0.89}},
+      "W": {"neck": {"x": 62, "y": 43}, "handR": {"x": 79, "y": 70, "angle": -103, "length": 0.88, "behind": true}, "handL": {"x": 45, "y": 85, "angle": -114}},
+      "NW": {"neck": {"x": 62, "y": 45}, "handR": {"x": 85, "y": 79, "angle": -86, "length": 0.36}, "handL": {"x": 40, "y": 79, "angle": -98, "length": 0.73}},
+      "N": {"neck": {"x": 64, "y": 45}, "handR": {"x": 79, "y": 86, "angle": 85, "length": 0.34}, "handL": {"x": 50, "y": 73, "angle": -65, "length": 0.13, "behind": true}}
+     }
+    },
+    {
+     "id": "walk1",
+     "pose": {
+      "root": [0, -0.03, 0],
+      "pelvis": [2, 4.242640687119286, 0],
+      "chest": [3, -9.19238815542512, 0],
+      "head": [-3, 4.949747468305833, 0],
+      "handR": [0.24, -0.87, -0.23698484809834997],
+      "handL": [0.24, -0.87, 0.35698484809834996],
+      "elbowR": [0.35, -0.3, -1],
+      "elbowL": [0.35, -0.3, -1],
+      "footR": [-0.1, 0, 0.2],
+      "footL": [-0.1, 0.15439847722810837, -0.25625],
+      "toeR": [0, -6],
+      "toeL": [29.396386903199254, -6],
+      "kneeR": [0.12, 0, 1],
+      "kneeL": [0.12, 0, 1],
+      "carry": true,
+      "swing": [0.24748737341529164, -0.45]
+     },
+     "anchors": {
+      "S": {"neck": {"x": 64, "y": 44}, "handR": {"x": 48, "y": 72, "angle": -158, "length": 0.81, "behind": true}, "handL": {"x": 79, "y": 85, "angle": 169, "length": 0.78}},
+      "SW": {"neck": {"x": 62, "y": 42}, "handR": {"x": 60, "y": 68, "angle": -123, "length": 0.99, "behind": true}, "handL": {"x": 65, "y": 87, "angle": -143, "length": 0.88}},
+      "W": {"neck": {"x": 62, "y": 42}, "handR": {"x": 74, "y": 70, "angle": -104, "length": 0.89, "behind": true}, "handL": {"x": 50, "y": 85, "angle": -115}},
+      "NW": {"neck": {"x": 62, "y": 44}, "handR": {"x": 82, "y": 77, "angle": -87, "length": 0.39, "behind": true}, "handL": {"x": 43, "y": 80, "angle": -99, "length": 0.75}},
+      "N": {"neck": {"x": 64, "y": 44}, "handR": {"x": 80, "y": 84, "angle": 83, "length": 0.31}, "handL": {"x": 49, "y": 75, "angle": -71, "length": 0.16, "behind": true}}
+     }
+    },
+    {
+     "id": "walk2",
+     "pose": {
+      "root": [0, -0.0019999999999999983, 0],
+      "pelvis": [2, 3.6739403974420594e-16, 0],
+      "chest": [3, -7.960204194457795e-16, 0],
+      "head": [-3, 4.286263797015736e-16, 0],
+      "handR": [0.24, -0.9, 0.05999999999999997],
+      "handL": [0.24, -0.9, 0.060000000000000026],
+      "elbowR": [0.35, -0.3, -1],
+      "elbowL": [0.35, -0.3, -1],
+      "footR": [-0.1, 0, 0],
+      "footL": [-0.1, 0.1985800850104946, 0],
+      "toeR": [0, -6],
+      "toeL": [14.36955271983718, -6],
+      "kneeR": [0.12, 0, 1],
+      "kneeL": [0.12, 0, 1],
+      "carry": true,
+      "swing": [0.35, -0.6]
+     },
+     "anchors": {
+      "S": {"neck": {"x": 64, "y": 43}, "handR": {"x": 48, "y": 79, "angle": -163, "length": 0.79}, "handL": {"x": 80, "y": 79, "angle": 163, "length": 0.79}},
+      "SW": {"neck": {"x": 62, "y": 42}, "handR": {"x": 51, "y": 72, "angle": -126, "length": 0.97, "behind": true}, "handL": {"x": 74, "y": 83, "angle": -147, "length": 0.85}},
+      "W": {"neck": {"x": 62, "y": 42}, "handR": {"x": 62, "y": 70, "angle": -106, "length": 0.92, "behind": true}, "handL": {"x": 62, "y": 85, "angle": -117}},
+      "NW": {"neck": {"x": 62, "y": 43}, "handR": {"x": 74, "y": 74, "angle": -90, "length": 0.46, "behind": true}, "handL": {"x": 51, "y": 84, "angle": -100, "length": 0.8}},
+      "N": {"neck": {"x": 64, "y": 44}, "handR": {"x": 80, "y": 80, "angle": 79, "length": 0.23}, "handL": {"x": 48, "y": 80, "angle": -79, "length": 0.23}}
+     }
+    },
+    {
+     "id": "walk3",
+     "pose": {
+      "root": [0, -0.029999999999999995, 0],
+      "pelvis": [2, -4.242640687119285, 0],
+      "chest": [3, 9.192388155425117, 0],
+      "head": [-3, -4.949747468305832, 0],
+      "handR": [0.24, -0.87, 0.3569848480983499],
+      "handL": [0.24, -0.87, -0.2369848480983499],
+      "elbowR": [0.35, -0.3, -1],
+      "elbowL": [0.35, -0.3, -1],
+      "footR": [-0.1, 0, -0.20000000000000007],
+      "footL": [-0.1, 0.11908324587542062, 0.25625],
+      "toeR": [0, -6],
+      "toeL": [-0.6177064907490823, -6],
+      "kneeR": [0.12, 0, 1],
+      "kneeL": [0.12, 0, 1],
+      "carry": true,
+      "swing": [0.24748737341529164, -0.45]
+     },
+     "anchors": {
+      "S": {"neck": {"x": 64, "y": 44}, "handR": {"x": 49, "y": 85, "angle": -169, "length": 0.78}, "handL": {"x": 80, "y": 72, "angle": 158, "length": 0.81, "behind": true}},
+      "SW": {"neck": {"x": 62, "y": 42}, "handR": {"x": 43, "y": 77, "angle": -129, "length": 0.96}, "handL": {"x": 82, "y": 78, "angle": -152, "length": 0.83}},
+      "W": {"neck": {"x": 62, "y": 42}, "handR": {"x": 50, "y": 71, "angle": -108, "length": 0.95, "behind": true}, "handL": {"x": 74, "y": 84, "angle": -120}},
+      "NW": {"neck": {"x": 62, "y": 44}, "handR": {"x": 65, "y": 71, "angle": -92, "length": 0.53, "behind": true}, "handL": {"x": 60, "y": 87, "angle": -102, "length": 0.85}},
+      "N": {"neck": {"x": 64, "y": 44}, "handR": {"x": 79, "y": 75, "angle": 71, "length": 0.16, "behind": true}, "handL": {"x": 48, "y": 84, "angle": -83, "length": 0.31}}
+     }
+    },
+    {
+     "id": "walk4",
+     "pose": {
+      "root": [0, -0.057999999999999996, 0],
+      "pelvis": [2, -6, 0],
+      "chest": [3, 13, 0],
+      "head": [-3, -7, 0],
+      "handR": [0.24, -0.8400000000000001, 0.48],
+      "handL": [0.24, -0.8400000000000001, -0.36],
+      "elbowR": [0.35, -0.3, -1],
+      "elbowL": [0.35, -0.3, -1],
+      "footR": [-0.1, 0, -0.4],
+      "footL": [-0.1, 0, 0.4],
+      "toeR": [30, -6],
+      "toeL": [-16, -6],
+      "kneeR": [0.12, 0, 1],
+      "kneeL": [0.12, 0, 1],
+      "carry": true,
+      "swing": [4.286263797015736e-17, -0.30000000000000004]
+     },
+     "anchors": {
+      "S": {"neck": {"x": 64, "y": 44}, "handR": {"x": 50, "y": 87, "angle": -171, "length": 0.78}, "handL": {"x": 79, "y": 70, "angle": 155, "length": 0.82, "behind": true}},
+      "SW": {"neck": {"x": 62, "y": 43}, "handR": {"x": 40, "y": 79, "angle": -130, "length": 0.95}, "handL": {"x": 85, "y": 75, "angle": -154, "length": 0.82}},
+      "W": {"neck": {"x": 62, "y": 43}, "handR": {"x": 45, "y": 72, "angle": -109, "length": 0.96, "behind": true}, "handL": {"x": 79, "y": 83, "angle": -121, "length": 0.99}},
+      "NW": {"neck": {"x": 62, "y": 45}, "handR": {"x": 61, "y": 70, "angle": -93, "length": 0.56, "behind": true}, "handL": {"x": 64, "y": 88, "angle": -103, "length": 0.86}},
+      "N": {"neck": {"x": 64, "y": 45}, "handR": {"x": 78, "y": 73, "angle": 65, "length": 0.13, "behind": true}, "handL": {"x": 49, "y": 86, "angle": -84, "length": 0.34}}
+     }
+    },
+    {
+     "id": "walk5",
+     "pose": {
+      "root": [0, -0.030000000000000006, 0],
+      "pelvis": [2, -4.242640687119286, 0],
+      "chest": [3, 9.19238815542512, 0],
+      "head": [-3, -4.949747468305834, 0],
+      "handR": [0.24, -0.87, 0.35698484809835],
+      "handL": [0.24, -0.87, -0.23698484809835002],
+      "elbowR": [0.35, -0.3, -1],
+      "elbowL": [0.35, -0.3, -1],
+      "footR": [-0.1, 0.15439847722810837, -0.25625],
+      "footL": [-0.1, 0, 0.2],
+      "toeR": [29.396386903199254, -6],
+      "toeL": [0, -6],
+      "kneeR": [0.12, 0, 1],
+      "kneeL": [0.12, 0, 1],
+      "carry": true,
+      "swing": [-0.2474873734152916, -0.44999999999999996]
+     },
+     "anchors": {
+      "S": {"neck": {"x": 64, "y": 44}, "handR": {"x": 49, "y": 85, "angle": -169, "length": 0.78}, "handL": {"x": 80, "y": 72, "angle": 158, "length": 0.81, "behind": true}},
+      "SW": {"neck": {"x": 62, "y": 42}, "handR": {"x": 43, "y": 77, "angle": -129, "length": 0.96}, "handL": {"x": 82, "y": 78, "angle": -152, "length": 0.83}},
+      "W": {"neck": {"x": 62, "y": 42}, "handR": {"x": 50, "y": 71, "angle": -108, "length": 0.95, "behind": true}, "handL": {"x": 74, "y": 84, "angle": -120}},
+      "NW": {"neck": {"x": 62, "y": 44}, "handR": {"x": 65, "y": 71, "angle": -92, "length": 0.53, "behind": true}, "handL": {"x": 60, "y": 87, "angle": -102, "length": 0.85}},
+      "N": {"neck": {"x": 64, "y": 44}, "handR": {"x": 79, "y": 75, "angle": 71, "length": 0.16, "behind": true}, "handL": {"x": 48, "y": 84, "angle": -83, "length": 0.31}}
+     }
+    },
+    {
+     "id": "walk6",
+     "pose": {
+      "root": [0, -0.0019999999999999983, 0],
+      "pelvis": [2, -1.102182119232618e-15, 0],
+      "chest": [3, 2.3880612583373385e-15, 0],
+      "head": [-3, -1.2858791391047208e-15, 0],
+      "handR": [0.24, -0.9, 0.060000000000000074],
+      "handL": [0.24, -0.9, 0.05999999999999992],
+      "elbowR": [0.35, -0.3, -1],
+      "elbowL": [0.35, -0.3, -1],
+      "footR": [-0.1, 0.1985800850104946, 0],
+      "footL": [-0.1, 0, 0],
+      "toeR": [14.36955271983718, -6],
+      "toeL": [0, -6],
+      "kneeR": [0.12, 0, 1],
+      "kneeL": [0.12, 0, 1],
+      "carry": true,
+      "swing": [-0.35, -0.6]
+     },
+     "anchors": {
+      "S": {"neck": {"x": 64, "y": 43}, "handR": {"x": 48, "y": 79, "angle": -163, "length": 0.79}, "handL": {"x": 80, "y": 79, "angle": 163, "length": 0.79}},
+      "SW": {"neck": {"x": 62, "y": 42}, "handR": {"x": 51, "y": 72, "angle": -126, "length": 0.97, "behind": true}, "handL": {"x": 74, "y": 83, "angle": -147, "length": 0.85}},
+      "W": {"neck": {"x": 62, "y": 42}, "handR": {"x": 62, "y": 70, "angle": -106, "length": 0.92, "behind": true}, "handL": {"x": 62, "y": 85, "angle": -117}},
+      "NW": {"neck": {"x": 62, "y": 43}, "handR": {"x": 74, "y": 74, "angle": -90, "length": 0.46, "behind": true}, "handL": {"x": 51, "y": 84, "angle": -100, "length": 0.8}},
+      "N": {"neck": {"x": 64, "y": 44}, "handR": {"x": 80, "y": 80, "angle": 79, "length": 0.23}, "handL": {"x": 48, "y": 80, "angle": -79, "length": 0.23}}
+     }
+    },
+    {
+     "id": "walk7",
+     "pose": {
+      "root": [0, -0.02999999999999999, 0],
+      "pelvis": [2, 4.242640687119284, 0],
+      "chest": [3, -9.192388155425116, 0],
+      "head": [-3, 4.949747468305832, 0],
+      "handR": [0.24, -0.87, -0.23698484809834985],
+      "handL": [0.24, -0.87, 0.35698484809834985],
+      "elbowR": [0.35, -0.3, -1],
+      "elbowL": [0.35, -0.3, -1],
+      "footR": [-0.1, 0.11908324587542062, 0.25625],
+      "footL": [-0.1, 0, -0.20000000000000007],
+      "toeR": [-0.6177064907490823, -6],
+      "toeL": [0, -6],
+      "kneeR": [0.12, 0, 1],
+      "kneeL": [0.12, 0, 1],
+      "carry": true,
+      "swing": [-0.24748737341529167, -0.45000000000000007]
+     },
+     "anchors": {
+      "S": {"neck": {"x": 64, "y": 44}, "handR": {"x": 48, "y": 72, "angle": -158, "length": 0.81, "behind": true}, "handL": {"x": 79, "y": 85, "angle": 169, "length": 0.78}},
+      "SW": {"neck": {"x": 62, "y": 42}, "handR": {"x": 60, "y": 68, "angle": -123, "length": 0.99, "behind": true}, "handL": {"x": 65, "y": 87, "angle": -143, "length": 0.88}},
+      "W": {"neck": {"x": 62, "y": 42}, "handR": {"x": 74, "y": 70, "angle": -104, "length": 0.89, "behind": true}, "handL": {"x": 50, "y": 85, "angle": -115}},
+      "NW": {"neck": {"x": 62, "y": 44}, "handR": {"x": 82, "y": 77, "angle": -87, "length": 0.39, "behind": true}, "handL": {"x": 43, "y": 80, "angle": -99, "length": 0.75}},
+      "N": {"neck": {"x": 64, "y": 44}, "handR": {"x": 80, "y": 84, "angle": 83, "length": 0.31}, "handL": {"x": 49, "y": 75, "angle": -71, "length": 0.16, "behind": true}}
+     }
+    }
+   ]
+  },
+  {
+   "id": "sit",
+   "views": "Five",
+   "fps": 4,
+   "looping": true,
+   "hit_frame": null,
+   "frames": [
+    {
+     "id": "sit0",
+     "pose": {
+      "root": [0, -0.86, -0.04],
+      "pelvis": [-8, 0, 0],
+      "chest": [12, 0, 0],
+      "head": [-4, 0, 0],
+      "handR": [0.3, -0.72, 0.42],
+      "handL": [0.3, -0.72, 0.42],
+      "elbowR": [1, -0.3, -0.6],
+      "elbowL": [1, -0.3, -0.6],
+      "gripR": [0.5, 0.3, 1],
+      "gripL": [0.5, 0.3, 1],
+      "footR": [-0.12, 0, 0.42],
+      "footL": [-0.12, 0, 0.42],
+      "toeR": [0, 30],
+      "toeL": [0, 30],
+      "kneeR": [1, 0.5, 0.3],
+      "kneeL": [1, 0.5, 0.3],
+      "carry": true
+     },
+     "anchors": {
+      "S": {"neck": {"x": 64, "y": 67}, "handR": {"x": 46, "y": 104, "angle": -117, "length": 0.49}, "handL": {"x": 82, "y": 104, "angle": 117, "length": 0.49}},
+      "SW": {"neck": {"x": 66, "y": 66}, "handR": {"x": 43, "y": 96, "angle": -88, "length": 0.93}, "handL": {"x": 68, "y": 107, "angle": -128, "length": 0.4}},
+      "W": {"neck": {"x": 67, "y": 68}, "handR": {"x": 52, "y": 91, "angle": -67, "length": 0.96, "behind": true}, "handL": {"x": 52, "y": 107, "angle": -91, "length": 0.88}},
+      "NW": {"neck": {"x": 66, "y": 71}, "handR": {"x": 68, "y": 91, "angle": -28, "length": 0.68, "behind": true}, "handL": {"x": 43, "y": 103, "angle": -71, "length": 0.98}},
+      "N": {
+       "neck": {"x": 64, "y": 72},
+       "handR": {"x": 82, "y": 96, "angle": 37, "length": 0.72, "behind": true},
+       "handL": {"x": 46, "y": 96, "angle": -37, "length": 0.72, "behind": true}
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "stance",
+   "views": "Two",
+   "fps": 6,
+   "looping": true,
+   "hit_frame": null,
+   "frames": [
+    {
+     "id": "stance0",
+     "pose": {
+      "root": [0, -0.08, 0.02],
+      "pelvis": [6, -14, 0],
+      "chest": [8, -8, 0],
+      "head": [-10, 20, 0],
+      "handR": [0.34, -0.55, 0.3],
+      "handL": [0.24, -0.34, 0.5],
+      "elbowR": [1, -0.4, -0.7],
+      "elbowL": [1, -0.6, -0.5],
+      "gripR": [0.15, 0.75, 0.7],
+      "gripL": [0, 0.4, 1],
+      "footR": [0.26, 0, -0.08],
+      "footL": [0.22, 0, 0.1],
+      "toeR": [0, 14],
+      "toeL": [0, 4]
+     },
+     "anchors": {
+      "SW": {"neck": {"x": 58, "y": 45}, "handR": {"x": 44, "y": 65, "angle": -64, "length": 0.91, "behind": true}, "handL": {"x": 49, "y": 75, "angle": -93, "length": 0.91}},
+      "NW": {
+       "neck": {"x": 60, "y": 43},
+       "handR": {"x": 76, "y": 64, "angle": -13, "length": 0.88, "behind": true},
+       "handL": {"x": 41, "y": 61, "angle": -36, "length": 0.66, "behind": true}
+      }
+     }
+    },
+    {
+     "id": "stance1",
+     "pose": {
+      "root": [0, -0.092, 0.02],
+      "pelvis": [6, -14, 0],
+      "chest": [8, -8, 0],
+      "head": [-10, 20, 0],
+      "handR": [0.34, -0.5548000000000001, 0.3],
+      "handL": [0.24, -0.3496, 0.5],
+      "elbowR": [1, -0.4, -0.7],
+      "elbowL": [1, -0.6, -0.5],
+      "gripR": [0.15, 0.75, 0.7],
+      "gripL": [0, 0.4, 1],
+      "footR": [0.26, 0, -0.08],
+      "footL": [0.22, 0, 0.1],
+      "toeR": [0, 14],
+      "toeL": [0, 4]
+     },
+     "anchors": {
+      "SW": {"neck": {"x": 58, "y": 45}, "handR": {"x": 44, "y": 65, "angle": -64, "length": 0.91, "behind": true}, "handL": {"x": 49, "y": 76, "angle": -93, "length": 0.91}},
+      "NW": {
+       "neck": {"x": 60, "y": 44},
+       "handR": {"x": 76, "y": 64, "angle": -13, "length": 0.88, "behind": true},
+       "handL": {"x": 41, "y": 61, "angle": -36, "length": 0.66, "behind": true}
+      }
+     }
+    },
+    {
+     "id": "stance2",
+     "pose": {
+      "root": [0, -0.11, 0.02],
+      "pelvis": [6, -14, 0],
+      "chest": [8, -8, 0],
+      "head": [-10, 20, 0],
+      "handR": [0.34, -0.562, 0.3],
+      "handL": [0.24, -0.36400000000000005, 0.5],
+      "elbowR": [1, -0.4, -0.7],
+      "elbowL": [1, -0.6, -0.5],
+      "gripR": [0.15, 0.75, 0.7],
+      "gripL": [0, 0.4, 1],
+      "footR": [0.26, 0, -0.08],
+      "footL": [0.22, 0, 0.1],
+      "toeR": [0, 14],
+      "toeL": [0, 4]
+     },
+     "anchors": {
+      "SW": {"neck": {"x": 58, "y": 46}, "handR": {"x": 44, "y": 66, "angle": -64, "length": 0.91, "behind": true}, "handL": {"x": 49, "y": 77, "angle": -93, "length": 0.91}},
+      "NW": {
+       "neck": {"x": 60, "y": 44},
+       "handR": {"x": 76, "y": 65, "angle": -13, "length": 0.88, "behind": true},
+       "handL": {"x": 41, "y": 63, "angle": -36, "length": 0.66, "behind": true}
+      }
+     }
+    },
+    {
+     "id": "stance3",
+     "pose": {
+      "root": [0, -0.11, 0.02],
+      "pelvis": [6, -14, 0],
+      "chest": [8, -8, 0],
+      "head": [-10, 20, 0],
+      "handR": [0.34, -0.562, 0.3],
+      "handL": [0.24, -0.36400000000000005, 0.5],
+      "elbowR": [1, -0.4, -0.7],
+      "elbowL": [1, -0.6, -0.5],
+      "gripR": [0.15, 0.75, 0.7],
+      "gripL": [0, 0.4, 1],
+      "footR": [0.26, 0, -0.08],
+      "footL": [0.22, 0, 0.1],
+      "toeR": [0, 14],
+      "toeL": [0, 4]
+     },
+     "anchors": {
+      "SW": {"neck": {"x": 58, "y": 46}, "handR": {"x": 44, "y": 66, "angle": -64, "length": 0.91, "behind": true}, "handL": {"x": 49, "y": 77, "angle": -93, "length": 0.91}},
+      "NW": {
+       "neck": {"x": 60, "y": 44},
+       "handR": {"x": 76, "y": 65, "angle": -13, "length": 0.88, "behind": true},
+       "handL": {"x": 41, "y": 63, "angle": -36, "length": 0.66, "behind": true}
+      }
+     }
+    },
+    {
+     "id": "stance4",
+     "pose": {
+      "root": [0, -0.098, 0.02],
+      "pelvis": [6, -14, 0],
+      "chest": [8, -8, 0],
+      "head": [-10, 20, 0],
+      "handR": [0.34, -0.5572, 0.3],
+      "handL": [0.24, -0.35440000000000005, 0.5],
+      "elbowR": [1, -0.4, -0.7],
+      "elbowL": [1, -0.6, -0.5],
+      "gripR": [0.15, 0.75, 0.7],
+      "gripL": [0, 0.4, 1],
+      "footR": [0.26, 0, -0.08],
+      "footL": [0.22, 0, 0.1],
+      "toeR": [0, 14],
+      "toeL": [0, 4]
+     },
+     "anchors": {
+      "SW": {"neck": {"x": 58, "y": 45}, "handR": {"x": 44, "y": 65, "angle": -64, "length": 0.91, "behind": true}, "handL": {"x": 49, "y": 76, "angle": -93, "length": 0.91}},
+      "NW": {
+       "neck": {"x": 60, "y": 44},
+       "handR": {"x": 76, "y": 65, "angle": -13, "length": 0.88, "behind": true},
+       "handL": {"x": 41, "y": 62, "angle": -36, "length": 0.66, "behind": true}
+      }
+     }
+    },
+    {
+     "id": "stance5",
+     "pose": {
+      "root": [0, -0.08600000000000001, 0.02],
+      "pelvis": [6, -14, 0],
+      "chest": [8, -8, 0],
+      "head": [-10, 20, 0],
+      "handR": [0.34, -0.5524, 0.3],
+      "handL": [0.24, -0.34480000000000005, 0.5],
+      "elbowR": [1, -0.4, -0.7],
+      "elbowL": [1, -0.6, -0.5],
+      "gripR": [0.15, 0.75, 0.7],
+      "gripL": [0, 0.4, 1],
+      "footR": [0.26, 0, -0.08],
+      "footL": [0.22, 0, 0.1],
+      "toeR": [0, 14],
+      "toeL": [0, 4]
+     },
+     "anchors": {
+      "SW": {"neck": {"x": 58, "y": 45}, "handR": {"x": 44, "y": 65, "angle": -64, "length": 0.91, "behind": true}, "handL": {"x": 49, "y": 75, "angle": -93, "length": 0.91}},
+      "NW": {
+       "neck": {"x": 60, "y": 44},
+       "handR": {"x": 76, "y": 64, "angle": -13, "length": 0.88, "behind": true},
+       "handL": {"x": 41, "y": 61, "angle": -36, "length": 0.66, "behind": true}
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "attack",
+   "views": "Two",
+   "fps": 12,
+   "looping": false,
+   "hit_frame": 3,
+   "frames": [
+    {
+     "id": "attack0",
+     "pose": {
+      "root": [0, -0.08, 0.02],
+      "pelvis": [4, -28, 0],
+      "chest": [4, -20, 0],
+      "head": [-6, 42, 0],
+      "handR": [0.3, -0.4, 0.1],
+      "handL": [0.24, -0.34, 0.5],
+      "elbowR": [1, -0.4, -0.7],
+      "elbowL": [1, -0.6, -0.5],
+      "gripR": [0.15, 0.75, 0.7],
+      "gripL": [0, 0.4, 1],
+      "footR": [0.26, 0, -0.08],
+      "footL": [0.22, 0, 0.1],
+      "toeR": [0, 14],
+      "toeL": [0, 4]
+     },
+     "anchors": {
+      "SW": {"neck": {"x": 60, "y": 43}, "handR": {"x": 57, "y": 56, "angle": -50, "length": 0.99, "behind": true}, "handL": {"x": 41, "y": 69, "angle": -76}},
+      "NW": {
+       "neck": {"x": 63, "y": 44},
+       "handR": {"x": 81, "y": 64, "angle": 11, "length": 0.92, "behind": true},
+       "handL": {"x": 49, "y": 55, "angle": 4, "length": 0.66, "behind": true}
+      }
+     }
+    },
+    {
+     "id": "attack1",
+     "pose": {
+      "root": [0, -0.06, -0.08],
+      "pelvis": [0, -34, 0],
+      "chest": [0, -30, -4],
+      "head": [-2, 58, 0],
+      "handR": [0.42, -0.22, -0.3],
+      "handL": [0.1, -0.2, 0.62],
+      "elbowR": [1, -0.4, -0.7],
+      "elbowL": [1, -0.6, -0.5],
+      "gripR": [-0.1, 0.1, 1],
+      "gripL": [0, 0.4, 1],
+      "footR": [0.3, 0, -0.12],
+      "footL": [0.22, 0, 0.12],
+      "toeR": [0, 16]
+     },
+     "anchors": {
+      "SW": {"neck": {"x": 66, "y": 41}, "handR": {"x": 83, "y": 52, "angle": -78, "length": 0.99, "behind": true}, "handL": {"x": 40, "y": 54, "angle": -61, "length": 0.99}},
+      "NW": {"neck": {"x": 67, "y": 47}, "handR": {"x": 83, "y": 73, "angle": 24, "length": 0.58}, "handL": {"x": 65, "y": 47, "angle": 24, "length": 0.8, "behind": true}}
+     }
+    },
+    {
+     "id": "attack2",
+     "pose": {
+      "root": [0, -0.1, 0.04],
+      "pelvis": [6, -6, 0],
+      "chest": [8, 4, 0],
+      "head": [-8, 4, 0],
+      "handR": [0.1, -0.16, 0.6],
+      "handL": [0.3, -0.42, 0.3],
+      "elbowR": [1, -0.4, -0.7],
+      "elbowL": [1, -0.6, -0.5],
+      "gripR": [-0.1, 0.05, 1],
+      "gripL": [0, 0.4, 1],
+      "footR": [0.3, 0, -0.12],
+      "footL": [0.22, 0, 0.12],
+      "toeR": [0, 16]
+     },
+     "anchors": {
+      "SW": {"neck": {"x": 58, "y": 46}, "handR": {"x": 37, "y": 65, "angle": -128, "length": 0.82}, "handL": {"x": 64, "y": 77, "angle": -104, "length": 0.75}},
+      "NW": {
+       "neck": {"x": 59, "y": 44},
+       "handR": {"x": 52, "y": 51, "angle": -81, "length": 0.75, "behind": true},
+       "handL": {"x": 41, "y": 69, "angle": -56, "length": 0.81, "behind": true}
+      }
+     }
+    },
+    {
+     "id": "attack3",
+     "pose": {
+      "root": [0, -0.16, 0.14],
+      "pelvis": [10, 12, 0],
+      "chest": [10, 16, 0],
+      "head": [-12, -26, 0],
+      "handR": [0.4, 0.06, 0.9],
+      "handL": [0.5, -0.55, -0.2],
+      "elbowR": [1, -0.4, -0.7],
+      "elbowL": [1, -0.6, -0.5],
+      "gripR": [0.42, 0.08, 1],
+      "gripL": [0, 0.4, 1],
+      "footR": [-0.1, 0, -0.6],
+      "footL": [-0.1, 0, 0.5],
+      "toeR": [30, 14],
+      "toeL": [0, -14],
+      "kneeR": [0.4, 0, 1],
+      "kneeL": [0.15, 0, 1]
+     },
+     "anchors": {
+      "SW": {"neck": {"x": 56, "y": 55}, "handR": {"x": 27, "y": 80, "angle": -132, "length": 0.84}, "handL": {"x": 85, "y": 73, "angle": -143, "length": 0.5}},
+      "NW": {"neck": {"x": 52, "y": 49}, "handR": {"x": 29, "y": 51, "angle": -86, "length": 0.74, "behind": true}, "handL": {"x": 59, "y": 84, "angle": -80, "length": 0.97}}
+     }
+    },
+    {
+     "id": "attack4",
+     "pose": {
+      "root": [0, -0.17, 0.12],
+      "pelvis": [10, 10, 0],
+      "chest": [10, 14, 0],
+      "head": [-12, -22, 0],
+      "handR": [0.36, 0.02, 0.88],
+      "handL": [0.48, -0.58, -0.14],
+      "elbowR": [1, -0.4, -0.7],
+      "elbowL": [1, -0.6, -0.5],
+      "gripR": [0.38, 0.05, 1],
+      "gripL": [0, 0.4, 1],
+      "footR": [-0.1, 0, -0.6],
+      "footL": [-0.1, 0, 0.5],
+      "toeR": [30, 14],
+      "toeL": [0, -14],
+      "kneeR": [0.4, 0, 1],
+      "kneeL": [0.15, 0, 1]
+     },
+     "anchors": {
+      "SW": {"neck": {"x": 56, "y": 54}, "handR": {"x": 27, "y": 79, "angle": -132, "length": 0.86}, "handL": {"x": 84, "y": 75, "angle": -137, "length": 0.53}},
+      "NW": {"neck": {"x": 52, "y": 48}, "handR": {"x": 32, "y": 51, "angle": -87, "length": 0.71, "behind": true}, "handL": {"x": 56, "y": 84, "angle": -78, "length": 0.95}}
+     }
+    },
+    {
+     "id": "attack5",
+     "pose": {
+      "root": [0, -0.09, 0.05],
+      "pelvis": [6, -8, 0],
+      "chest": [8, 0, 0],
+      "head": [-10, 8, 0],
+      "handR": [0.16, -0.44, 0.56],
+      "handL": [0.2, -0.5, 0.4],
+      "elbowR": [1, -0.4, -0.7],
+      "elbowL": [1, -0.6, -0.5],
+      "gripR": [0.15, 0.75, 0.7],
+      "gripL": [0, 0.4, 1],
+      "footR": [0.3, 0, -0.12],
+      "footL": [0.22, 0, 0.12],
+      "toeR": [0, 16]
+     },
+     "anchors": {
+      "SW": {"neck": {"x": 57, "y": 46}, "handR": {"x": 37, "y": 71, "angle": -68, "length": 0.81}, "handL": {"x": 57, "y": 79, "angle": -101, "length": 0.81}},
+      "NW": {
+       "neck": {"x": 59, "y": 44},
+       "handR": {"x": 59, "y": 59, "angle": -25, "length": 0.91, "behind": true},
+       "handL": {"x": 42, "y": 69, "angle": -51, "length": 0.77, "behind": true}
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "attack_sword",
+   "views": "Two",
+   "fps": 12,
+   "looping": false,
+   "hit_frame": 3,
+   "frames": [
+    {
+     "id": "attack_sword0",
+     "pose": {
+      "root": [0, -0.05, -0.04],
+      "pelvis": [2, -28, 0],
+      "chest": [2, -20, -4],
+      "head": [-4, 42, 0],
+      "handR": [0.5, -0.04, 0.12],
+      "handL": [0.24, -0.34, 0.5],
+      "elbowR": [1, -0.4, -0.7],
+      "elbowL": [1, -0.6, -0.5],
+      "gripR": [0.4, 1, 0],
+      "gripL": [0, 0.4, 1],
+      "footR": [0.3, 0, -0.12],
+      "footL": [0.22, 0, 0.12],
+      "toeR": [0, 16]
+     },
+     "anchors": {
+      "SW": {"neck": {"x": 63, "y": 42}, "handR": {"x": 58, "y": 39, "angle": -2, "behind": true}, "handL": {"x": 43, "y": 66, "angle": -72}},
+      "NW": {
+       "neck": {"x": 66, "y": 45},
+       "handR": {"x": 91, "y": 52, "angle": 27, "length": 0.93, "behind": true},
+       "handL": {"x": 51, "y": 54, "angle": 6, "length": 0.71, "behind": true}
+      }
+     }
+    },
+    {
+     "id": "attack_sword1",
+     "pose": {
+      "root": [0, -0.04, -0.1],
+      "pelvis": [-4, -34, 0],
+      "chest": [-6, -30, -8],
+      "head": [4, 58, 0],
+      "handR": [0.42, 0.52, -0.14],
+      "handL": [0.1, -0.12, 0.66],
+      "elbowR": [1, 0, -0.3],
+      "elbowL": [1, -0.6, -0.5],
+      "gripR": [0.3, 0.45, -0.9],
+      "gripL": [0, 0.4, 1],
+      "footR": [0.3, 0, -0.12],
+      "footL": [0.22, 0, 0.12],
+      "toeR": [0, 16]
+     },
+     "anchors": {
+      "SW": {"neck": {"x": 72, "y": 41}, "handR": {"x": 86, "y": 23, "angle": 77, "behind": true}, "handL": {"x": 43, "y": 46, "angle": -52}},
+      "NW": {"neck": {"x": 69, "y": 50}, "handR": {"x": 89, "y": 47, "angle": 171, "length": 0.24}, "handL": {"x": 67, "y": 41, "angle": 23, "length": 0.88, "behind": true}}
+     }
+    },
+    {
+     "id": "attack_sword2",
+     "pose": {
+      "root": [0, -0.07, 0],
+      "pelvis": [2, -14, 0],
+      "chest": [4, -8, -2],
+      "head": [-4, 20, 0],
+      "handR": [0.44, 0.42, 0.35],
+      "handL": [0.3, -0.3, 0.45],
+      "elbowR": [1, 0, -0.1],
+      "elbowL": [1, -0.6, -0.5],
+      "gripR": [1, 0.36, 0.1],
+      "gripL": [0, 0.4, 1],
+      "footR": [0.3, 0, -0.12],
+      "footL": [0.22, 0, 0.12],
+      "toeR": [0, 16]
+     },
+     "anchors": {
+      "SW": {"neck": {"x": 61, "y": 43}, "handR": {"x": 39, "y": 29, "angle": -37, "length": 0.8, "behind": true}, "handL": {"x": 53, "y": 70, "angle": -85, "length": 0.89}},
+      "NW": {
+       "neck": {"x": 63, "y": 45},
+       "handR": {"x": 78, "y": 27, "angle": 59, "length": 0.95, "behind": true},
+       "handL": {"x": 41, "y": 58, "angle": -29, "length": 0.74, "behind": true}
+      }
+     }
+    },
+    {
+     "id": "attack_sword3",
+     "pose": {
+      "root": [0, -0.17, 0.14],
+      "pelvis": [12, 8, 0],
+      "chest": [14, 12, 4],
+      "head": [-16, -18, 0],
+      "handR": [0.34, 0.02, 0.92],
+      "handL": [0.5, -0.55, -0.2],
+      "elbowR": [1, -0.4, -0.7],
+      "elbowL": [1, -0.6, -0.5],
+      "gripR": [0.3, 0.05, 1],
+      "gripL": [0, 0.4, 1],
+      "footR": [-0.1, 0, -0.6],
+      "footL": [-0.1, 0, 0.5],
+      "toeR": [30, 14],
+      "toeL": [0, -14],
+      "kneeR": [0.4, 0, 1],
+      "kneeL": [0.15, 0, 1]
+     },
+     "anchors": {
+      "SW": {"neck": {"x": 55, "y": 56}, "handR": {"x": 25, "y": 83, "angle": -136, "length": 0.89}, "handL": {"x": 85, "y": 75, "angle": -140, "length": 0.62}},
+      "NW": {"neck": {"x": 49, "y": 49}, "handR": {"x": 31, "y": 53, "angle": -94, "length": 0.69, "behind": true}, "handL": {"x": 56, "y": 84, "angle": -82, "length": 0.92}}
+     }
+    },
+    {
+     "id": "attack_sword4",
+     "pose": {
+      "root": [0, -0.2, 0.15],
+      "pelvis": [14, 22, 0],
+      "chest": [16, 26, 6],
+      "head": [-18, -40, 0],
+      "handR": [-0.38, -0.5, 0.7],
+      "handL": [0.52, -0.55, -0.3],
+      "elbowR": [1, -0.4, -0.7],
+      "elbowL": [1, -0.6, -0.5],
+      "gripR": [-0.9, -0.5, 0.45],
+      "gripL": [0, 0.4, 1],
+      "footR": [-0.1, 0, -0.6],
+      "footL": [-0.1, 0, 0.5],
+      "toeR": [30, 14],
+      "toeL": [0, -14],
+      "kneeR": [0.4, 0, 1],
+      "kneeL": [0.15, 0, 1]
+     },
+     "anchors": {
+      "SW": {"neck": {"x": 59, "y": 60}, "handR": {"x": 67, "y": 95, "angle": 123, "length": 0.98}, "handL": {"x": 83, "y": 66, "angle": 171, "length": 0.56, "behind": true}},
+      "NW": {"neck": {"x": 47, "y": 53}, "handR": {"x": 36, "y": 87, "angle": -176, "length": 0.88}, "handL": {"x": 72, "y": 81, "angle": -98}}
+     }
+    },
+    {
+     "id": "attack_sword5",
+     "pose": {
+      "root": [0, -0.12, 0.06],
+      "pelvis": [10, 10, 0],
+      "chest": [12, 14, 2],
+      "head": [-14, -16, 0],
+      "handR": [-0.24, -0.58, 0.58],
+      "handL": [0.34, -0.6, 0.1],
+      "elbowR": [1, -0.4, -0.7],
+      "elbowL": [1, -0.6, -0.5],
+      "gripR": [-0.8, -0.2, 0.7],
+      "gripL": [0, 0.4, 1],
+      "footR": [0.3, 0, -0.12],
+      "footL": [0.22, 0, 0.12],
+      "toeR": [0, 16]
+     },
+     "anchors": {
+      "SW": {"neck": {"x": 58, "y": 50}, "handR": {"x": 56, "y": 85, "angle": 144, "length": 0.87}, "handL": {"x": 78, "y": 78, "angle": -140, "length": 0.55}},
+      "NW": {"neck": {"x": 53, "y": 46}, "handR": {"x": 42, "y": 75, "angle": -128, "length": 0.96, "behind": true}, "handL": {"x": 52, "y": 81, "angle": -80, "length": 0.95}}
+     }
+    }
+   ]
+  },
+  {
+   "id": "attack_rod",
+   "views": "Two",
+   "fps": 12,
+   "looping": false,
+   "hit_frame": 3,
+   "frames": [
+    {
+     "id": "attack_rod0",
+     "pose": {
+      "root": [0, -0.05, -0.02],
+      "pelvis": [2, -12, 0],
+      "chest": [0, -4, 0],
+      "head": [-4, 14, 0],
+      "handR": [0.02, -0.05, 0.62],
+      "handL": [0, -0.2, 0.66],
+      "elbowR": [1, -0.4, -0.7],
+      "elbowL": [1, -0.6, -0.5],
+      "gripR": [-0.1, 1, 0.2],
+      "gripL": [-0.1, 1, 0.2],
+      "footR": [0.3, 0, -0.12],
+      "footL": [0.22, 0, 0.12],
+      "toeR": [0, 16]
+     },
+     "anchors": {
+      "SW": {"neck": {"x": 63, "y": 43}, "handR": {"x": 40, "y": 53, "angle": -11, "length": 0.79}, "handL": {"x": 45, "y": 64, "angle": -16, "length": 0.89}},
+      "NW": {
+       "neck": {"x": 64, "y": 45},
+       "handR": {"x": 58, "y": 43, "angle": -12, "length": 0.95, "behind": true},
+       "handL": {"x": 47, "y": 50, "angle": -2, "length": 0.98, "behind": true}
+      }
+     }
+    },
+    {
+     "id": "attack_rod1",
+     "pose": {
+      "root": [0, 0, -0.08],
+      "pelvis": [-6, -10, 0],
+      "chest": [-10, -4, 0],
+      "head": [6, 12, 0],
+      "handR": [-0.04, 0.72, -0.1],
+      "handL": [-0.12, 0.68, 0.02],
+      "elbowR": [1, 0.1, 0.1],
+      "elbowL": [1, 0.1, 0.1],
+      "gripR": [0.25, 0.1, -1],
+      "gripL": [0.25, 0.1, -1],
+      "footR": [0.3, 0, -0.12],
+      "footL": [0.22, 0, 0.12],
+      "toeR": [0, 16]
+     },
+     "anchors": {
+      "SW": {
+       "neck": {"x": 72, "y": 41},
+       "handR": {"x": 79, "y": 20, "angle": 77, "length": 0.71, "behind": true},
+       "handL": {"x": 77, "y": 23, "angle": 91, "length": 0.94, "behind": true}
+      },
+      "NW": {"neck": {"x": 70, "y": 50}, "handR": {"x": 78, "y": 36, "angle": 124, "length": 0.84}, "handL": {"x": 72, "y": 36, "angle": 154, "length": 0.65}}
+     }
+    },
+    {
+     "id": "attack_rod2",
+     "pose": {
+      "root": [0, 0.01, -0.04],
+      "pelvis": [-2, -8, 0],
+      "chest": [-6, -2, 0],
+      "head": [2, 10, 0],
+      "handR": [0.02, 0.58, 0.24],
+      "handL": [-0.12, 0.5, 0.34],
+      "elbowR": [1, 0.1, 0.1],
+      "elbowL": [1, 0.1, 0.1],
+      "gripR": [0.9, 0.16, -0.6],
+      "gripL": [0.9, 0.16, -0.6],
+      "footR": [0.3, 0, -0.12],
+      "footL": [0.22, 0, 0.12],
+      "toeR": [0, 16]
+     },
+     "anchors": {
+      "SW": {"neck": {"x": 68, "y": 41}, "handR": {"x": 59, "y": 26, "angle": -1, "length": 0.51}, "handL": {"x": 60, "y": 32, "angle": 96, "length": 0.94}},
+      "NW": {"neck": {"x": 67, "y": 48}, "handR": {"x": 68, "y": 29, "angle": 86, "behind": true}, "handL": {"x": 60, "y": 32, "angle": -136, "length": 0.5, "behind": true}}
+     }
+    },
+    {
+     "id": "attack_rod3",
+     "pose": {
+      "root": [0, -0.18, 0.12],
+      "pelvis": [16, 0, 0],
+      "chest": [18, 0, 0],
+      "head": [-22, 0, 0],
+      "handR": [-0.02, 0.06, 0.86],
+      "handL": [-0.26, -0.1, 0.8],
+      "elbowR": [1, -0.4, -0.7],
+      "elbowL": [1, -0.6, -0.5],
+      "gripR": [0.1, -0.1, 1],
+      "gripL": [-0.1, 0.12, 1],
+      "footR": [-0.1, 0, -0.6],
+      "footL": [-0.1, 0, 0.5],
+      "toeR": [30, 14],
+      "toeL": [0, -14],
+      "kneeR": [0.4, 0, 1],
+      "kneeL": [0.15, 0, 1]
+     },
+     "anchors": {
+      "SW": {"neck": {"x": 50, "y": 57}, "handR": {"x": 28, "y": 82, "angle": -142, "length": 0.99}, "handL": {"x": 34, "y": 84, "angle": -133, "length": 0.96}},
+      "NW": {
+       "neck": {"x": 50, "y": 46, "behind": true},
+       "handR": {"x": 36, "y": 56, "angle": -122, "length": 0.55, "behind": true},
+       "handL": {"x": 38, "y": 62, "angle": -99, "length": 0.56, "behind": true}
+      }
+     }
+    },
+    {
+     "id": "attack_rod4",
+     "pose": {
+      "root": [0, -0.21, 0.13],
+      "pelvis": [20, 0, 0],
+      "chest": [22, 0, 0],
+      "head": [-26, 0, 0],
+      "handR": [-0.12, -0.2, 0.86],
+      "handL": [-0.16, -0.36, 0.76],
+      "elbowR": [1, -0.4, -0.7],
+      "elbowL": [1, -0.6, -0.5],
+      "gripR": [0.35, -0.12, 1],
+      "gripL": [0.35, -0.12, 1],
+      "footR": [-0.1, 0, -0.6],
+      "footL": [-0.1, 0, 0.5],
+      "toeR": [30, 14],
+      "toeL": [0, -14],
+      "kneeR": [0.4, 0, 1],
+      "kneeL": [0.15, 0, 1]
+     },
+     "anchors": {
+      "SW": {"neck": {"x": 47, "y": 60}, "handR": {"x": 35, "y": 93, "angle": -137, "length": 0.99}, "handL": {"x": 42, "y": 93, "angle": -168, "length": 0.96}},
+      "NW": {
+       "neck": {"x": 47, "y": 47, "behind": true},
+       "handR": {"x": 38, "y": 71, "angle": -148, "length": 0.39, "behind": true},
+       "handL": {"x": 40, "y": 75, "angle": -129, "length": 0.86, "behind": true}
+      }
+     }
+    },
+    {
+     "id": "attack_rod5",
+     "pose": {
+      "root": [0, -0.1, 0.05],
+      "pelvis": [10, -8, 0],
+      "chest": [12, -2, 0],
+      "head": [-14, 10, 0],
+      "handR": [0.02, -0.4, 0.68],
+      "handL": [0, -0.5, 0.62],
+      "elbowR": [1, -0.4, -0.7],
+      "elbowL": [1, -0.6, -0.5],
+      "gripR": [0, 0.3, 1],
+      "gripL": [0, 0.3, 1],
+      "footR": [0.3, 0, -0.12],
+      "footL": [0.22, 0, 0.12],
+      "toeR": [0, 16]
+     },
+     "anchors": {
+      "SW": {"neck": {"x": 54, "y": 48}, "handR": {"x": 36, "y": 76, "angle": -113, "length": 0.88}, "handL": {"x": 47, "y": 83, "angle": -113, "length": 0.88}},
+      "NW": {
+       "neck": {"x": 56, "y": 43},
+       "handR": {"x": 53, "y": 62, "angle": -63, "length": 0.64, "behind": true},
+       "handL": {"x": 44, "y": 69, "angle": -63, "length": 0.64, "behind": true}
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "attack_bow",
+   "views": "Two",
+   "fps": 10,
+   "looping": false,
+   "hit_frame": 4,
+   "frames": [
+    {
+     "id": "attack_bow0",
+     "pose": {
+      "root": [0, -0.06, 0],
+      "pelvis": [2, -32, 0],
+      "chest": [4, -16, 0],
+      "head": [-4, 46, 0],
+      "handR": [-0.1, -0.5, 0.6],
+      "handL": [0.5, -0.5, 0.55],
+      "elbowR": [1, 0.15, -0.3],
+      "elbowL": [0.2, -1, -0.4],
+      "gripR": [0.15, 0.75, 0.7],
+      "gripL": [0, 1, 0.1],
+      "footR": [-0.08, 0, -0.34],
+      "footL": [-0.1, 0, 0.36],
+      "toeR": [0, 44],
+      "toeL": [0, -10]
+     },
+     "anchors": {
+      "SW": {"neck": {"x": 61, "y": 42}, "handR": {"x": 42, "y": 65, "angle": -48, "length": 0.99, "behind": true}, "handL": {"x": 41, "y": 78, "angle": -13, "length": 0.9}},
+      "NW": {
+       "neck": {"x": 64, "y": 44},
+       "handR": {"x": 68, "y": 60, "angle": 11, "length": 0.93, "behind": true},
+       "handL": {"x": 39, "y": 59, "angle": 0, "length": 0.96, "behind": true}
+      }
+     }
+    },
+    {
+     "id": "attack_bow1",
+     "pose": {
+      "root": [0, -0.05, 0],
+      "pelvis": [0, -42, 0],
+      "chest": [0, -26, 0],
+      "head": [-2, 66, 0],
+      "handR": [-0.42, -0.02, 0.74],
+      "handL": [0.86, -0.06, 0.46],
+      "elbowR": [1, 0.15, -0.3],
+      "elbowL": [0.2, -1, -0.4],
+      "gripR": [0.15, 0.75, 0.7],
+      "gripL": [0, 1, 0],
+      "footR": [-0.08, 0, -0.34],
+      "footL": [-0.1, 0, 0.36],
+      "toeR": [0, 44],
+      "toeL": [0, -10],
+      "nock": true
+     },
+     "anchors": {
+      "SW": {"neck": {"x": 64, "y": 42}, "handR": {"x": 36, "y": 48, "angle": -34}, "handL": {"x": 33, "y": 63, "angle": 0, "length": 0.89}},
+      "NW": {
+       "neck": {"x": 64, "y": 45},
+       "handR": {"x": 67, "y": 40, "angle": 24, "length": 0.98, "behind": true},
+       "handL": {"x": 35, "y": 39, "angle": 0, "length": 0.89, "behind": true}
+      }
+     }
+    },
+    {
+     "id": "attack_bow2",
+     "pose": {
+      "root": [0, -0.05, -0.01],
+      "pelvis": [0, -42, 0],
+      "chest": [0, -26, 0],
+      "head": [-2, 66, 0],
+      "handR": [-0.3, 0.08, 0.5],
+      "handL": [0.89, 0.02, 0.42],
+      "elbowR": [1, 0.15, -0.3],
+      "elbowL": [0.2, -1, -0.4],
+      "gripR": [0.15, 0.75, 0.7],
+      "gripL": [0, 1, 0],
+      "footR": [-0.08, 0, -0.34],
+      "footL": [-0.1, 0, 0.36],
+      "toeR": [0, 44],
+      "toeL": [0, -10],
+      "nock": true
+     },
+     "anchors": {
+      "SW": {"neck": {"x": 64, "y": 42}, "handR": {"x": 46, "y": 46, "angle": -34}, "handL": {"x": 34, "y": 61, "angle": 0, "length": 0.89}},
+      "NW": {
+       "neck": {"x": 64, "y": 45},
+       "handR": {"x": 67, "y": 42, "angle": 24, "length": 0.98, "behind": true},
+       "handL": {"x": 34, "y": 37, "angle": 0, "length": 0.89, "behind": true}
+      }
+     }
+    },
+    {
+     "id": "attack_bow3",
+     "pose": {
+      "root": [0, -0.05, -0.03],
+      "pelvis": [0, -42, 0],
+      "chest": [0, -28, -4],
+      "head": [-2, 66, 0],
+      "handR": [-0.06, 0.14, 0.36],
+      "handL": [0.9, 0.05, 0.4],
+      "elbowR": [1, 0.15, -0.3],
+      "elbowL": [0.2, -1, -0.4],
+      "gripR": [0.15, 0.75, 0.7],
+      "gripL": [0, 1, 0],
+      "footR": [-0.08, 0, -0.34],
+      "footL": [-0.1, 0, 0.36],
+      "toeR": [0, 44],
+      "toeL": [0, -10],
+      "nock": true
+     },
+     "anchors": {
+      "SW": {"neck": {"x": 65, "y": 41}, "handR": {"x": 54, "y": 40, "angle": -32, "behind": true}, "handL": {"x": 35, "y": 57, "angle": 2, "length": 0.92}},
+      "NW": {
+       "neck": {"x": 66, "y": 46},
+       "handR": {"x": 74, "y": 44, "angle": 28, "length": 0.99, "behind": true},
+       "handL": {"x": 36, "y": 34, "angle": 4, "length": 0.88, "behind": true}
+      }
+     }
+    },
+    {
+     "id": "attack_bow4",
+     "pose": {
+      "root": [0, -0.05, -0.02],
+      "pelvis": [0, -42, 0],
+      "chest": [0, -30, -4],
+      "head": [-2, 66, 0],
+      "handR": [0.3, 0.14, 0.12],
+      "handL": [0.91, 0.04, 0.4],
+      "elbowR": [1, 0.15, -0.3],
+      "elbowL": [0.2, -1, -0.4],
+      "gripR": [0.15, 0.75, 0.7],
+      "gripL": [0, 1, 0],
+      "palmR": "open",
+      "footR": [-0.08, 0, -0.34],
+      "footL": [-0.1, 0, 0.36],
+      "toeR": [0, 44],
+      "toeL": [0, -10]
+     },
+     "anchors": {
+      "SW": {"neck": {"x": 65, "y": 41}, "handR": {"x": 66, "y": 35, "angle": -31, "length": 0.99, "behind": true}, "handL": {"x": 33, "y": 57, "angle": 2, "length": 0.92}},
+      "NW": {"neck": {"x": 66, "y": 46}, "handR": {"x": 84, "y": 48, "angle": 29, "length": 0.99}, "handL": {"x": 36, "y": 34, "angle": 4, "length": 0.88, "behind": true}}
+     }
+    },
+    {
+     "id": "attack_bow5",
+     "pose": {
+      "root": [0, -0.05, 0],
+      "pelvis": [0, -42, 0],
+      "chest": [0, -26, 0],
+      "head": [-2, 66, 0],
+      "handR": [0.4, 0.02, -0.02],
+      "handL": [0.88, -0.02, 0.44],
+      "elbowR": [1, 0.15, -0.3],
+      "elbowL": [0.2, -1, -0.4],
+      "gripR": [0.15, 0.75, 0.7],
+      "gripL": [0, 1, 0.08],
+      "palmR": "open",
+      "footR": [-0.08, 0, -0.34],
+      "footL": [-0.1, 0, 0.36],
+      "toeR": [0, 44],
+      "toeL": [0, -10]
+     },
+     "anchors": {
+      "SW": {"neck": {"x": 64, "y": 42}, "handR": {"x": 71, "y": 39, "angle": -34, "behind": true}, "handL": {"x": 33, "y": 62, "angle": -5, "length": 0.91}},
+      "NW": {"neck": {"x": 64, "y": 45}, "handR": {"x": 86, "y": 55, "angle": 24, "length": 0.98}, "handL": {"x": 34, "y": 38, "angle": 2, "length": 0.92, "behind": true}}
+     }
+    },
+    {
+     "id": "attack_bow6",
+     "pose": {
+      "root": [0, -0.06, 0],
+      "pelvis": [2, -34, 0],
+      "chest": [4, -18, 0],
+      "head": [-4, 48, 0],
+      "handR": [0.2, -0.45, 0.4],
+      "handL": [0.6, -0.42, 0.5],
+      "elbowR": [1, 0.15, -0.3],
+      "elbowL": [0.2, -1, -0.4],
+      "gripR": [0.15, 0.75, 0.7],
+      "gripL": [0, 1, 0.15],
+      "footR": [-0.08, 0, -0.34],
+      "footL": [-0.1, 0, 0.36],
+      "toeR": [0, 44],
+      "toeL": [0, -10]
+     },
+     "anchors": {
+      "SW": {"neck": {"x": 61, "y": 42}, "handR": {"x": 50, "y": 59, "angle": -47, "behind": true}, "handL": {"x": 40, "y": 76, "angle": -16, "length": 0.91}},
+      "NW": {
+       "neck": {"x": 64, "y": 44},
+       "handR": {"x": 78, "y": 62, "angle": 14, "length": 0.94, "behind": true},
+       "handL": {"x": 37, "y": 56, "angle": 1, "length": 0.98, "behind": true}
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "cast",
+   "views": "Two",
+   "fps": 6,
+   "looping": true,
+   "hit_frame": null,
+   "frames": [
+    {
+     "id": "cast0",
+     "pose": {
+      "root": [0, -0.03, 0],
+      "chest": [-6, 0, 0],
+      "head": [-8, 0, 0],
+      "handR": [0.6, 0.06, 0.5],
+      "handL": [0.62, 0.5, 0.3],
+      "elbowR": [1, -0.6, -0.2],
+      "elbowL": [1, -0.6, -0.2],
+      "gripR": [0.3, 1, 0.1],
+      "gripL": [0.9, 0.5, 0.1],
+      "palmR": "open",
+      "palmL": "open",
+      "footR": [0.26, 0, -0.05],
+      "footL": [0.24, 0, 0.05],
+      "toeR": [0, 6],
+      "swing": [0.2, 0.25],
+      "byView": {"NW": {"handR": [0.7, -0.14, 0.4], "gripR": [0.6, 1, 0]}}
+     },
+     "anchors": {
+      "SW": {"neck": {"x": 66, "y": 42}, "handR": {"x": 31, "y": 40, "angle": -12, "length": 0.97, "behind": true}, "handL": {"x": 79, "y": 41, "angle": 76, "length": 0.6}},
+      "NW": {"neck": {"x": 66, "y": 46}, "handR": {"x": 76, "y": 39, "angle": 25, "length": 0.99, "behind": true}, "handL": {"x": 38, "y": 39, "angle": -75, "length": 0.67}}
+     }
+    },
+    {
+     "id": "cast1",
+     "pose": {
+      "root": [0, -0.018, 0],
+      "chest": [-6, 0, 0],
+      "head": [-8, 0, 0],
+      "handR": [0.6, 0.09, 0.5],
+      "handL": [0.62, 0.53, 0.3],
+      "elbowR": [1, -0.6, -0.2],
+      "elbowL": [1, -0.6, -0.2],
+      "gripR": [0.3, 1, 0.1],
+      "gripL": [0.9, 0.5, 0.1],
+      "palmR": "open",
+      "palmL": "open",
+      "footR": [0.26, 0, -0.05],
+      "footL": [0.24, 0, 0.05],
+      "toeR": [0, 6],
+      "swing": [1.2246467991473533e-17, 0.35],
+      "byView": {"NW": {"handR": [0.7, -0.11000000000000001, 0.4], "gripR": [0.6, 1, 0]}}
+     },
+     "anchors": {
+      "SW": {"neck": {"x": 66, "y": 42}, "handR": {"x": 31, "y": 39, "angle": -12, "length": 0.97, "behind": true}, "handL": {"x": 79, "y": 40, "angle": 76, "length": 0.6}},
+      "NW": {"neck": {"x": 66, "y": 46}, "handR": {"x": 76, "y": 38, "angle": 25, "length": 0.99, "behind": true}, "handL": {"x": 38, "y": 38, "angle": -75, "length": 0.67}}
+     }
+    },
+    {
+     "id": "cast2",
+     "pose": {
+      "root": [0, -0.03, 0],
+      "chest": [-6, 0, 0],
+      "head": [-8, 0, 0],
+      "handR": [0.6, 0.060000000000000005, 0.5],
+      "handL": [0.62, 0.5, 0.3],
+      "elbowR": [1, -0.6, -0.2],
+      "elbowL": [1, -0.6, -0.2],
+      "gripR": [0.3, 1, 0.1],
+      "gripL": [0.9, 0.5, 0.1],
+      "palmR": "open",
+      "palmL": "open",
+      "footR": [0.26, 0, -0.05],
+      "footL": [0.24, 0, 0.05],
+      "toeR": [0, 6],
+      "swing": [-0.2, 0.25],
+      "byView": {"NW": {"handR": [0.7, -0.14, 0.4], "gripR": [0.6, 1, 0]}}
+     },
+     "anchors": {
+      "SW": {"neck": {"x": 66, "y": 42}, "handR": {"x": 31, "y": 40, "angle": -12, "length": 0.97, "behind": true}, "handL": {"x": 79, "y": 41, "angle": 76, "length": 0.6}},
+      "NW": {"neck": {"x": 66, "y": 46}, "handR": {"x": 76, "y": 39, "angle": 25, "length": 0.99, "behind": true}, "handL": {"x": 38, "y": 39, "angle": -75, "length": 0.67}}
+     }
+    },
+    {
+     "id": "cast3",
+     "pose": {
+      "root": [0, -0.041999999999999996, 0],
+      "chest": [-6, 0, 0],
+      "head": [-8, 0, 0],
+      "handR": [0.6, 0.03, 0.5],
+      "handL": [0.62, 0.47, 0.3],
+      "elbowR": [1, -0.6, -0.2],
+      "elbowL": [1, -0.6, -0.2],
+      "gripR": [0.3, 1, 0.1],
+      "gripL": [0.9, 0.5, 0.1],
+      "palmR": "open",
+      "palmL": "open",
+      "footR": [0.26, 0, -0.05],
+      "footL": [0.24, 0, 0.05],
+      "toeR": [0, 6],
+      "swing": [-3.6739403974420595e-17, 0.15],
+      "byView": {"NW": {"handR": [0.7, -0.17, 0.4], "gripR": [0.6, 1, 0]}}
+     },
+     "anchors": {
+      "SW": {"neck": {"x": 66, "y": 42}, "handR": {"x": 31, "y": 42, "angle": -12, "length": 0.97, "behind": true}, "handL": {"x": 79, "y": 42, "angle": 76, "length": 0.6}},
+      "NW": {"neck": {"x": 66, "y": 46}, "handR": {"x": 76, "y": 40, "angle": 25, "length": 0.99, "behind": true}, "handL": {"x": 38, "y": 40, "angle": -75, "length": 0.67}}
+     }
+    }
+   ]
+  },
+  {
+   "id": "hurt",
+   "views": "Two",
+   "fps": 8,
+   "looping": false,
+   "hit_frame": null,
+   "frames": [
+    {
+     "id": "hurt0",
+     "pose": {
+      "root": [0, -0.1, -0.14],
+      "pelvis": [-10, -8, 0],
+      "chest": [-14, -10, -6],
+      "head": [20, 10, -8],
+      "handR": [0.62, -0.42, 0.34],
+      "handL": [0.6, -0.3, 0.42],
+      "elbowR": [1, -0.3, -0.5],
+      "elbowL": [1, -0.3, -0.5],
+      "gripR": [0.15, 0.75, 0.7],
+      "gripL": [0, 0.4, 1],
+      "palmR": "open",
+      "palmL": "open",
+      "footR": [0.3, 0, -0.16],
+      "footL": [0.26, 0, 0.12],
+      "toeR": [0, 14],
+      "toeL": [-18, 0],
+      "face": "hurt",
+      "swing": [0, 0.7]
+     },
+     "anchors": {
+      "SW": {"neck": {"x": 76, "y": 40}, "handR": {"x": 43, "y": 51, "angle": -26, "length": 0.94, "behind": true}, "handL": {"x": 70, "y": 62, "angle": -52, "length": 0.83}},
+      "NW": {"neck": {"x": 75, "y": 53}, "handR": {"x": 88, "y": 56, "angle": 4, "behind": true}, "handL": {"x": 38, "y": 57, "angle": -16, "length": 0.97}}
+     }
+    },
+    {
+     "id": "hurt1",
+     "pose": {
+      "root": [0, -0.14, -0.1],
+      "pelvis": [2, -10, 0],
+      "chest": [10, -8, -3],
+      "head": [16, 8, -4],
+      "handR": [0.34, -0.56, 0.4],
+      "handL": [0.3, -0.42, 0.56],
+      "elbowR": [1, -0.3, -0.7],
+      "elbowL": [1, -0.3, -0.7],
+      "gripR": [0.15, 0.75, 0.7],
+      "gripL": [0, 0.4, 1],
+      "footR": [0.3, 0, -0.14],
+      "footL": [0.26, 0, 0.1],
+      "toeR": [0, 14],
+      "face": "hurt",
+      "swing": [0, 0.3]
+     },
+     "anchors": {
+      "SW": {"neck": {"x": 61, "y": 45}, "handR": {"x": 45, "y": 68, "angle": -63, "length": 0.9, "behind": true}, "handL": {"x": 54, "y": 78, "angle": -93, "length": 0.89}},
+      "NW": {
+       "neck": {"x": 65, "y": 47},
+       "handR": {"x": 76, "y": 67, "angle": -13, "length": 0.89, "behind": true},
+       "handL": {"x": 41, "y": 67, "angle": -38, "length": 0.7, "behind": true}
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "dead",
+   "views": "Two",
+   "fps": 8,
+   "looping": false,
+   "hit_frame": null,
+   "frames": [
+    {
+     "id": "dead0",
+     "pose": {
+      "root": [-0.8, 0.2, -0.4],
+      "tilt": [-90, -22, 0],
+      "pelvis": [0, 16, 0],
+      "chest": [0, 8, 4],
+      "head": [4, 26, 6],
+      "handR": [0.62, 0.45, -0.1],
+      "handL": [0.42, -0.78, -0.12],
+      "elbowR": [0.4, -0.5, 1],
+      "elbowL": [0.3, -0.6, 1],
+      "gripR": [1, 0.25, 0],
+      "gripL": [0.2, -1, 0],
+      "palmR": "open",
+      "palmL": "open",
+      "footR": [0.1, 0, 0.05],
+      "footL": [0.3, 0.05, 0.1],
+      "toeR": [34, 14],
+      "toeL": [26, 24],
+      "kneeL": [0.8, 0, 1],
+      "face": "closed",
+      "byView": {"NW": {"tilt": [-90, 24, 0], "root": [-0.9, 0.2, 1.2], "gripR": [1, -0.3, 0]}}
+     },
+     "anchors": {
+      "SW": {"neck": {"x": 91, "y": 86}, "handR": {"x": 92, "y": 66, "angle": -4, "length": 0.76}, "handL": {"x": 63, "y": 112, "angle": -107, "length": 0.91}},
+      "NW": {"neck": {"x": 93, "y": 92}, "handR": {"x": 115, "y": 77, "angle": 8, "length": 0.78}, "handL": {"x": 52, "y": 105, "angle": -86, "length": 0.97}}
+     }
+    }
+   ]
+  }
+ ],
+ "layers": [
+  {"id": "body", "name": "Body", "kind": "rig", "z": 0, "group": "body", "part": "body", "side": "front", "print": "65bfcd9f05a6c981"},
+  {"id": "head", "name": "Head", "kind": "rig", "z": 10, "group": "head", "part": "head", "side": "front", "print": "ca44ac3ef4cf181b"},
+  {"id": "shade", "name": "Shadows on the skin", "kind": "rig", "z": 20, "group": "body", "part": "shade", "side": "front", "print": "96ab2c9155717b78"},
+  {"id": "shade_head", "name": "Shadows on the face", "kind": "rig", "z": 21, "group": "head", "part": "shade", "side": "head", "print": "be0dc9abd091e293"},
+  {"id": "hair_bob_back", "name": "Bob (behind)", "kind": "rig", "z": -80, "group": "head", "part": "hair_bob", "side": "back", "print": "c75c2dabe16e90cc"},
+  {"id": "hair_bob", "name": "Bob", "kind": "rig", "z": 180, "group": "head", "part": "hair_bob", "side": "front", "print": "f9f313ad798945fa"}
+ ],
+ "costumes": [],
+ "export": null
+}

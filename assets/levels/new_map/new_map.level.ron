@@ -1,0 +1,23 @@
+// Made by the Map Builder (tools/studio) from art/maps/new_map.map.json.
+// Change the map there: this file and new_map.glb are written anew every time it's exported.
+(
+    name: "New map",
+    source: Gltf("new_map.glb"),
+    grid: (min: (-50, -48), size: (100, 96)),
+    max_step: 0.6,
+    music: Some("audio/bgm/meadow.wav"),
+    indoor_music: Some("audio/bgm/inn.wav"),
+    player_spawn: (13, -8),
+    spawners: [
+        (mob: "drops", count: 4, center: (43, 6), radius: 5, respawn_secs: 8.0),
+        (mob: "drops", count: 4, center: (39, 32), radius: 5, respawn_secs: 8.0),
+        (mob: "drops", count: 4, center: (44, 11), radius: 5, respawn_secs: 8.0),
+        (mob: "drops", count: 4, center: (6, 30), radius: 5, respawn_secs: 8.0),
+    ],
+    warps: [],
+    lamps: [
+        (position: (8.26, 1.93, -23.45), color: (1.0, 0.75, 0.45), intensity: 25000.0, range: 7.0, shadows: false),
+        (position: (14.74, 1.93, -23.45), color: (1.0, 0.75, 0.45), intensity: 25000.0, range: 7.0, shadows: false),
+    ],
+    npcs: [],
+)

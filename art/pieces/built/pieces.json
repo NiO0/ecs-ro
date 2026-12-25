@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "pieces": [
+    {"id":"my_pine_big_2","name":"Pine, big 2","category":"My pieces","size":[6.38,11.21,6.34],"min":[-3.18,0,-3.18],"cells":[6,6],"blocks":[{"x":-0.5,"z":-0.5,"w":6.8,"d":0.8},{"x":0,"z":-1.5,"w":5.8,"d":0.8},{"x":0,"z":1,"w":5.8,"d":1.8},{"x":0,"z":-2.5,"w":3.8,"d":0.8},{"x":0,"z":2.5,"w":3.8,"d":0.8},{"x":0,"z":-3.5,"w":1.8,"d":0.8}],"floor":false,"lights":[],"tags":["fir","green","forest","needle","tree"],"variantOf":"pine_l","kind":"Trees","source":"art/pieces/pine,_big_2.blend","made":"de2a57cbd100"},
+    {"id":"my_tower_blue_roof_2","name":"Tower, blue roof 2","category":"My pieces","size":[7.12,16.31,7.3],"min":[-3.56,0,-3.65],"cells":[6,6],"blocks":[{"x":0,"z":0,"w":6,"d":2.52},{"x":0,"z":0,"w":5.22,"d":3.6},{"x":0,"z":0,"w":3.6,"d":5.22},{"x":0,"z":0,"w":2.52,"d":6},{"x":0,"z":0,"w":4.2,"d":4.2}],"floor":false,"lights":[],"tags":["round","stone"],"variantOf":"tower_blue","kind":"Castle","source":"art/pieces/tower,_blue_roof_2.blend","made":"752c70f60df3"},
+    {"id":"my_wooden_watchtower_2","name":"Wooden watchtower 2","category":"My pieces","size":[3.9,9.51,4.37],"min":[-1.95,-0.01,-1.95],"cells":[4,4],"blocks":[{"x":0,"z":0,"w":3.6,"d":3.6}],"floor":false,"lights":[],"tags":["tower","ladder","guard","fort"],"variantOf":"lookout","kind":"Camp and smithy","source":"art/pieces/wooden_watchtower_2.blend","made":"a77fb67bc542"}
+  ],
+  "files": {
+    "art/pieces/pine,_big_2.blend": {"hash":"e590a80e412d915ed836e6f032e6c7e9","by":2,"pieces":[{"id":"my_pine_big_2","name":"Pine, big 2","notes":[]}]},
+    "art/pieces/tower,_blue_roof_2.blend": {"hash":"84898b55d03c1b5c4e18ea2d2c2429e1","by":2,"pieces":[{"id":"my_tower_blue_roof_2","name":"Tower, blue roof 2","notes":[]}]},
+    "art/pieces/wooden_watchtower_2.blend": {"hash":"0e6a7752594a0d88815daff7ba64e899","by":2,"pieces":[{"id":"my_wooden_watchtower_2","name":"Wooden watchtower 2","notes":[]}]}
+  }
+}

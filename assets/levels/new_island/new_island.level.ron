@@ -1,0 +1,17 @@
+// Made by the Map Builder (tools/studio) from art/maps/new_island.map.json.
+// Change the map there: this file and new_island.glb are written anew every time it's exported.
+(
+    name: "New island",
+    source: Gltf("new_island.glb"),
+    grid: (min: (-26, -24), size: (52, 48)),
+    max_step: 0.8,
+    music: Some("audio/bgm/meadow.wav"),
+    indoor_music: Some("audio/bgm/inn.wav"),
+    player_spawn: (0, 12),
+    spawners: [],
+    warps: [],
+    lamps: [
+        (position: (6.0, 0.66, 5.4), color: (1.0, 0.6, 0.3), intensity: 90000.0, range: 10.0, shadows: false),
+    ],
+    npcs: [],
+)

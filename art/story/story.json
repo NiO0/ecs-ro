@@ -1,0 +1,234 @@
+{
+  "version": 1,
+  "title": "What's in the game so far",
+  "chapters": [
+    {
+      "id": "test_field",
+      "title": "The Test Field",
+      "synopsis": "A little walled town where the player begins. The people here explain the game, hand out weapons and heal, and one of them needs help.",
+      "beats": [
+        {
+          "id": "welcome",
+          "title": "The Guide shows the way",
+          "text": "She explains the places of the town, fighting, looting and getting stronger, and teaches how to play dead.",
+          "status": "done",
+          "links": [
+            { "kind": "talk", "id": "guide" },
+            { "kind": "level", "id": "test_field" }
+          ]
+        },
+        {
+          "id": "forge_trouble",
+          "title": "The bellows only wheeze",
+          "text": "A Drops crept into the Blacksmith's bellows. She asks for a lesson for the slimes, and for jellopy to patch the leather.",
+          "status": "done",
+          "links": [
+            { "kind": "cast", "id": "blacksmith" },
+            { "kind": "quest", "id": "cold_forge" },
+            { "kind": "talk", "id": "blacksmith" }
+          ]
+        },
+        {
+          "id": "forge_tip",
+          "title": "A tip from the Healer",
+          "text": "While the hunt is on, the Healer tells how to deal with Drops: cold hurts them, and a wobble means a jump. The Blacksmith remembers this at the end.",
+          "status": "done",
+          "links": [
+            { "kind": "cast", "id": "healer" },
+            { "kind": "quest", "id": "cold_forge" },
+            { "kind": "talk", "id": "healer" }
+          ]
+        },
+        {
+          "id": "forge_done",
+          "title": "The fire roars again",
+          "text": "Two pieces of jellopy patch the bellows, and the quest is done.",
+          "status": "done",
+          "links": [
+            { "kind": "cast", "id": "blacksmith" },
+            { "kind": "quest", "id": "cold_forge" }
+          ]
+        },
+        {
+          "id": "warps",
+          "title": "The Warp Service",
+          "text": "The Warp Agent sends the player to the Meadow or to the Training Area.",
+          "status": "done",
+          "links": [
+            { "kind": "talk", "id": "warp_agent" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "training_area",
+      "title": "The Training Area",
+      "synopsis": "A walled meadow, a ravine with one bridge, and a castle gatehouse on a plateau. Here a Novice learns to fight and chooses a class.",
+      "beats": [
+        {
+          "id": "instructor",
+          "title": "Welcome, recruit",
+          "text": "The Instructor sends the player to hunt Drops in the meadow, and then over the bridge.",
+          "status": "done",
+          "links": [
+            { "kind": "talk", "id": "instructor" },
+            { "kind": "level", "id": "training_area" }
+          ]
+        },
+        {
+          "id": "first_class",
+          "title": "A first class",
+          "text": "The Job Master tells about the six classes, lets the player try them, and changes a Novice who is ready.",
+          "status": "done",
+          "links": [
+            { "kind": "talk", "id": "job_master" }
+          ]
+        },
+        {
+          "id": "weapons",
+          "title": "The rack of weapons",
+          "text": "The Weapon Master lets the player try every weapon and explains the sizes of monsters.",
+          "status": "done",
+          "links": [
+            { "kind": "talk", "id": "weapon_master" }
+          ]
+        },
+        {
+          "id": "inn",
+          "title": "A rest at the Wayside Inn",
+          "text": "The Innkeeper heals, and has heard that the river runs higher every spring.",
+          "status": "done",
+          "links": [
+            { "kind": "talk", "id": "innkeeper" }
+          ]
+        },
+        {
+          "id": "gates",
+          "title": "The guards of the gates",
+          "text": "Two guards at each gate keep monsters away, and help whoever brings a pack to them.",
+          "status": "done",
+          "links": [
+            { "kind": "talk", "id": "guard" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "meadow",
+      "title": "The Meadow",
+      "synopsis": "The field between the town and the castle, with a pond, a plateau and old ruins.",
+      "beats": [
+        {
+          "id": "ranger",
+          "title": "The Ranger's camp",
+          "text": "The Ranger warns of the ruins and gives the player a first piece of jellopy.",
+          "status": "done",
+          "links": [
+            { "kind": "talk", "id": "ranger" },
+            { "kind": "level", "id": "meadow" }
+          ]
+        },
+        {
+          "id": "sandra",
+          "title": "Sandra on the plateau",
+          "text": "Whoever climbs up meets Sandra, who watches over the meadow and gives her blessing.",
+          "status": "done",
+          "links": [
+            { "kind": "talk", "id": "sandra" },
+            { "kind": "level", "id": "meadow" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "greenhollow",
+      "title": "Greenhollow",
+      "synopsis": "A village in a hollow between two terraces, with an inn and a stream. Its south gate leads to the Test Field.",
+      "beats": [
+        {
+          "id": "greenhollow_marla",
+          "title": "Marla",
+          "text": "She stands in the middle of the village, and has the same conversation as the Guide of the Test Field.",
+          "status": "done",
+          "links": [
+            { "kind": "talk", "id": "guide" },
+            { "kind": "level", "id": "greenhollow" }
+          ]
+        },
+        {
+          "id": "greenhollow_ines",
+          "title": "Sister Ines",
+          "text": "She heals, and has the same conversation as the Healer of the Test Field.",
+          "status": "done",
+          "links": [
+            { "kind": "talk", "id": "healer" },
+            { "kind": "level", "id": "greenhollow" }
+          ]
+        },
+        {
+          "id": "greenhollow_inn",
+          "title": "The inn",
+          "text": "The Innkeeper offers a rest, with the same conversation as in the Wayside Inn of the Training Area.",
+          "status": "done",
+          "links": [
+            { "kind": "talk", "id": "innkeeper" },
+            { "kind": "level", "id": "greenhollow" }
+          ]
+        }
+      ]
+    }
+  ],
+  "lore": [
+    {
+      "id": "place_test_field",
+      "kind": "place",
+      "title": "The Test Field",
+      "text": "A little walled town around a cobbled square with a fountain. North-east lies the slime meadow, north-west the den of the Devilings.\nThe east gate leads to the Meadow, the south gate to the Training Area.",
+      "tags": ["town"],
+      "links": [
+        { "kind": "level", "id": "test_field" }
+      ]
+    },
+    {
+      "id": "place_meadow",
+      "kind": "place",
+      "title": "The Meadow",
+      "text": "A road over a stream, a pond under a waterfall, and a raised walkway to the plateau. It was built so the rangers could reach Sandra.",
+      "tags": ["wilderness"],
+      "links": [
+        { "kind": "level", "id": "meadow" }
+      ]
+    },
+    {
+      "id": "place_training_area",
+      "kind": "place",
+      "title": "The Training Area",
+      "text": "The bridge is the only way over the ravine. South of it are the meadow, the Wayside Inn and the Weapon Master's yard; north of it stands the castle gatehouse.",
+      "tags": ["castle"],
+      "links": [
+        { "kind": "level", "id": "training_area" }
+      ]
+    },
+    {
+      "id": "place_greenhollow",
+      "kind": "place",
+      "title": "Greenhollow",
+      "text": "A village in a hollow between two terraces. A stream runs down on its east side, into a pool and on to a pond. Drops gather there, and a few have wandered up to the fields.",
+      "tags": ["village"],
+      "links": [
+        { "kind": "level", "id": "greenhollow" }
+      ]
+    },
+    {
+      "id": "history_ruins",
+      "kind": "history",
+      "title": "The ruins in the Meadow",
+      "text": "Nobody remembers who built them, says the Ranger. The Drops like it there, and a Deviling hides among them.",
+      "tags": ["wilderness"],
+      "links": [
+        { "kind": "talk", "id": "ranger" },
+        { "kind": "level", "id": "meadow" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,297 @@
+{
+ "version": 1,
+ "name": "My Archer Male Body",
+ "canvas": {"width": 80, "height": 128, "ground": [40, 120]},
+ "rig": null,
+ "ramps": [],
+ "animations": [
+  {
+   "id": "idle",
+   "views": "Five",
+   "fps": 8,
+   "looping": true,
+   "hit_frame": null,
+   "frames": [
+    {
+     "id": "idle0",
+     "pose": null,
+     "anchors": {
+      "S": {"neck": {"x": 40, "y": 52}},
+      "SW": {"neck": {"x": 40, "y": 52}},
+      "W": {"neck": {"x": 40, "y": 54}},
+      "NW": {"neck": {"x": 40, "y": 56}},
+      "N": {"neck": {"x": 40, "y": 53}}
+     }
+    }
+   ]
+  },
+  {
+   "id": "walk",
+   "views": "Five",
+   "fps": 12,
+   "looping": true,
+   "hit_frame": null,
+   "frames": [
+    {
+     "id": "walk0",
+     "pose": null,
+     "anchors": {
+      "S": {"neck": {"x": 40, "y": 53}},
+      "SW": {"neck": {"x": 40, "y": 54}},
+      "W": {"neck": {"x": 40, "y": 53}},
+      "NW": {"neck": {"x": 40, "y": 52}},
+      "N": {"neck": {"x": 40, "y": 53}}
+     }
+    },
+    {
+     "id": "walk1",
+     "pose": null,
+     "anchors": {
+      "S": {"neck": {"x": 40, "y": 53}},
+      "SW": {"neck": {"x": 40, "y": 57}},
+      "W": {"neck": {"x": 40, "y": 54}},
+      "NW": {"neck": {"x": 40, "y": 52}},
+      "N": {"neck": {"x": 40, "y": 49}}
+     }
+    },
+    {
+     "id": "walk2",
+     "pose": null,
+     "anchors": {
+      "S": {"neck": {"x": 40, "y": 52}},
+      "SW": {"neck": {"x": 40, "y": 59}},
+      "W": {"neck": {"x": 40, "y": 56}},
+      "NW": {"neck": {"x": 40, "y": 53}},
+      "N": {"neck": {"x": 40, "y": 51}}
+     }
+    },
+    {
+     "id": "walk3",
+     "pose": null,
+     "anchors": {
+      "S": {"neck": {"x": 40, "y": 51}},
+      "SW": {"neck": {"x": 40, "y": 57}},
+      "W": {"neck": {"x": 40, "y": 55}},
+      "NW": {"neck": {"x": 40, "y": 54}},
+      "N": {"neck": {"x": 40, "y": 51}}
+     }
+    },
+    {
+     "id": "walk4",
+     "pose": null,
+     "anchors": {
+      "S": {"neck": {"x": 40, "y": 53}},
+      "SW": {"neck": {"x": 40, "y": 57}},
+      "W": {"neck": {"x": 40, "y": 56}},
+      "NW": {"neck": {"x": 40, "y": 58}},
+      "N": {"neck": {"x": 40, "y": 52}}
+     }
+    },
+    {
+     "id": "walk5",
+     "pose": null,
+     "anchors": {
+      "S": {"neck": {"x": 40, "y": 54}},
+      "SW": {"neck": {"x": 40, "y": 56}},
+      "W": {"neck": {"x": 40, "y": 57}},
+      "NW": {"neck": {"x": 40, "y": 58}},
+      "N": {"neck": {"x": 40, "y": 49}}
+     }
+    },
+    {
+     "id": "walk6",
+     "pose": null,
+     "anchors": {
+      "S": {"neck": {"x": 40, "y": 52}},
+      "SW": {"neck": {"x": 40, "y": 56}},
+      "W": {"neck": {"x": 40, "y": 56}},
+      "NW": {"neck": {"x": 40, "y": 58}},
+      "N": {"neck": {"x": 40, "y": 51}}
+     }
+    },
+    {
+     "id": "walk7",
+     "pose": null,
+     "anchors": {
+      "S": {"neck": {"x": 40, "y": 51}},
+      "SW": {"neck": {"x": 40, "y": 53}},
+      "W": {"neck": {"x": 40, "y": 55}},
+      "NW": {"neck": {"x": 40, "y": 57}},
+      "N": {"neck": {"x": 40, "y": 51}}
+     }
+    }
+   ]
+  },
+  {
+   "id": "sit",
+   "views": "Five",
+   "fps": 8,
+   "looping": true,
+   "hit_frame": null,
+   "frames": [
+    {
+     "id": "sit0",
+     "pose": null,
+     "anchors": {
+      "S": {"neck": {"x": 40, "y": 67}},
+      "SW": {"neck": {"x": 40, "y": 68}},
+      "W": {"neck": {"x": 40, "y": 70}},
+      "NW": {"neck": {"x": 40, "y": 64}},
+      "N": {"neck": {"x": 40, "y": 64}}
+     }
+    }
+   ]
+  },
+  {
+   "id": "stance",
+   "views": "Two",
+   "fps": 6,
+   "looping": true,
+   "hit_frame": null,
+   "frames": [
+    {
+     "id": "stance0",
+     "pose": null,
+     "anchors": {
+      "SW": {"neck": {"x": 40, "y": 55}, "handR": {"x": 35, "y": 77, "angle": 0}, "held": {"frame": 0, "flip": false, "behind": false, "dx": 0, "dy": 0, "middle": true}},
+      "NW": {"neck": {"x": 40, "y": 53}, "handR": {"x": 28, "y": 69, "angle": 0}, "held": {"frame": 1, "flip": false, "behind": true, "dx": 0, "dy": 0, "middle": true}}
+     }
+    },
+    {
+     "id": "stance1",
+     "pose": null,
+     "anchors": {
+      "SW": {"neck": {"x": 40, "y": 52}, "handR": {"x": 33, "y": 74, "angle": 0}, "held": {"frame": 0, "flip": false, "behind": false, "dx": 0, "dy": 0, "middle": true}},
+      "NW": {"neck": {"x": 40, "y": 50}, "handR": {"x": 30, "y": 65, "angle": 0}, "held": {"frame": 1, "flip": false, "behind": true, "dx": 0, "dy": 0, "middle": true}}
+     }
+    },
+    {
+     "id": "stance2",
+     "pose": null,
+     "anchors": {
+      "SW": {"neck": {"x": 40, "y": 51}, "handR": {"x": 32, "y": 73, "angle": 0}, "held": {"frame": 0, "flip": false, "behind": false, "dx": 0, "dy": 0, "middle": true}},
+      "NW": {"neck": {"x": 39, "y": 49}, "handR": {"x": 30, "y": 65, "angle": 0}, "held": {"frame": 1, "flip": false, "behind": true, "dx": 0, "dy": 0, "middle": true}}
+     }
+    },
+    {
+     "id": "stance3",
+     "pose": null,
+     "anchors": {
+      "SW": {"neck": {"x": 40, "y": 51}, "handR": {"x": 32, "y": 73, "angle": 0}, "held": {"frame": 0, "flip": false, "behind": false, "dx": 0, "dy": 0, "middle": true}},
+      "NW": {"neck": {"x": 39, "y": 49}, "handR": {"x": 32, "y": 67, "angle": 0}, "held": {"frame": 1, "flip": false, "behind": true, "dx": 0, "dy": 0, "middle": true}}
+     }
+    },
+    {
+     "id": "stance4",
+     "pose": null,
+     "anchors": {
+      "SW": {"neck": {"x": 41, "y": 52}, "handR": {"x": 32, "y": 75, "angle": 0}, "held": {"frame": 0, "flip": false, "behind": false, "dx": 0, "dy": 0, "middle": true}},
+      "NW": {"neck": {"x": 39, "y": 50}, "handR": {"x": 31, "y": 67, "angle": 0}, "held": {"frame": 1, "flip": false, "behind": true, "dx": 0, "dy": 0, "middle": true}}
+     }
+    },
+    {
+     "id": "stance5",
+     "pose": null,
+     "anchors": {
+      "SW": {"neck": {"x": 40, "y": 54}, "handR": {"x": 33, "y": 77, "angle": 0}, "held": {"frame": 0, "flip": false, "behind": false, "dx": 0, "dy": 0, "middle": true}},
+      "NW": {"neck": {"x": 40, "y": 52}, "handR": {"x": 29, "y": 69, "angle": 0}, "held": {"frame": 1, "flip": false, "behind": true, "dx": 0, "dy": 0, "middle": true}}
+     }
+    }
+   ]
+  },
+  {
+   "id": "attack_bow",
+   "views": "Two",
+   "fps": 10,
+   "looping": false,
+   "hit_frame": 4,
+   "frames": [
+    {
+     "id": "attack_bow0",
+     "pose": null,
+     "anchors": {
+      "SW": {"neck": {"x": 40, "y": 54}, "handR": {"x": 25, "y": 72, "angle": 0}, "held": {"frame": 7, "flip": false, "behind": false, "dx": 0, "dy": 0, "middle": true}},
+      "NW": {"neck": {"x": 43, "y": 55}, "handR": {"x": 26, "y": 70, "angle": 0}, "held": {"frame": 3, "flip": false, "behind": false, "dx": 0, "dy": 0, "middle": true}}
+     }
+    },
+    {
+     "id": "attack_bow1",
+     "pose": null,
+     "anchors": {
+      "SW": {"neck": {"x": 45, "y": 53}, "handR": {"x": 22, "y": 65, "angle": 0}, "held": {"frame": 3, "flip": false, "behind": false, "dx": 0, "dy": 0, "middle": true}},
+      "NW": {"neck": {"x": 45, "y": 56}, "handR": {"x": 25, "y": 57, "angle": 0}, "held": {"frame": 9, "flip": false, "behind": false, "dx": 0, "dy": 0, "middle": true}}
+     }
+    },
+    {
+     "id": "attack_bow2",
+     "pose": null,
+     "anchors": {
+      "SW": {"neck": {"x": 44, "y": 55}, "handR": {"x": 23, "y": 53, "angle": 0}, "held": {"frame": 4, "flip": false, "behind": false, "dx": 0, "dy": 0, "middle": true}},
+      "NW": {"neck": {"x": 45, "y": 58}, "handR": {"x": 27, "y": 50, "angle": 0}, "held": {"frame": 11, "flip": false, "behind": false, "dx": 0, "dy": 0, "middle": true}}
+     }
+    },
+    {
+     "id": "attack_bow3",
+     "pose": null,
+     "anchors": {
+      "SW": {"neck": {"x": 42, "y": 55}, "handR": {"x": 23, "y": 69, "angle": 0}, "held": {"frame": 12, "flip": false, "behind": false, "dx": 0, "dy": 0, "middle": true}},
+      "NW": {"neck": {"x": 45, "y": 58}, "handR": {"x": 24, "y": 53, "angle": 0}, "held": {"frame": 12, "flip": false, "behind": false, "dx": 0, "dy": 0, "middle": true}}
+     }
+    },
+    {
+     "id": "attack_bow4",
+     "pose": null,
+     "anchors": {
+      "SW": {"neck": {"x": 43, "y": 55}, "handR": {"x": 26, "y": 73, "angle": 0}, "held": {"frame": 12, "flip": false, "behind": false, "dx": 0, "dy": 0, "middle": true}},
+      "NW": {"neck": {"x": 44, "y": 58}, "handR": {"x": 22, "y": 57, "angle": 0}, "held": {"frame": 12, "flip": false, "behind": false, "dx": 0, "dy": 0, "middle": true}}
+     }
+    },
+    {
+     "id": "attack_bow5",
+     "pose": null,
+     "anchors": {
+      "SW": {"neck": {"x": 43, "y": 54}, "handR": {"x": 29, "y": 72, "angle": 0}, "held": {"frame": 13, "flip": false, "behind": false, "dx": 0, "dy": 0, "middle": true}},
+      "NW": {"neck": {"x": 47, "y": 57}, "handR": {"x": 25, "y": 59, "angle": 0}, "held": {"frame": 3, "flip": false, "behind": false, "dx": 0, "dy": 0, "middle": true}}
+     }
+    }
+   ]
+  },
+  {
+   "id": "attack",
+   "views": "Two",
+   "fps": 8,
+   "looping": false,
+   "hit_frame": 2,
+   "frames": [
+    {"id": "attack0", "pose": null, "anchors": {"SW": {"neck": {"x": 43, "y": 53}}, "NW": {"neck": {"x": 41, "y": 56}}}},
+    {"id": "attack1", "pose": null, "anchors": {"SW": {"neck": {"x": 45, "y": 59}}, "NW": {"neck": {"x": 41, "y": 56}}}},
+    {"id": "attack2", "pose": null, "anchors": {"SW": {"neck": {"x": 36, "y": 65}}, "NW": {"neck": {"x": 36, "y": 59}}}},
+    {"id": "attack3", "pose": null, "anchors": {"SW": {"neck": {"x": 36, "y": 66}}, "NW": {"neck": {"x": 36, "y": 61}}}}
+   ]
+  },
+  {
+   "id": "hurt",
+   "views": "Two",
+   "fps": 8,
+   "looping": false,
+   "hit_frame": null,
+   "frames": [
+    {"id": "hurt0", "pose": null, "anchors": {"SW": {"neck": {"x": 41, "y": 62}}, "NW": {"neck": {"x": 41, "y": 62}}}},
+    {"id": "hurt1", "pose": null, "anchors": {"SW": {"neck": {"x": 46, "y": 65}}, "NW": {"neck": {"x": 44, "y": 62}}}}
+   ]
+  },
+  {
+   "id": "dead",
+   "views": "Two",
+   "fps": 8,
+   "looping": false,
+   "hit_frame": null,
+   "frames": [{"id": "dead0", "pose": null, "anchors": {"SW": {"neck": {"x": 67, "y": 96}}, "NW": {"neck": {"x": 12, "y": 91}}}}]
+  }
+ ],
+ "layers": [{"id": "body", "name": "Sheet", "kind": "paint", "z": 0, "group": "body"}],
+ "costumes": [],
+ "export": null,
+ "headless": true,
+ "madeFrom": "sprites/archer_male_body.sprite.ron"
+}
