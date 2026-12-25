@@ -186,8 +186,13 @@ def picture(assets: Path, body: str, head: str | None = None, hair: int = 0, fac
     return layers
 
 
+# How big the game draws people and monsters: SPRITE_SCALE in src/sprite3d/mod.rs, the same number.
+SPRITE_SCALE = 0.75
+
+
 def pixels_per_unit(assets: Path, path: str) -> float:
+    """Of a sheet's pixels in one unit of the world, as the game draws it."""
     try:
-        return float(ron.load(assets / path).get("pixels_per_unit", 32.0))
+        return float(ron.load(assets / path).get("pixels_per_unit", 32.0)) / SPRITE_SCALE
     except (OSError, ValueError):
-        return 32.0
+        return 32.0 / SPRITE_SCALE

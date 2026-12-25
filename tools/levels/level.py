@@ -12,9 +12,9 @@ import numpy as np
 
 import kit
 import shapes
-from ground import Ground
+from ground import Ground, still
 from paint import write_png
-from shapes import Mesh
+from shapes import Mesh, churned
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "blender"))
@@ -266,9 +266,8 @@ class Level:
         color = mesh.color_attributes.new("Shade", "FLOAT_COLOR", "CORNER")
         color.data.foreach_set("color", np.column_stack([np.clip(cols, 0, 1), np.ones(len(cols))]).astype(np.float32).ravel())
         if any(f[5] is not None for f in m.faces) and all(f[5] is not None for f in m.faces):
-            sway = np.concatenate([f[5] for f in m.faces])
-            layer = mesh.uv_layers.new(name="Sway")
-            layer.data.foreach_set("uv", np.column_stack([sway, np.zeros(len(sway))]).astype(np.float32).ravel())
+            layer = mesh.uv_layers.new(name="Motion")
+            layer.data.foreach_set("uv", np.concatenate([f[5] for f in m.faces]).astype(np.float32).ravel())
         mesh.update()
         mesh.normals_split_custom_set(nrms.astype(np.float32))
         if mesh.validate(verbose=False):
@@ -443,11 +442,13 @@ class Level:
             m.face("planks", q, shade=0.5)
         self.add(f"floor_{name}", m)
 
-    def lake(self, shape, name, level, where=None):
+    def lake(self, shape, name, level, where=None, flow=still, churn=None):
         """A sheet of water over a hollow in the ground (`shape`: distance to its shore). Cells
-        too deep to wade are blocked. `where(x, z)` limits it to some cells."""
+        too deep to wade are blocked. `where(x, z)` limits it to some cells. `flow(x, z)`: how the
+        water runs there, (x, z) units per second; `churn(x, z)`: how much it foams, 0..1."""
         m = Mesh()
         g = self.ground
+        churn = churn or (lambda x, z: 0.0)
         zz, xx = np.meshgrid(np.arange(2 * g.d + 1) / 2 + g.z0, np.arange(2 * g.w + 1) / 2 + g.x0, indexing="ij")
         far = np.broadcast_to(shape(xx, zz), xx.shape)
         near = np.minimum.reduce([far[j:2 * g.d - 1 + j:2, i:2 * g.w - 1 + i:2] for i in range(3) for j in range(3)])
@@ -456,7 +457,8 @@ class Level:
                 if where and not where(x + 0.5, z + 0.5):
                     continue
                 if near[z - g.z0, x - g.x0] < 1.2 and min(g.corners(x, z)) < level + 0.1:
-                    m.face("water", [(x, level, z + 1), (x + 1, level, z + 1), (x + 1, level, z), (x, level, z)], shade=1.0)
+                    at = [(x, z + 1), (x + 1, z + 1), (x + 1, z), (x, z)]
+                    m.face("water", [(a, level, b) for a, b in at], shade=churned([churn(*p) for p in at]), flow=[flow(*p) for p in at])
                     if sum(g.corners(x, z)) / 4 < level - 0.02 and not g.on_deck(x, z):
                         self.water[(x, z)] = level
         self.add(name, m)

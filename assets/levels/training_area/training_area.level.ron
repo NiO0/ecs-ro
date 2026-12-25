@@ -41,9 +41,9 @@
         (position: (22.6, 2.4, 47.4), color: (1.0, 0.6, 0.3), intensity: 50000.0, range: 8.0, shadows: false),
         // Inside the inn: the fire, the candle on the table, and a lamp over the counter.
         // (They only shine while you're inside: see src/interior.rs.)
-        (position: (-15.8, 1.6, 53.0), color: (1.0, 0.55, 0.25), intensity: 360000.0, range: 14.0, shadows: false),
-        (position: (-11.1, 2.3, 50.9), color: (1.0, 0.78, 0.45), intensity: 100000.0, range: 9.0, shadows: false),
-        (position: (-14.6, 4.4, 46.0), color: (1.0, 0.8, 0.55), intensity: 140000.0, range: 11.0, shadows: false),
+        (position: (-16.0, 1.4, 52.5), color: (1.0, 0.55, 0.25), intensity: 360000.0, range: 14.0, shadows: false),
+        (position: (-12.0, 1.9, 51.0), color: (1.0, 0.78, 0.45), intensity: 100000.0, range: 9.0, shadows: false),
+        (position: (-13.6, 4.3, 45.0), color: (1.0, 0.8, 0.55), intensity: 140000.0, range: 11.0, shadows: false),
         // A soft fill from the cut-away front, so faces turned to the camera aren't black.
         (position: (-8.8, 4.8, 49.0), color: (1.0, 0.82, 0.6), intensity: 180000.0, range: 14.0, shadows: false),
     ],
@@ -73,7 +73,7 @@
             // The inn faces the road (east), so the view looks in from the east: yaw 90.
             area: (min: (-18, 42), size: (10, 14)),
             cutaway: ["inn_roof", "inn_front"],
-            camera: (yaw: 90.0, pitch: 38.0, view_height: 15.0, follow: 0.2),
+            camera: (yaw: 90.0, pitch: 38.0, view_height: 13.0, follow: 0.1),
             height: 6.4,
             sun: 0.12,
             ambient: 0.27,

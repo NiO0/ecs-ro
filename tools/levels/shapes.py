@@ -7,6 +7,8 @@ that multiplies the texture: the soft baked light of the classic maps.
 
 from __future__ import annotations
 
+import functools
+import inspect
 import math
 
 import numpy as np
@@ -20,6 +22,18 @@ def tone(s):
     """A shade 0 (deep shadow, violet) .. 1 (full light) as a colour to multiply with."""
     s = np.clip(np.asarray(s, dtype=float), 0.0, 1.0)[..., None]
     return np.array([0.42, 0.38, 0.50]) * (1 - s) + s
+
+
+def churned(c):
+    """Water's vertex colour: white where it is calm (0), without red where it churns to foam (1)."""
+    c = np.clip(np.asarray(c, dtype=float), 0.0, 1.0)
+    return np.stack([1 - c, np.ones_like(c), np.ones_like(c)], axis=-1)
+
+
+def flow_uv(flow):
+    """A flow (x, z) as UV coordinates; the glTF export turns V upside down."""
+    f = np.asarray(flow, dtype=float)
+    return np.column_stack([f[:, 0], 1 - f[:, 1]])
 
 
 def norm(v):
@@ -43,6 +57,47 @@ def spin(axis, degrees):
                      [t * x * z - s * y, t * y * z + s * x, t * z * z + c]])
 
 
+class Part:
+    """A piece of a model with a name of its own, such as a house's door. The levels and the kit don't need it; whoever
+    takes a model apart in Blender does (tools/blender/studio/variant.py). `hold`: the point it is moved and turned by,
+    in the mesh's own space (None: the middle of its foot); `turn`: how what's in it is turned."""
+
+    def __init__(self, name, hold=None, turn=None):
+        self.name, self.hold, self.turn = name, hold, turn
+
+
+class Face(tuple):
+    """(material, points, uv, colours, normals, motion), and the `Part` it belongs to."""
+
+    def __new__(cls, values, part=None):
+        self = super().__new__(cls, values)
+        self.part = part
+        return self
+
+
+def named(name, hold=None):
+    """For a function that adds one thing to a mesh: all of its faces are a part called `name`, or what `called=` says
+    in the call. `hold` gets the function's own arguments and says where to hold the part."""
+
+    def wrap(build):
+        takes = inspect.signature(build)
+
+        @functools.wraps(build)
+        def inside(m, *args, called=None, **kw):
+            given = takes.bind(m, *args, **kw)
+            given.apply_defaults()
+            before = m.now
+            m.part(called or name, hold and hold(given.arguments))
+            try:
+                return build(m, *args, **kw)
+            finally:
+                m.now = before
+
+        return inside
+
+    return wrap
+
+
 class Mesh:
     """Faces gathered for one object. `at` moves what is added inside its `with` block."""
 
@@ -50,6 +105,18 @@ class Mesh:
         self.faces = []
         self.r = np.random.default_rng(seed)
         self._stack = [(np.eye(3), np.zeros(3))]
+        self.now = None
+
+    # ---- names
+    def part(self, name, hold=None, same=False):
+        """What is added from here on belongs to a new part (or, with `same`, to the last one of that name)."""
+        if same:
+            old = next((f.part for f in reversed(self.faces) if f.part and f.part.name == name), None)
+            if old:
+                self.now = old
+                return
+        rot, move = self._stack[-1]
+        self.now = Part(name, None if hold is None else rot @ np.asarray(hold, float) + move, rot)
 
     # ---- placing
     def at(self, x=0.0, y=0.0, z=0.0, yaw=0.0, rot=None):
@@ -67,9 +134,11 @@ class Mesh:
         return Placed()
 
     # ---- faces
-    def face(self, material, points, uv=None, shade=0.9, normals=None, sway=None, grain=False, offset=(0.0, 0.0), up=None):
+    def face(self, material, points, uv=None, shade=0.9, normals=None, sway=None, grain=False, offset=(0.0, 0.0), up=None, flow=None):
         """A flat polygon, counter-clockwise seen from its front. Without `uv` it is textured by
-        its size; `grain` turns the texture a quarter so its lines run along the first edge."""
+        its size; `grain` turns the texture a quarter so its lines run along the first edge.
+        `sway`: each corner's height above its blade's base; `flow`: how fast the water runs at
+        each corner, (x, z) units per second. (Both travel in the mesh's second UV map.)"""
         p = np.asarray(points, float)
         n = np.zeros(3)
         for i in range(len(p)):
@@ -100,8 +169,8 @@ class Mesh:
         colors = tone(shade) if shade.ndim == 1 else shade
         ns = np.broadcast_to(n, p.shape) if normals is None else np.asarray(normals, float)
         ns = ns / np.maximum(np.linalg.norm(ns, axis=1, keepdims=True), 1e-9)
-        self.faces.append((material, p @ rot.T + move, uv, colors, ns @ rot.T,
-                           None if sway is None else np.asarray(sway, float)))
+        self.faces.append(Face((material, p @ rot.T + move, uv, colors, ns @ rot.T,
+                                flow_uv(flow) if flow is not None else None if sway is None else np.column_stack([sway, np.zeros(len(p))])), self.now))
 
     def picture(self, material, center, width, height, shade=1.0, part=None, tilt=0.0, sway=False, normals=None):
         """An upright picture facing south with its bottom edge at `center`; `part` = the piece of
@@ -239,8 +308,10 @@ class Mesh:
             r, y = profile[-1]
             self.face(cap, [(cx + r * math.sin(a), cy + y, cz + r * math.cos(a)) for a in angles[:-1]], shade=cap_shade)
 
-    def ball(self, material, center, radius, shade, detail=1, bend=None, normal_from=None, lift=0.25):
-        """A lumpy ball (crowns, rocks): `bend(points)` reshapes the unit sphere's points."""
+    def ball(self, material, center, radius, shade, detail=1, bend=None, normal_from=None, lift=0.25, normals=None):
+        """A lumpy ball (crowns, rocks): `bend(points)` reshapes the unit sphere's points. Its
+        faces are flat unless they get smooth normals: pointing away from `normal_from`, or
+        whatever `normals(points)` says."""
         v, f = icosphere(detail)
         p = v if bend is None else bend(v)
         c = np.asarray(center, float)
@@ -248,7 +319,7 @@ class Mesh:
         for tri in f:
             pts = q[tri]
             n = norm(np.cross(pts[1] - pts[0], pts[2] - pts[0]))
-            ns = None
+            ns = None if normals is None else normals(pts)
             if normal_from is not None:
                 ns = pts - np.asarray(normal_from, float)
                 ns = ns / np.linalg.norm(ns, axis=1, keepdims=True) + [0, lift, 0]

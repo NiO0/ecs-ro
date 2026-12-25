@@ -48,7 +48,7 @@ def build():
     g.paint("soil", rect(8.6, 9.6, 17.4, 14.4), 0.12)
     pond = disc(12.5, 23.6, 4.0, 1.25)
     g.paint("sand", disc(12.5, 23.6, 5.0, 1.22), 0.5)
-    g.hills.append(lambda x, z: -0.85 * basin(pond(x, z)))
+    g.hills.append(lambda x, z: -0.85 * basin(pond(x, z)) - 1.0 * deep(pond(x, z)))
     g.paint("cobble", path_distance([(8, 1), (17, 3), (24, 3), (46, 3)], 2.5), 0.45)
     g.paint("cobble", path_distance([(0, 3), (0, 12), (0, 46)], 2.6), 0.45)
     g.paint("cobble", rect(-5, -20, 5, -14), 0.4)
@@ -171,6 +171,11 @@ def build():
 def basin(d):
     """How deep into a pond a point is, 0 at the shore to 1, from its distance to the shore."""
     return smooth((0.7 - d) / 2.0)
+
+
+def deep(d):
+    """The hollow in the middle of a pond, past its shallow rim (add it to `basin`)."""
+    return smooth((-0.7 - d) / 2.6)
 
 
 def reeds(m, count=5):

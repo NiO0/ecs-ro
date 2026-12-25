@@ -5,6 +5,7 @@ from __future__ import annotations
 import bpy
 
 from . import game, markers
+from .pieces import say
 from .props import assets_dir
 
 
@@ -20,6 +21,12 @@ class RO_PT_level(_Panel, bpy.types.Panel):
     def draw(self, context):
         layout = self.layout
         s = context.scene.ro_level
+        copy_of = context.scene.get("ro_map_copy")
+        if copy_of:
+            box = layout.box()
+            say(box, context, f"A copy of the map \"{copy_of}\".", "INFO")
+            say(box, context, "What you change here does not change the map in the Map Builder.")
+            return
         assets = assets_dir(context)
         if assets is None:
             layout.label(text="Game project not found", icon="ERROR")

@@ -160,6 +160,9 @@ class RO_OT_export_level(bpy.types.Operator):
     bl_label = "Export Level"
 
     def execute(self, context):
+        if context.scene.get("ro_map_copy"):
+            self.report({"ERROR"}, "This is a copy of a map. The map itself is changed in the Map Builder")
+            return {"CANCELLED"}
         try:
             written, problems = markers.export_level(context)
         except RuntimeError as e:
@@ -430,6 +433,8 @@ def export_on_save(_dummy=None):
     context = bpy.context
     scene = context.scene
     if scene is None or not scene.ro_level.level_id or not scene.ro_level.export_on_save:
+        return
+    if scene.get("ro_map_copy"):  # a map of the Map Builder, opened to look at: never written back
         return
     try:
         markers.export_level(context)

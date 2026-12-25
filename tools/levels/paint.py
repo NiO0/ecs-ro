@@ -43,6 +43,7 @@ LEAF_ROSE = ramp("5a3350", "784262", "965575", "b26c89", "c9859c", "dba0b0", "e9
 PINE = ramp("213840", "2a4a49", "355d4f", "437155", "55855e", "6b986b", "85ab7c", "a2be92")
 BARK = ramp("35282f", "463539", "594544", "6d5751", "816a60", "957f71", "a99484", "bca998")
 WATER = ramp("355a78", "3e6b89", "4a7e9a", "5a92aa", "6fa6b9", "8abac7", "abced5", "d3e6e6")
+WATERFALL = ramp("3f7f99", "579ab0", "74b2c4", "93c7d4", "b0d8e1", "cbe6eb", "e2f2f4", "f6fcfc")
 IRON = ramp("2b2a38", "3c3c4b", "50525f", "686b76", "84878f", "a1a4a9", "bfc1c3", "dddedd")
 BRASS = ramp("51343a", "70493c", "90633f", "ae7f46", "c69c55", "d9b76c", "e8cf8b", "f4e5b2")
 STRAW = ramp("6b5140", "836648", "9b7d50", "b1945a", "c4aa69", "d5be7e", "e3d097", "efe0b4")

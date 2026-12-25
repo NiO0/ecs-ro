@@ -11,10 +11,10 @@ import math
 import numpy as np
 
 import kit
-from ground import disc, mound, path_distance, rect, union
+from ground import current, disc, flows, mound, path_distance, rect, smooth, splash, union
 from level import Level
 from shapes import Mesh
-from test_field import basin, reeds
+from test_field import basin, deep, reeds
 
 HIGH = 3.0       # the plateau
 RIVER = -1.2     # the river's surface
@@ -45,11 +45,17 @@ def build():
     g.raise_where(lambda x, z: z < -12, HIGH)
     g.raise_where(lambda x, z: z < -12 and abs(x) > 34.6 + 0.8 * math.sin(z * 0.23 + 1), HIGH + 3.0)
     g.raise_where(terrace, HIGH + 2.0)
-    g.raise_where(lambda x, z: river(x, z) < 0, RIVER - 0.4)
+    g.raise_where(lambda x, z: river(x, z) < 0, RIVER - 0.5)
     g.ramp(25, -46, 30, -40, lambda x, z: HIGH + 2.0 * (-40 - z) / 6)
     spring = union(disc(-21, -24, 3.4, 1.2), path_distance([(-21, -22), (-20, -17), (-21, -11)], 1.3))
     pond = disc(-25, 8.5, 4.4, 1.2)
-    g.hills += [lambda x, z: np.where(np.asarray(z) <= -12, -0.90, 0.0) * basin(spring(x, z)), lambda x, z: -0.85 * basin(pond(x, z)),
+
+    def bed(x, z):  # shoals along the banks, a deep channel down the middle
+        d = river(x, z)
+        return -1.7 * smooth((-0.8 - d) / 3.2) * (0.72 + 0.4 * np.sin(np.asarray(x) * 0.43) * np.sin(np.asarray(x) * 0.17 + 1.3)) * smooth((40 - np.abs(x)) / 6)
+
+    g.hills += [lambda x, z: np.where(np.asarray(z) <= -12, -0.90, 0.0) * basin(spring(x, z)) - 0.7 * np.where(np.asarray(z) < -18, deep(spring(x, z)), 0.0),
+                lambda x, z: -0.85 * basin(pond(x, z)) - 1.0 * deep(pond(x, z)), bed,
                 mound(-24, 25, 8, 0.7), mound(24, 33, 8, 0.6), mound(-24, -40, 8, 0.7), mound(12, -24, 7, 0.5), mound(26, 6, 6, 0.4)]
 
     # ---- the painted ground
@@ -76,19 +82,28 @@ def build():
     g.paint("paving", disc(-9.6, 58.6, 2.5), 0.4)
 
     # ---- water: the river, the spring's stream and its fall, the pond
-    lv.lake(river, "water_river", RIVER)
-    lv.lake(spring, "water_spring", HIGH - 0.36, lambda x, z: z < north_bank(x))
-    lv.lake(pond, "water_pond", -0.34)
     fx = -20.9
     edge = float(math.ceil(north_bank(fx)))
+
+    def run(x, z):  # the river runs east, along its banks and slower beside them
+        ahead = [float(north_bank(x + i) + south_bank(x + i)) / 2 for i in (-0.5, 0.5)]
+        v = 0.95 * (0.45 + 0.55 * float(smooth(-river(x, z) / 2.5)))
+        return (v, v * (ahead[1] - ahead[0]))
+
+    lv.lake(river, "water_river", RIVER, flow=flows(run, splash(fx, edge + 0.9, 3.0, 0.9)),
+            churn=lambda x, z: 1.0 - 0.5 * math.hypot((x - fx) / 1.3, z - edge - 1.0))
+    lv.lake(spring, "water_spring", HIGH - 0.36, lambda x, z: z < north_bank(x), flow=current([(-21, -24.5), (-21, -22), (-20, -17), (-21, -11)], 1.4, 1.0),
+            churn=lambda x, z: 0.6 * float(smooth((z - edge + 2.2) / 1.6)))
+    lv.lake(pond, "water_pond", -0.34)
     fall = Mesh()
-    for w, z in ((3.0, edge + 0.3), (1.9, edge + 0.45)):
-        fall.picture("waterfall_cut", (fx, RIVER - 0.1, z), w, 4.0, part=(0, 0, 32, 128), tilt=5, shade=[0.95, 0.95, 1, 1], normals=[(0, 0.6, 1)] * 4)
-    lv.add("waterfall", fall)
+    kit.waterfall(fall, 2.6, HIGH - 0.36, RIVER)
+    lv.add("waterfall", fall, (fx, 0, edge))
     for s in (-1, 1):  # the river goes on past the edges of the map
         far = Mesh()
         x0, x1 = sorted((s * 48, s * 110))
-        far.face("water", [(x0, RIVER, 1), (x1, RIVER, 1), (x1, RIVER, -15), (x0, RIVER, -15)], shade=1.0)
+        for x in np.arange(x0, x1, 2):
+            for z in range(-15, 1, 2):
+                far.face("water", [(x, RIVER, z + 2), (x + 2, RIVER, z + 2), (x + 2, RIVER, z), (x, RIVER, z)], shade=1.0, flow=[(0.95, 0)] * 4)
         lv.add("water_far", far)
     lv.bridge("river_bridge", -3, -12, 3, -2, 0.0, HIGH, posts=6, legs=3.4)
     for x, z in ((-30.4, -3.4), (-15.2, -2.6), (9.6, -3.2), (19, -2.4), (30.5, -4.2), (-29.6, 5.8), (-20.8, 5.2), (-20.2, 11.6), (-29.8, 11.4), (-25.4, -21.4), (-17.2, -26.4)):
@@ -119,10 +134,8 @@ def build():
     g.shade_box(ix - 6, iz - 8, ix + 5.6, iz + 8, 1.8)
     for name, build_part in (("floor_inn", kit.inn_floor), ("inn_room", kit.inn_room), ("inn_front", kit.inn_front), ("inn_roof", kit.inn_roof)):
         lv.place(name, ix, iz, build_part, yaw=90, y=0)
-    for x0, z0, x1, z1 in (  # what stands in the room
-        (-18, 51, -16, 55), (-18, 42, -17, 47), (-13, 43, -12, 48), (-12, 50, -10, 52), (-13, 52.5, -11, 56), (-10.4, 52.5, -8, 56), (-10, 42, -8, 44.4),
-    ):
-        lv.block(x0, z0, x1, z1)
+    for x0, z0, x1, z1 in kit.INN_BLOCKS:  # what stands in the room, turned with it
+        lv.block(ix + z0, iz - x1, ix + z1, iz - x0)
     lv.place("sign_post", -4.2, 52.4, kit.sign_post, "inn", block=0.5, keep=1)
     lv.place("inn_bench", -6.0, 53.4, kit.bench, key="bench", yaw=90, block=(2.2, 0.9))
     lv.place("inn_bed_flowers", -6.2, 45.0, kit.planter, 3.4, 1.1, key="bed", yaw=90, block=(3.4, 1.1))

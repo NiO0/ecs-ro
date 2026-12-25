@@ -13,7 +13,7 @@ import numpy as np
 
 from paint import (
     BARK, BLUE, BRASS, CASTLE, COBBLE, CREAM, DIRT, GRASS, GRASS_DRY, GRASS_LUSH, IRON, LEAF, LEAF_GOLD, LEAF_OLIVE,
-    LEAF_ROSE, MUD, PINE, PLASTER, PX, RED, ROCK, ROOF_BLUE, ROOF_GREEN, ROOF_RED, STRAW, TIMBER, WATER, WOOD, cells,
+    LEAF_ROSE, MUD, PINE, PLASTER, PX, RED, ROCK, ROOF_BLUE, ROOF_GREEN, ROOF_RED, STRAW, TIMBER, WATER, WATERFALL, WOOD, cells,
     cut, fbm, opaque, pick, ramp, relief, rng, shaded, stamp, tidy, value_noise, write_png,
 )
 
@@ -241,7 +241,7 @@ def bark():
 
 
 def water():
-    """Calm water: a soft web of light over blue-green (the game makes it ripple)."""
+    """Calm water: a soft web of light over blue-green (in Blender: the game draws its own, see `ripples`)."""
     r = rng(31)
     edge, _, _, _ = cells(T, T, 5, 5, r, 0.9, squash=1.5)
     edge2, _, _, _ = cells(T, T, 8, 7, r, 0.9, squash=1.7)
@@ -719,12 +719,36 @@ def fire():
     return cut(shaded(v, colors), (d < 1) & (t < 0.95))
 
 
+def ripples():
+    """What the game's water shader (assets/shaders/water.wgsl) draws ripples, foam and sparkles
+    from. Not a picture: red is a web of light, green and blue two soft noises spread evenly over
+    0..1 (so a threshold of 0.8 marks a fifth of the water), alpha a third as fine as a strand."""
+    r = rng(97)
+    edge, _, _, _ = cells(T, T, 5, 5, r, 0.95)
+    web = np.clip(1 - edge / 9.0, 0, 1) ** 1.5
+
+    def even(v):
+        order = np.empty(v.size)
+        order[np.argsort(v, axis=None, kind="stable")] = np.linspace(0, 1, v.size)
+        return order.reshape(v.shape)
+
+    return np.dstack([(np.clip(v, 0, 1) * 255).astype(np.uint8) for v in (
+        web, even(fbm(T, T, 20, r, 3)), even(fbm(T, T, 11, r, 2)), even(fbm(T, T, 2.4, r, 1)))])
+
+
 def waterfall():
-    """Falling water: bright threads over blue, 1 x 4 units (the game makes it run)."""
+    """Threads of falling water, 2 x 4 units (the game makes it run)."""
     r = rng(73)
-    h, w = 128, 32
-    v = 0.52 + 0.9 * (fbm(h, w, 3, r, 2, 9.0) - 0.5) + 0.2 * (fbm(h, w, 9, r, 2, 3.0) - 0.5)
-    return cut(shaded(v + 0.12, WATER, 0), fbm(h, w, 4, r, 2, 10.0) > 0.36)
+    h, w = 128, 64
+    v = 0.74 + 0.9 * (fbm(h, w, 3, r, 2, 9.0) - 0.5) + 0.2 * (fbm(h, w, 9, r, 2, 3.0) - 0.5)
+    return cut(shaded(v, WATERFALL, 0), fbm(h, w, 5, r, 2, 9.0) > 0.54)
+
+
+def waterfall_sheet():
+    """The body of a waterfall behind its threads, 4 x 4 units."""
+    r = rng(74)
+    v = 0.40 + 0.85 * (fbm(T, T, 7, r, 3, 8.0) - 0.5) + 0.2 * (fbm(T, T, 3, r, 1, 7.0) - 0.5)
+    return opaque(shaded(v, WATERFALL, 0))
 
 
 def catalogue() -> dict[str, np.ndarray]:
@@ -787,6 +811,7 @@ def catalogue() -> dict[str, np.ndarray]:
         "glow_coal": solid(ramp("7a2c26", "b8432f", "ee7a3c", "fdc060"), 75, 0.5, 1.2),
         "glow_orb": solid(ramp("5c79c4", "86a9e6", "bcd8f8", "eef8ff"), 76, 0.7, 0.5),
         "waterfall_cut": waterfall(),
+        "waterfall_sheet": waterfall_sheet(),
         "ivy_cut": ivy(),
         "pine_cut": pine_card(),
         "pine": leaf_mass(PINE, 43),
@@ -806,6 +831,7 @@ def paint_all(folder) -> dict[str, np.ndarray]:
     pictures = catalogue()
     for name, picture in pictures.items():
         write_png(folder / f"{name}.png", picture)
+    write_png(folder.parents[1] / "assets" / "textures" / "water_ripples.png", ripples())
     return pictures
 
 

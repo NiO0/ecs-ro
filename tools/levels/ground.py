@@ -15,6 +15,7 @@ import math
 
 import numpy as np
 
+from kit import rock
 from paint import (
     COBBLE, DIRT, GRASS, GRASS_DRY, GRASS_LUSH, MUD, PX, STRAW, cells, fbm, pick, ramp, relief, rng, stamp, tidy, value_noise,
 )
@@ -27,6 +28,23 @@ RAMPS = {"grass": GRASS, "dirt": DIRT, "mud": MUD, "cobble": COBBLE, "plaza": CO
 # What each kind is called as a material: the game reads footsteps from these (ground.rs).
 MATERIALS = {"grass": "ground_grass", "dry": "ground_grass", "lush": "ground_grass", "dirt": "ground_dirt", "mud": "ground_dirt", "den": "ground_dirt",
              "soil": "ground_dirt", "sand": "ground_dirt", "cobble": "ground_cobble", "plaza": "ground_cobble", "paving": "ground_cobble", "straw": "ground_dirt"}
+
+
+# Ramps: how steep the grassy banks beside them are, and what share of its length each end takes to get from level to its slope.
+BANK = 0.9
+EASE = 0.25
+# A cliff that is lower than this at its end fades out there.
+FADES = 0.9
+
+
+def eased(t):
+    """How far up a ramp is at a share of its way: straight in the middle, its foot and top ease in and out."""
+    t, slope = min(max(t, 0.0), 1.0), 1 / (1 - EASE)
+    if t < EASE:
+        return slope * t * t / (2 * EASE)
+    if t > 1 - EASE:
+        return 1 - slope * (1 - t) ** 2 / (2 * EASE)
+    return slope * (t - EASE / 2)
 
 
 def smooth(t):
@@ -62,7 +80,18 @@ class Ground:
                     self.shelf[j, i] = height
 
     def ramp(self, x0, z0, x1, z1, fn):
-        self.ramps.append((x0, z0, x1, z1, fn))
+        """Lets these cells climb as `fn` says, with eased ends. The ground around them comes up (or down) to it in soft banks."""
+        ends = [float(fn(x, z)) for x in (x0, x1) for z in (z0, z1)]
+        low, rise = min(ends), max(ends) - min(ends)
+        self.ramps.append((x0, z0, x1, z1, lambda x, z: low + rise * eased((float(fn(x, z)) - low) / rise)))
+
+    def _banked(self, x, z, height):
+        """What is left of a height beside the ramps: no further from theirs than their banks reach."""
+        for x0, z0, x1, z1, fn in self.ramps:
+            px, pz = min(max(x, x0), x1), min(max(z, z0), z1)
+            free, there = BANK * math.hypot(x - px, z - pz), fn(px, pz)
+            height = min(max(height, there - free), there + free)
+        return height
 
     def swell(self, x, z):
         return sum((np.asarray(h(x, z), float) for h in self.hills), np.zeros(np.shape(x)))
@@ -91,7 +120,7 @@ class Ground:
             return [float(fn(x, z)) + self.swell_at(x, z) for x, z in pts]
         j, i = cz - self.z0, cx - self.x0
         base = self.shelf[min(max(j, 0), self.d - 1), min(max(i, 0), self.w - 1)]
-        return [float(base) + self.swell_at(x, z) for x, z in pts]
+        return [self._banked(x, z, float(base)) + self.swell_at(x, z) for x, z in pts]
 
     def deck(self, x0, z0, x1, z1, fn):
         """A bridge over these cells: people walk at `fn(x, z)`, over whatever is below."""
@@ -272,6 +301,25 @@ class Ground:
         zz, xx = np.meshgrid(np.arange(self.d + 1.0) + self.z0, np.arange(self.w + 1.0) + self.x0, indexing="ij")
         lean_x = (self.swell(xx + eps, zz) - self.swell(xx - eps, zz)) / (2 * eps)
         lean_z = (self.swell(xx, zz + eps) - self.swell(xx, zz - eps)) / (2 * eps)
+        flat = np.array([[self.shelf[j, i]] * 4 for j in range(self.d) for i in range(self.w)]).reshape(self.d, self.w, 4)
+        flat = flat + np.array([[[self.swell_at(self.x0 + i + a, self.z0 + j + b) for a, b in ((0, 0), (1, 0), (1, 1), (0, 1))] for i in range(self.w)] for j in range(self.d)])
+        sloped = np.abs(h - flat).max(2) > 1e-6
+
+        def lean(cx, cz, y):
+            """Which way the ground leans at a corner, seen from a cell that is `y` high there. At ramps it is the mean of the
+            cells that meet at that height, so light runs over their foot, their top and their banks without a seam."""
+            i, j = cx - self.x0, cz - self.z0
+            around = [(j + b, i + a) for a in (-1, 0) for b in (-1, 0) if 0 <= j + b < self.d and 0 <= i + a < self.w]
+            if not any(sloped[c] for c in around):
+                return lean_x[j, i], lean_z[j, i]
+            sx, sz = [], []
+            for b, a in around:
+                nw, ne, se, sw = h[b, a]
+                if abs((nw, sw, ne, se)[(i - a) * 2 + j - b] - y) < 0.05:
+                    sx.append(ne - nw if j == b else se - sw)
+                    sz.append(sw - nw if i == a else se - ne)
+            # Half as steep as it is: the light would else fall off too much on a slope.
+            return 0.5 * sum(sx) / len(sx), 0.5 * sum(sz) / len(sz)
         for j in range(self.d):
             for i in range(self.w):
                 x, z = self.x0 + i, self.z0 + j
@@ -282,12 +330,7 @@ class Ground:
                 y = h[j, i]
                 pts = [(x, y[3], z + 1), (x + 1, y[2], z + 1), (x + 1, y[1], z), (x, y[0], z)]
                 uv = [(px - self.x0, self.d - (pz - self.z0)) for px, _, pz in pts]
-                if self._ramp_at(x, z):  # half as steep as it is, so its ends don't show as lines
-                    a, b, c = (np.array(pts[k], float) for k in (0, 1, 3))
-                    flat = np.cross(b - a, c - a)
-                    ns = [flat / np.linalg.norm(flat) + [0, 1.0, 0]] * 4
-                else:
-                    ns = [(-lean_x[pz - self.z0, px - self.x0], 1.0, -lean_z[pz - self.z0, px - self.x0]) for px, _, pz in pts]
+                ns = [(-a, 1.0, -b) for a, b in (lean(px, pz, py) for px, py, pz in pts)]
                 if abs(y[0] + y[2] - y[1] - y[3]) < 1e-6:
                     m.face(mat, pts, uv=uv, shade=1.0, normals=ns)
                 else:
@@ -435,7 +478,24 @@ class Ground:
                 l0, l1 = (f0[0] + out[i, 0] * 0.12, f0[1] - 1.0, f0[2] + out[i, 1] * 0.12), (f1[0] + out[i + 1, 0] * 0.12, f1[1] - 1.0, f1[2] + out[i + 1, 1] * 0.12)
                 m.face("fringe_cut", [l0, l1, f1, f0], uv=[(run[i], 0), (run[i + 1], 0), (run[i + 1], 1), (run[i], 1)],
                        normals=[(out[i, 0] * 0.5, 0.9, out[i, 1] * 0.5)] * 4, shade=[0.85, 0.85, 1, 1])
+        if not closed:
+            for line in (range(n), range(n - 1, -1, -1)):
+                self._end_stones(m, pts, out, line)
         return m
+
+    def _end_stones(self, m, pts, out, line):
+        """Boulders where a cliff fades into a bank: its rock begins with them instead of a thin wedge."""
+        if pts[line[0], 2] - pts[line[0], 3] > FADES:
+            return  # it goes on beyond the map, or stands free
+        for a, b in zip(line, line[1:]):
+            if pts[a, 2] - pts[a, 3] > 2 * FADES:
+                return
+            for t in (0.15, 0.65):
+                x, z, top, low = pts[a] + (pts[b] - pts[a]) * t
+                size = min(0.34 + 0.3 * (top - low), 0.8) * m.r.uniform(0.85, 1.15)
+                aside = 0.2 + 0.25 * size
+                with m.at(x + out[a, 0] * aside, low - 0.12 * size, z + out[a, 1] * aside, m.r.uniform(0, 360)):
+                    rock(m, size, detail=1)
 
 
 # ---------------------------------------------------------------- shapes to paint with
@@ -484,6 +544,52 @@ def path_distance(points, half, smooth_curve=True):
             best[near] = b - half
             return best
         return b - half
+
+    return f
+
+
+# ---------------------------------------------------------------- how water runs
+
+
+def still(x, z):
+    return (0.0, 0.0)
+
+
+def current(points, half, speed, fade=0.8):
+    """Water running along a curve at up to `speed` units per second: fastest in the middle, slower
+    to `half` units either side, gone `fade` units beyond."""
+    line = curve(points) if len(points) > 2 else np.asarray(points, float)
+    runs = np.diff(line, axis=0)
+    long2 = (runs ** 2).sum(1) + 1e-12
+
+    def f(x, z):
+        off = np.array([x, z]) - line[:-1]
+        t = np.clip((off * runs).sum(1) / long2, 0, 1)
+        d = np.sqrt(((off - runs * t[:, None]) ** 2).sum(1))
+        # The directions of all the stretches nearby, so bends turn the water smoothly.
+        w = np.exp(-(((d - d.min()) / 0.5) ** 2))
+        way = (runs * w[:, None]).sum(0)
+        near = d.min()
+        v = speed * (1 - 0.45 * smooth(near / half)) * (1 - smooth((near - half) / fade))
+        return tuple(way / (np.linalg.norm(way) or 1.0) * v)
+
+    return f
+
+
+def splash(cx, cz, radius, speed):
+    """Water spreading out from where a fall lands."""
+    def f(x, z):
+        dx, dz = x - cx, z - cz
+        d = math.hypot(dx, dz)
+        v = speed * smooth(d / (0.3 * radius)) * (1 - smooth((d - 0.4 * radius) / (0.6 * radius))) / max(d, 1e-6)
+        return (dx * v, dz * v)
+
+    return f
+
+
+def flows(*parts):
+    def f(x, z):
+        return tuple(np.sum([p(x, z) for p in parts], axis=0))
 
     return f
 

@@ -8,11 +8,13 @@ away, so nothing stands between the camera and the field.
 
 import math
 
+import numpy as np
+
 import kit
-from ground import disc, mound, path_distance, union
+from ground import current, disc, flows, mound, path_distance, smooth, splash, union
 from level import Level
 from shapes import Mesh
-from test_field import basin, reeds
+from test_field import basin, deep, reeds
 
 ROAD = [(-46, 2), (-36, 2), (-29, 2.6), (-21, 0.2), (-13, -0.8), (-5, 1.6), (0, 2.5), (8, 2.5), (13, 2.2), (20, -0.8), (28, -2.4), (36, -1.6), (46, -1.6)]
 STREAM = [(1, -9), (3.2, -4), (4, 2.5), (5.4, 9), (3.0, 16), (4.4, 22), (4.4, 30)]
@@ -24,6 +26,8 @@ def build():
 
     # ---- the lie of the land
     def north(x):
+        if abs(x + 1.6) < 3:
+            return -20.2  # straight where the water comes over
         return -21.2 + 1.0 * math.sin(x * 0.31 + 2) + 0.7 * math.sin(x * 0.13)
 
     def south(x):
@@ -49,13 +53,15 @@ def build():
     pond = union(disc(-1.6, -13.2, 5.6, 1.45), disc(-1.6, -19.2, 2.6, 1.3))
     stream = path_distance(STREAM, 1.7)
     wet = union(pond, stream)
-    g.hills += [lambda x, z: -0.90 * basin(wet(x, z)), mound(-24, 14, 9, 0.8), mound(-14, 16, 7, 0.5), mound(14, 15, 5, 0.35), mound(28, 14, 7, 0.6),
+    # The stream above the cliffs, down two steps.
+    top = path_distance([(-3.4, -36), (-2.4, -29), (-1.2, -23.5), (-1.6, -18)], 1.4)
+    g.hills += [lambda x, z: np.where(np.asarray(z) > -20, -0.90 * basin(wet(x, z)) - 1.1 * deep(wet(x, z)), -0.90 * basin(top(x, z))), mound(-24, 14, 9, 0.8), mound(-14, 16, 7, 0.5), mound(14, 15, 5, 0.35), mound(28, 14, 7, 0.6),
                 mound(-27, -13, 7, 0.6)]
 
     # ---- the painted ground
     g.paint("lush", union(disc(-14, 10, 9, 1.4), disc(24, 4, 6), disc(-26, -12, 6)), 1.8)
     g.paint("dry", union(disc(27, 14, 6, 1.2), disc(-27, 17, 5), disc(12, 18, 4)), 1.5)
-    g.paint("sand", lambda x, z: wet(x, z) - 0.75, 0.6)
+    g.paint("sand", lambda x, z: np.where(np.asarray(z) > -20, wet(x, z), top(x, z)) - 0.75, 0.6)
     g.path("dirt", [(-18, -0.4), (-14.5, -4), (-13, -9), (-13, -14)], 2.4)
     g.path("dirt", [(23, -1.5), (26, -3), (26, -10), (24, -14), (19, -15)], 2.6)
     g.path("dirt", [(15, 1.6), (18, 5), (19.6, 9)], 2.2)
@@ -65,15 +71,23 @@ def build():
     g.paint("paving", disc(20, 11.4, 5.6), 0.9)
 
     # ---- water: the fall, the pond, the stream, and two ways over
-    lv.lake(wet, "water_pond", -0.36, lambda x, z: z < south(x))
-    lv.lake(stream, "water_lower", -3.36, lambda x, z: z > south(x))
-    fall = Mesh()
-    for w, z, y0 in ((3.4, -19.9, -0.36), (2.2, -19.75, -0.36)):
-        fall.picture("waterfall_cut", (-1.6, y0, z), w, 5.3 - y0, part=(0, 0, 32, 128), tilt=7, shade=[0.95, 0.95, 1, 1], normals=[(0, 0.6, 1)] * 4)
-    fall.face("water", [(2.7, -0.36, 24.55), (6.1, -0.36, 24.55), (6.1, -0.36, 23.0), (2.7, -0.36, 23.0)], shade=1.0)
-    for w, z in ((3.6, 24.5), (2.4, 24.65)):  # over the southern edge
-        fall.picture("waterfall_cut", (4.4, -3.4, z), w, 3.1, part=(0, 0, 32, 99), tilt=2, shade=[0.95, 0.95, 1, 1], normals=[(0, 0.6, 1)] * 4)
-    lv.add("waterfall", fall)
+    # It lands in the north of the pond, crosses it slowly and leaves by the stream.
+    run = flows(current([(-1.6, -19.5), (-1.8, -14), (0.2, -10.6), (1, -9)], 2.6, 0.45, 2.5), current(STREAM, 1.7, 1.15),
+                splash(-1.6, -19.0, 3.2, 0.9))
+    lip = flows(run, lambda x, z: (0.0, 1.4 * float(smooth((z - 20.5) / 2))))
+    lv.lake(wet, "water_pond", -0.36, lambda x, z: z < south(x), flow=lip,
+            churn=lambda x, z: max(1.0 - 0.5 * math.hypot((x + 1.6) / 1.3, z + 19.0), 0.5 * float(smooth((z - 21.4) / 1.6))))
+    lv.lake(stream, "water_lower", -3.36, lambda x, z: z > south(x), flow=flows(current(STREAM, 1.7, 1.15), splash(4.4, 24.0, 2.6, 0.9)),
+            churn=lambda x, z: 1.0 - 0.5 * math.hypot((x - 4.4) / 1.3, z - 24.0))
+    down = current([(-3.4, -36), (-2.4, -29), (-1.2, -23.5), (-1.6, -18)], 1.4, 1.1)
+    lv.lake(top, "water_brook", 7.14, lambda x, z: z < -26, flow=down, churn=lambda x, z: 0.5 * float(smooth((z + 27.4) / 1.4)))
+    lv.lake(top, "water_step", 4.64, lambda x, z: -26 < z < -20, flow=down,
+            churn=lambda x, z: max(1.0 - 0.6 * math.hypot(x + 1.9, z + 25.0), 0.5 * float(smooth((z + 21.4) / 1.4))))
+    for name, x, z, w, high, low in (("waterfall_step", -1.8, -26, 2.4, 7.14, 4.64), ("waterfall", -1.5, -20, 2.9, 4.64, -0.36),
+                                     ("waterfall_south", 4.4, 23, 3.3, -0.36, -3.36)):
+        fall = Mesh()
+        kit.waterfall(fall, w, high, low)
+        lv.add(name, fall, (x, 0, z))
     for x, z, s in ((-4.6, -19.2, 1.0), (1.8, -19.4, 1.2), (-6.6, -17.8, 0.7)):
         lv.place("rock", x, z, kit.rock, s, y=-0.5)
     lv.bridge("road_bridge", 0, 0, 8, 5, 0.12, 0.12, "x", posts=5, legs=0.8)
