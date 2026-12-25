@@ -1,0 +1,32 @@
+// The Meadow's ranger: a little lore and a small gift.
+(
+    start: "hello",
+    nodes: {
+        "hello": (
+            say: [
+                "Ah, a visitor! Not many people come out this far.",
+                "Mind the pond, and the old ruins to the east.",
+            ],
+            then: Menu([
+                ("What are those ruins?", "ruins"),
+                ("Any advice?", "gift"),
+                ("See you.", "close"),
+            ]),
+        ),
+        "ruins": (
+            say: [
+                "Nobody remembers who built them. The Drops seem to like it there, though.",
+                "A Deviling hides among them. Keep your distance if you're not ready.",
+            ],
+            then: Next("hello"),
+        ),
+        "gift": (
+            say: [
+                "Drops leave Jellopy behind. Merchants buy it, so pick it all up!",
+                "Here, have one to start your collection.",
+            ],
+            effects: [Give("jellopy", 1)],
+            then: Next("hello"),
+        ),
+    },
+)

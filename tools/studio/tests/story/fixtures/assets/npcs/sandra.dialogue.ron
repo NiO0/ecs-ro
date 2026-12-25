@@ -1,0 +1,29 @@
+// Sandra, the angel who watches over the Meadow from the plateau.
+(
+    start: "hello",
+    nodes: {
+        "hello": (
+            say: [
+                "So you found the way up. Few travellers bother to climb.",
+                "From here I can see the whole meadow... and everyone in it.",
+            ],
+            then: Menu([
+                ("Who are you?", "who"),
+                ("Can you bless me?", "bless"),
+                ("Farewell.", "close"),
+            ]),
+        ),
+        "who": (
+            say: [
+                "My name is Sandra. I keep watch over this place.",
+                "The walkway over the pond was built so the rangers could reach me.",
+            ],
+            then: Next("hello"),
+        ),
+        "bless": (
+            say: ["Hold still... There. May the light guide your steps."],
+            effects: [Heal],
+            then: End,
+        ),
+    },
+)

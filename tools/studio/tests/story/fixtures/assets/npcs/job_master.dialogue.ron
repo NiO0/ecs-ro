@@ -1,0 +1,178 @@
+// The Training Area's Job Master, west of the spawn. A Novice at job level 10
+// with Basic Skill 9 changes class here (ChangeJob goes to "not_ready" if they can't yet). The
+// trial lends any class at job level 40 with its weapon, to try its skills; switching again
+// forgets the last class's skills (src/progression/mod.rs).
+(
+    start: "hello",
+    nodes: {
+        "hello": (
+            say: [
+                "Welcome, adventurer. I am the Job Master of this training ground.",
+                "A Novice with job level 10 and Basic Skill 9 may take up one of the six first classes.",
+            ],
+            then: Menu([
+                ("I want to change my class.", "choose"),
+                ("Tell me about the classes.", "about"),
+                ("Let me try a class first.", "trial"),
+                ("Goodbye.", "close"),
+            ]),
+        ),
+        "choose": (
+            say: [
+                "Which path calls to you? Choose carefully: a class is for life.",
+            ],
+            then: Menu([
+                ("Swordman", "be_swordman"),
+                ("Mage", "be_mage"),
+                ("Archer", "be_archer"),
+                ("Acolyte", "be_acolyte"),
+                ("Merchant", "be_merchant"),
+                ("Thief", "be_thief"),
+                ("Not yet.", "hello"),
+            ]),
+        ),
+        "not_ready": (
+            say: [
+                "Not so fast! You can't change class right now (the log says why).",
+                "Novices need job level 10 and Basic Skill level 9: raise it in the skill window (K) with the points job levels give.",
+            ],
+            then: Next("hello"),
+        ),
+        "be_swordman": (
+            say: ["Steel your heart and your blade. You are a Swordman now!", "Bash and Magnum Break await in your skill window (K)."],
+            effects: [ChangeJob("swordman", "not_ready")],
+            then: End,
+        ),
+        "be_mage": (
+            say: ["The elements answer to you now. You are a Mage!", "Raise INT, and learn your bolts in the skill window (K)."],
+            effects: [ChangeJob("mage", "not_ready")],
+            then: End,
+        ),
+        "be_archer": (
+            say: ["Keep your eye true and your string taut. You are an Archer!", "DEX makes your arrows fly true. Your skills are in the skill window (K)."],
+            effects: [ChangeJob("archer", "not_ready")],
+            then: End,
+        ),
+        "be_acolyte": (
+            say: ["May the light guide your hands. You are an Acolyte!", "Heal, Blessing and Increase AGI await in your skill window (K)."],
+            effects: [ChangeJob("acolyte", "not_ready")],
+            then: End,
+        ),
+        "be_merchant": (
+            say: ["A sharp mind and a strong back. You are a Merchant!", "Mammonite hits hard. Your skills are in the skill window (K)."],
+            effects: [ChangeJob("merchant", "not_ready")],
+            then: End,
+        ),
+        "be_thief": (
+            say: ["Quick hands, quiet feet. You are a Thief!", "Double Attack loves a dagger. Your skills are in the skill window (K)."],
+            effects: [ChangeJob("thief", "not_ready")],
+            then: End,
+        ),
+        "about": (
+            say: ["Each class fights its own way. Which would you hear about?"],
+            then: Menu([
+                ("Swordman", "about_swordman"),
+                ("Mage", "about_mage"),
+                ("Archer", "about_archer"),
+                ("Acolyte", "about_acolyte"),
+                ("Merchant", "about_merchant"),
+                ("Thief", "about_thief"),
+                ("That's enough.", "hello"),
+            ]),
+        ),
+        "about_swordman": (
+            say: [
+                "Swordmen stand at the front: the most HP of any class, and Sword Mastery sharpens every blade.",
+                "Bash is a heavy single blow; Magnum Break burns everything around you. Swords and daggers.",
+            ],
+            then: Next("about"),
+        ),
+        "about_mage": (
+            say: [
+                "Mages strike from afar with magic that never misses: Fire, Cold and Lightning Bolt, and Napalm Beat.",
+                "The most SP of any class, but the least HP. Casting takes time, and a blow breaks it off. Rods.",
+            ],
+            then: Next("about"),
+        ),
+        "about_archer": (
+            say: [
+                "Archers shoot from a distance. With a bow, DEX powers every arrow.",
+                "Double Strafe looses two arrows at once; Arrow Shower rains on a crowd. Owl's and Vulture's Eye sharpen your aim.",
+            ],
+            then: Next("about"),
+        ),
+        "about_acolyte": (
+            say: [
+                "Acolytes keep others standing: Heal mends wounds, Blessing raises STR, DEX and INT.",
+                "Increase AGI quickens your steps and your strikes. Rods.",
+            ],
+            then: Next("about"),
+        ),
+        "about_merchant": (
+            say: [
+                "Merchants are strong and sturdy, and carry far more than anyone (Enlarge Weight Limit).",
+                "Mammonite is a crushing blow; Loud Exclamation fires up your strength. Swords and daggers.",
+            ],
+            then: Next("about"),
+        ),
+        "about_thief": (
+            say: [
+                "Thieves are quick and slippery: Improve Dodge makes them hard to hit.",
+                "With a dagger, Double Attack strikes twice. Steal lifts loot from a monster; Envenom poisons it.",
+            ],
+            then: Next("about"),
+        ),
+        "trial": (
+            say: [
+                "Here in the Training Area you may try any class at job level 40, with its weapon in hand.",
+                "Spend the skill points in the skill window (K). Switching again forgets the last class's skills.",
+                "Mind you, a trial takes the place of the class you have now: you won't get its level or skills back.",
+            ],
+            then: Menu([
+                ("Swordman", "try_swordman"),
+                ("Mage", "try_mage"),
+                ("Archer", "try_archer"),
+                ("Acolyte", "try_acolyte"),
+                ("Merchant", "try_merchant"),
+                ("Thief", "try_thief"),
+                ("Back to Novice", "try_novice"),
+                ("Never mind.", "hello"),
+            ]),
+        ),
+        "try_swordman": (
+            say: ["Try the Swordman's ways! Learn Bash first, then Magnum Break once Bash reaches 5."],
+            effects: [TryJob("swordman"), Equip("sword")],
+            then: End,
+        ),
+        "try_mage": (
+            say: ["Try the Mage's ways! Put status points in INT (C) for stronger bolts."],
+            effects: [TryJob("mage"), Equip("rod")],
+            then: End,
+        ),
+        "try_archer": (
+            say: ["Try the Archer's ways! DEX powers your arrows."],
+            effects: [TryJob("archer"), Equip("bow")],
+            then: End,
+        ),
+        "try_acolyte": (
+            say: ["Try the Acolyte's ways! Heal grows with your base level and INT."],
+            effects: [TryJob("acolyte"), Equip("rod")],
+            then: End,
+        ),
+        "try_merchant": (
+            say: ["Try the Merchant's ways! Mammonite hits harder with every level."],
+            effects: [TryJob("merchant"), Equip("sword")],
+            then: End,
+        ),
+        "try_thief": (
+            say: ["Try the Thief's ways! Keep a dagger in hand for Double Attack."],
+            effects: [TryJob("thief"), Equip("knife")],
+            then: End,
+        ),
+        "try_novice": (
+            say: ["Back to basics. You are a Novice again, ready to choose for real."],
+            effects: [TryJob("novice")],
+            then: End,
+        ),
+    },
+)

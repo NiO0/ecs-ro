@@ -1,0 +1,206 @@
+{
+    "attack": [
+        [
+            (
+                x: 7.6000004,
+                y: 14.0,
+                frame: Some(0),
+                flip: true,
+            ),
+            (
+                x: 16.9,
+                y: -4.0,
+                frame: Some(1),
+            ),
+            (
+                x: -31.0,
+                y: 18.0,
+                frame: Some(3),
+            ),
+            (
+                x: -31.7,
+                y: 18.0,
+                frame: Some(4),
+            ),
+        ],
+        [
+            (
+                x: -5.799999,
+                y: 2.0,
+                frame: Some(0),
+                behind: true,
+            ),
+            (
+                x: -0.39999962,
+                y: -2.0,
+                frame: Some(1),
+                flip: true,
+            ),
+            (
+                x: 27.4,
+                y: 9.0,
+                frame: Some(3),
+                flip: true,
+            ),
+            (
+                x: 29.1,
+                y: 10.0,
+                frame: Some(2),
+                flip: true,
+            ),
+        ],
+    ],
+    "attack_sword": [
+        [
+            (
+                x: 7.6000004,
+                y: 14.0,
+                frame: Some(0),
+                flip: true,
+            ),
+            (
+                x: 16.9,
+                y: -4.0,
+                frame: Some(1),
+            ),
+            (
+                x: -31.0,
+                y: 18.0,
+                frame: Some(3),
+            ),
+            (
+                x: -31.7,
+                y: 18.0,
+                frame: Some(3),
+            ),
+        ],
+        [
+            (
+                x: -5.799999,
+                y: 2.0,
+                frame: Some(0),
+                behind: true,
+            ),
+            (
+                x: -0.39999962,
+                y: -2.0,
+                frame: Some(1),
+                flip: true,
+            ),
+            (
+                x: 27.4,
+                y: 9.0,
+                frame: Some(3),
+                flip: true,
+            ),
+            (
+                x: 29.1,
+                y: 10.0,
+                frame: Some(2),
+                flip: true,
+            ),
+        ],
+    ],
+    "attack_rod": [
+        [
+            (
+                x: 7.6000004,
+                y: 14.0,
+                frame: Some(0),
+                flip: true,
+            ),
+            (
+                x: 16.9,
+                y: -4.0,
+                frame: Some(1),
+            ),
+            (
+                x: -31.0,
+                y: 18.0,
+                frame: Some(3),
+            ),
+            (
+                x: -31.7,
+                y: 18.0,
+                frame: Some(4),
+            ),
+        ],
+        [
+            (
+                x: -5.799999,
+                y: 2.0,
+                frame: Some(0),
+                behind: true,
+            ),
+            (
+                x: -0.39999962,
+                y: -2.0,
+                frame: Some(1),
+                flip: true,
+            ),
+            (
+                x: 27.4,
+                y: 9.0,
+                frame: Some(3),
+                flip: true,
+            ),
+            (
+                x: 29.1,
+                y: 10.0,
+                frame: Some(2),
+                flip: true,
+            ),
+        ],
+    ],
+    "attack_bow": [
+        [
+            (
+                x: 7.6000004,
+                y: 14.0,
+                frame: Some(0),
+                flip: true,
+            ),
+            (
+                x: 16.9,
+                y: -4.0,
+                frame: Some(1),
+            ),
+            (
+                x: -31.0,
+                y: 18.0,
+                frame: Some(3),
+            ),
+            (
+                x: -31.7,
+                y: 18.0,
+                frame: Some(4),
+            ),
+        ],
+        [
+            (
+                x: -5.799999,
+                y: 2.0,
+                frame: Some(0),
+                behind: true,
+            ),
+            (
+                x: -0.39999962,
+                y: -2.0,
+                frame: Some(1),
+                flip: true,
+            ),
+            (
+                x: 27.4,
+                y: 9.0,
+                frame: Some(3),
+                flip: true,
+            ),
+            (
+                x: 29.1,
+                y: 10.0,
+                frame: Some(2),
+                flip: true,
+            ),
+        ],
+    ],
+}

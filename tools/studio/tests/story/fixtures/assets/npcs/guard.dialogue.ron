@@ -1,0 +1,23 @@
+// A gate guard (posted with `guard:` in the level file; see src/npc/guard.rs).
+(
+    start: "hello",
+    nodes: {
+        "hello": (
+            say: [
+                "Halt! ...Ah, a recruit. Carry on.",
+                "Nothing gets near this gate while I'm on watch.",
+            ],
+            then: Menu([
+                ("What do you do here?", "duty"),
+                ("Carry on, soldier.", "close"),
+            ]),
+        ),
+        "duty": (
+            say: [
+                "Any monster that wanders up to my post gets the point of my halberd.",
+                "Lead a pack back here if you're in trouble. I'll deal with it, then get back to my post.",
+            ],
+            then: Next("hello"),
+        ),
+    },
+)

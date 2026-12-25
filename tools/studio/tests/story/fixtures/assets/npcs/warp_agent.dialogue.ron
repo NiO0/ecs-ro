@@ -1,0 +1,35 @@
+// A warp service: picks a destination and sends the player there.
+(
+    start: "hello",
+    nodes: {
+        "hello": (
+            say: [
+                "Welcome to the Warp Service.",
+                "Where would you like to go today?",
+            ],
+            then: Menu([
+                ("The Meadow", "meadow"),
+                ("The Training Area", "training"),
+                ("Never mind.", "close"),
+            ]),
+        ),
+        "meadow": (
+            say: ["To the Meadow. Hold still..."],
+            then: Next("go_meadow"),
+        ),
+        "go_meadow": (
+            say: ["Off you go!"],
+            effects: [Warp("levels/meadow/meadow.level.ron", (-30, 2))],
+            then: End,
+        ),
+        "training": (
+            say: ["To the Training Area. Mind the river!"],
+            then: Next("go_training"),
+        ),
+        "go_training": (
+            say: ["Off you go!"],
+            effects: [Warp("levels/training_area/training_area.level.ron", (0, 60))],
+            then: End,
+        ),
+    },
+)

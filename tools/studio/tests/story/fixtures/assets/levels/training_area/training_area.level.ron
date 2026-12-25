@@ -1,0 +1,82 @@
+// The Training Area: a castle gatehouse on a plateau to the north, a river ravine across the
+// middle (the sloping wooden bridge is the only crossing), and a walled meadow to the south.
+// By the south gate, an inn you can walk into faces the road from the west, and the Weapon
+// Master's yard faces it from the east. Guards keep both gates. Cells are (x, z), north is -z.
+//
+// tools/levels/training_area.py builds the scenery (art/levels/training_area.blend); it reads this
+// file to keep the ground round the spawn, warps and NPCs clear.
+(
+    name: "Training Area",
+    source: Gltf("training_area.glb"),
+    grid: (min: (-40, -68), size: (80, 136)),
+    // The meadow is at 0, the plateau at 3; the bridge deck climbs between them in 0.3 steps.
+    max_step: 0.6,
+    music: Some("audio/bgm/training_area.wav"),  // "Morning Drill" (tools/make_audio.py)
+    // Inside any of the map's buildings (all share it; leave it out to keep the outdoor music).
+    indoor_music: Some("audio/bgm/inn.wav"),  // "Hearthside"
+    player_spawn: (0, 63),
+    spawners: [
+        // Meadow: passive Drops either side of the path.
+        (mob: "drops", count: 9, center: (-16, 24), radius: 10, respawn_secs: 6.0),  // kept clear of the inn
+        (mob: "drops", count: 7, center: (16, 40), radius: 10, respawn_secs: 6.0),
+        // Plateau: more Drops, and Devilings lurking east of the castle road.
+        (mob: "drops", count: 7, center: (-14, -40), radius: 10, respawn_secs: 6.0),
+        (mob: "deviling", count: 2, center: (14, -30), radius: 8, respawn_secs: 10.0),
+    ],
+    warps: [
+        // South gate: back to the Test Field.
+        (cell: (0, 66), to: "levels/test_field/test_field.level.ron", spawn: (0, 25)),
+        // Castle gate: on to the Meadow.
+        (cell: (0, -60), to: "levels/meadow/meadow.level.ron", spawn: (30, -2)),
+    ],
+    lamps: [
+        // The street lamps at the two gates, the lantern by the inn's door, the camp's fire, and
+        // the smith's hearth in the weapon yard.
+        (position: (-4.8, 4.25, 62.6), color: (1.0, 0.8, 0.55), intensity: 60000.0, range: 12.0, shadows: false),
+        (position: (5.8, 4.25, 62.6), color: (1.0, 0.8, 0.55), intensity: 60000.0, range: 12.0, shadows: false),
+        (position: (-8.6, 7.25, -57.4), color: (1.0, 0.8, 0.55), intensity: 60000.0, range: 12.0, shadows: false),
+        (position: (9.6, 7.25, -57.4), color: (1.0, 0.8, 0.55), intensity: 60000.0, range: 12.0, shadows: false),
+        (position: (-6.6, 3.6, 51.2), color: (1.0, 0.75, 0.45), intensity: 40000.0, range: 9.0, shadows: false),
+        (position: (17.2, 1.4, 62.6), color: (1.0, 0.6, 0.3), intensity: 90000.0, range: 10.0, shadows: false),
+        (position: (22.6, 2.4, 47.4), color: (1.0, 0.6, 0.3), intensity: 50000.0, range: 8.0, shadows: false),
+        // Inside the inn: the fire, the candle on the table, and a lamp over the counter.
+        // (They only shine while you're inside: see src/interior.rs.)
+        (position: (-15.8, 1.6, 53.0), color: (1.0, 0.55, 0.25), intensity: 360000.0, range: 14.0, shadows: false),
+        (position: (-11.1, 2.3, 50.9), color: (1.0, 0.78, 0.45), intensity: 100000.0, range: 9.0, shadows: false),
+        (position: (-14.6, 4.4, 46.0), color: (1.0, 0.8, 0.55), intensity: 140000.0, range: 11.0, shadows: false),
+        // A soft fill from the cut-away front, so faces turned to the camera aren't black.
+        (position: (-8.8, 4.8, 49.0), color: (1.0, 0.82, 0.6), intensity: 180000.0, range: 14.0, shadows: false),
+    ],
+    npcs: [
+        (name: "Instructor", sprite: "sprites/archer_male_body.sprite.ron", head: Some("sprites/male_heads.sprite.ron"), hair: 2, cell: (6, 58), facing: SW, dialogue: "instructor", role: Some(Talk)),
+        (name: "Innkeeper", sprite: "sprites/gm_female_body.sprite.ron", head: Some("sprites/female_heads.sprite.ron"), hair: 9, cell: (-14, 45), facing: E, dialogue: "innkeeper", role: Some(Inn)),
+        // West of the spawn, clear of the gate tower's shadow from the camera: changes a Novice's
+        // class, or lends any class for a trial (assets/npcs/job_master.dialogue.ron).
+        (name: "Job Master", sprite: "sprites/priest_female_body.sprite.ron", head: Some("sprites/female_heads.sprite.ron"), hair: 6, cell: (-10, 57), facing: SE, dialogue: "job_master", role: Some(Job)),
+        (name: "Weapon Master", sprite: "sprites/rune_knight_female_body.sprite.ron", head: Some("sprites/female_heads.sprite.ron"), hair: 4, cell: (13, 46), facing: S, dialogue: "weapon_master", role: Some(Weapons)),
+        // Gate guards: a monster within `watch` cells of a guard's post gets fought; the guard
+        // gives up once it's `leash` cells from the post, and walks back (src/npc/guard.rs).
+        (name: "Guard", sprite: "sprites/guard.sprite.ron", cell: (-2, 65), facing: N, dialogue: "guard", role: Some(Guard), guard: Some((watch: 7.0, leash: 12.0, atk: (30, 45), attack_delay: 1.2, speed: 5.0))),
+        (name: "Guard", sprite: "sprites/guard.sprite.ron", cell: (3, 65), facing: N, dialogue: "guard", role: Some(Guard), guard: Some((watch: 7.0, leash: 12.0, atk: (30, 45), attack_delay: 1.2, speed: 5.0))),
+        (name: "Guard", sprite: "sprites/guard.sprite.ron", cell: (-5, -56), facing: S, dialogue: "guard", role: Some(Guard), guard: Some((watch: 7.0, leash: 12.0, atk: (30, 45), attack_delay: 1.2, speed: 5.0))),
+        (name: "Guard", sprite: "sprites/guard.sprite.ron", cell: (6, -56), facing: S, dialogue: "guard", role: Some(Guard), guard: Some((watch: 7.0, leash: 12.0, atk: (30, 45), attack_delay: 1.2, speed: 5.0))),
+    ],
+    // Buildings you can walk into (Octopath-style): standing on the area's cells takes the view
+    // indoors. The camera turns to a fixed angle on the room, the glb objects named with a
+    // `cutaway` prefix fade away (the roof, and the front wall between the camera and the room),
+    // and the world outside dims into darkness. camera: yaw (0 = looking north) and pitch in
+    // degrees, view_height in world units, follow 0..1 (how far it drifts towards the player).
+    // height: how high the lit room reaches. sun / ambient: how much daylight gets in.
+    interiors: [
+        (
+            name: "Wayside Inn",
+            // The inn faces the road (east), so the view looks in from the east: yaw 90.
+            area: (min: (-18, 42), size: (10, 14)),
+            cutaway: ["inn_roof", "inn_front"],
+            camera: (yaw: 90.0, pitch: 38.0, view_height: 15.0, follow: 0.2),
+            height: 6.4,
+            sun: 0.12,
+            ambient: 0.27,
+        ),
+    ],
+)

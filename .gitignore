@@ -1,6 +1,10 @@
 /target
 /screenshots
+# Copies to share (tools/package.mjs)
+/dist
 # Blender's backup copies of art/levels/*.blend
 *.blend1
 # Python bytecode (tools/)
 __pycache__/
+# Studio: backups of files it changed, and copies of the game it runs (tools/studio)
+/.studio/

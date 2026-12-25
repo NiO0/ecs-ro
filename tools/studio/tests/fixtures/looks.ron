@@ -1,0 +1,12 @@
+// What each class wears: a body sheet, and a head sheet whose rows are the hairstyles (H). A body
+// drawn in one piece, with its own head, takes `head: None`. Classes that aren't listed wear the
+// default. A weapon can still bring a look of its own (`look` in items/bow.item.ron).
+//
+// Saving this file changes everyone's clothes in the running game (cargo dev).
+(
+    default: (body: "sprites/gm_female_body.sprite.ron", head: Some("sprites/female_heads.sprite.ron")),
+    classes: {
+        "swordman": (body: "sprites/swordman_female_body.sprite.ron", head: Some("sprites/female_heads.sprite.ron")),
+        "mage": (body: "sprites/mage_female_body.sprite.ron", head: Some("sprites/female_heads.sprite.ron")),
+    },
+)

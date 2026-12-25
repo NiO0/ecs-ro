@@ -1,0 +1,11 @@
+(
+    name: "Healer",
+    title: Some("Friend of the weary"),
+    portrait: None,
+    sprite: "sprites/priest_female_body.sprite.ron",
+    head: Some("sprites/female_heads.sprite.ron"),
+    hair: 8,
+    role: Some(Heal),
+    dialogue: Some("healer"),
+    notes: "Calm and kind. Has patched up the Blacksmith more often than either will admit.",
+)

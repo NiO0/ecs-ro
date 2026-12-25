@@ -1,0 +1,45 @@
+/** The builder's own icons, drawn like the shared ones. */
+
+import { addIcons } from "/shared/ui.js";
+
+addIcons({
+  // An eye's compass that turns: nothing like the arrows of undo and redo.
+  "turn-left": '<path d="M5.200 14.500A7.300 7.300 0 1 0 6.500 7.300M6.700 3.300v4.300H11"/><path d="m12 8.300 1.900 3.700-1.900 3.700-1.900-3.700z" fill="currentColor" stroke="none"/>',
+  "turn-right": '<path d="M18.800 14.500A7.300 7.300 0 1 1 17.500 7.300M17.300 3.300v4.300H13"/><path d="m12 8.300 1.900 3.700-1.900 3.700-1.900-3.700z" fill="currentColor" stroke="none"/>',
+  cutoff: '<path d="M4 20v-7h16v7M2.500 13h19M9 20v-4h6v4"/><path d="M6 9.500 12 4l6 5.500" stroke-dasharray="2 2.600"/>',
+  layout: '<path d="M3 20h18M4 20v-5h7v5M11 20V9h8v11"/><path d="M15 6V2.500M13.200 4 15 2.200 16.800 4"/>',
+  heights: '<path d="M3 20h18M4 17h8M4 13.500h8M4 10h8M4 6.500h8"/><path d="M17 17V5M14.500 7.500 17 5l2.500 2.500"/>',
+  raise: '<path d="M3 19c4 0 5-8 9-8s5 8 9 8M12 8V3M9.500 5.500 12 3l2.500 2.500"/>',
+  lower: '<path d="M3 9c4 0 5 8 9 8s5-8 9-8M12 3v7M9.500 7.500 12 10l2.500-2.500"/>',
+  cliff: '<path d="M3 19h6v-6h6V7h6M9 13H5M15 7h-4"/>',
+  flat: '<path d="M3 15h18M7 5l5 6 5-6M3 19h18"/>',
+  smooth: '<path d="M3 16c3 0 4-6 9-6s6 6 9 6"/><path d="M5 20h14" stroke-dasharray="2 3"/>',
+  ramp: '<path d="M3 19h18V7zM8 14.500l5-3M13 14l1-2.500-2.500-.5"/>',
+  raised: '<path d="M2 20h4v-3h3v-3h3v-4h10M22 20v-6M12 20v-6M17 20v-6M2 20h20"/><path d="M12 10V7M17 10V7M22 10V7"/>',
+  platform: '<path d="m3 9 9-4 9 4-9 4zM3 9v5l9 4 9-4V9M12 13v5"/>',
+  rough: '<path d="m3 17 3-4 2 3 3-7 3 6 2-3 5 5"/>',
+  path: '<path d="M7 21c0-6 10-6 10-11 0-4-6-3-6-7M11 21c0-5 10-5 10-11 0-4-6-4-6-7" />',
+  grass: '<path d="M6 20c0-5-1-8-3-10M8 20c0-6 0-10 2-14M12 20c0-5 1-9 4-12M15 20c0-3 2-6 5-7M3 20h18"/>',
+  stream: '<path d="M8 3c-4 5 6 6 2 11-1.500 2-2 4-1 7M14 3c-4 5 6 6 2 11-1.500 2-2 4-1 7"/>',
+  falls: '<path d="M3 5h5c2 0 2 2 2 4v8M12 9v8M15 7v10M3 9h3c1 0 1 1 1 2v6M4 20c2-2 3-2 5 0s4 2 6 0 3-2 5 0"/>',
+  steps: '<path d="M8 4c2 0 3 2 3 4.500S9.500 13 8 13s-3-1.500-3-4.500S6 4 8 4zM6 15.500h4M16 8c2 0 3 2 3 4.500S17.500 17 16 17s-3-1.500-3-4.500S14 8 16 8zM14 19.500h4"/>',
+  fence: '<path d="M5 20V8l1.500-2L8 8v12M16 20V8l1.500-2L19 8v12M2 11h20M2 16h20"/>',
+  round: '<path d="M4 4h16v16H4z"/><path d="M4 4h.01M20 4h.01M4 20h.01M20 20h.01" stroke-width="5"/>',
+  scatter: '<path d="M6 8v.01M12 5v.01M18 9v.01M8 14v.01M15 13v.01M5 19v.01M12 19v.01M19 18v.01" stroke-width="3.500"/>',
+  snap: '<path d="M6 4v7a6 6 0 0 0 12 0V4h-4v7a2 2 0 0 1-4 0V4zM6 8h4M14 8h4"/>',
+  tag: '<path d="M4 4h8l8 8-8 8-8-8zM8 8v.01"/>',
+  plan: '<path d="M4 4h16v16H4zM4 13h6V4M14 20v-6h6"/>',
+  camera: '<path d="M4 7h3l1.500-2.500h7L17 7h3v12H4z"/><circle cx="12" cy="13" r="3.500"/>',
+  group: '<path d="M4 4h9v9H4zM11 11h9v9h-9z"/>',
+  dice: '<path d="M5 5h14v14H5zM9 9v.01M15 15v.01M15 9v.01M9 15v.01M12 12v.01"/>',
+  // Something shaped that turns, and an arrow out of here.
+  blender: '<path d="M12 3 4 7v8l8 4 3-1.500M4 7l8 4 8-4-8-4M12 11v8M20 7v4"/><path d="M15 15h6M18.500 12l3 3-3 3"/>',
+  gate: '<path d="M4 20V6M20 20V6M4 9h7v8H4M20 9h-7v8h7M5.500 15.500 9.500 10.500M18.500 15.500l-4-5"/>',
+  gap: '<path d="M3 20V8M7 20V6M17 20V6M21 20V8M3 11h4M3 16h4M17 11h4M17 16h4"/>',
+  arch: '<path d="M4 20V11a8 8 0 0 1 16 0v9h-4v-9a4 4 0 0 0-8 0v9zM2.500 20h19"/>',
+  corner: '<path d="M5 20V5h15"/><path d="M5 5h.01" stroke-width="5"/>',
+  "round-bend": '<path d="M5 20C5 10 10 5 20 5"/><path d="M9 9h.01" stroke-width="5"/>',
+  ring: '<ellipse cx="12" cy="12" rx="8.500" ry="6.500"/><path d="M12 5.500h.01" stroke-width="5"/>',
+  castle: '<path d="M4 20V6h3v2h2V6h6v2h2V6h3v14zM10 20v-4a2 2 0 0 1 4 0v4"/>',
+  axe: '<path d="m5 20 9-11M11 5l3-2c3 1 5 3 6 6l-3 2z"/>',
+});

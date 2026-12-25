@@ -1,0 +1,39 @@
+// The Test Field: a little walled town with one zone per core system (PLAN.md §7). Its scenery is
+// built by tools/levels/test_field.py (art/levels/test_field.blend); everything gameplay-related
+// is here. Cells are (x, z), north is -z.
+(
+    name: "Test Field",
+    source: Gltf("test_field.glb"),
+    grid: (min: (-32, -32), size: (64, 64)),
+    max_step: 0.6,
+    music: Some("audio/bgm/test_field.wav"),  // "Little Town Waltz" (tools/make_audio.py)
+    player_spawn: (0, 0),
+    spawners: [
+        // Slime meadow (NE): passive monsters for targeting and looting.
+        (mob: "drops", count: 6, center: (20, -20), radius: 7, respawn_secs: 5.0),
+        // Wolf den (NW): aggressive Devilings that chase around the dead trees and rocks.
+        (mob: "deviling", count: 2, center: (-21, -20), radius: 6, respawn_secs: 8.0),
+    ],
+    warps: [
+        // East gate: to the Meadow.
+        (cell: (29, 3), to: "levels/meadow/meadow.level.ron", spawn: (-30, 2)),
+        // South gate: to the Training Area's south gate.
+        (cell: (0, 28), to: "levels/training_area/training_area.level.ron", spawn: (0, 60)),
+    ],
+    lamps: [
+        // The four street lamps round the square.
+        (position: (-7.4, 4.25, -14.3), color: (1.0, 0.8, 0.55), intensity: 60000.0, range: 12.0, shadows: false),
+        (position: (7.4, 4.25, -14.3), color: (1.0, 0.8, 0.55), intensity: 60000.0, range: 12.0, shadows: false),
+        (position: (-9.0, 4.25, 4.9), color: (1.0, 0.8, 0.55), intensity: 60000.0, range: 12.0, shadows: false),
+        (position: (9.0, 4.25, 4.9), color: (1.0, 0.8, 0.55), intensity: 60000.0, range: 12.0, shadows: false),
+    ],
+    // NPCs: click one or press F next to it. Dialogue ids are assets/npcs/<id>.dialogue.ron;
+    // hair picks the head sheet row (0-18); role puts a bubble over the head saying what they do
+// (Talk, Shop, Heal, Inn, Warp, Smith, Quest).
+    npcs: [
+        (name: "Guide", sprite: "sprites/rune_knight_female_body.sprite.ron", head: Some("sprites/female_heads.sprite.ron"), hair: 3, cell: (3, -1), facing: SW, dialogue: "guide", role: Some(Talk)),
+        (name: "Healer", sprite: "sprites/priest_female_body.sprite.ron", head: Some("sprites/female_heads.sprite.ron"), hair: 8, cell: (-5, 1), facing: SE, dialogue: "healer", role: Some(Heal)),
+        (name: "Warp Agent", sprite: "sprites/gm_female_body.sprite.ron", head: Some("sprites/female_heads.sprite.ron"), hair: 12, cell: (5, 2), facing: SW, dialogue: "warp_agent", role: Some(Warp)),
+        (name: "Blacksmith", sprite: "sprites/gm_female_body.sprite.ron", head: Some("sprites/female_heads.sprite.ron"), hair: 6, cell: (-8, -2), facing: SE, dialogue: "blacksmith", role: Some(Smith)),
+    ],
+)

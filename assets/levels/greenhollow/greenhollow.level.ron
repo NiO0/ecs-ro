@@ -1,0 +1,85 @@
+// Made by the Map Builder (tools/studio) from art/maps/greenhollow.map.json.
+// Change the map there: this file and greenhollow.glb are written anew every time it's exported.
+//
+// Greenhollow: a village in a hollow between two terraces, and the Map Builder's example.
+// The warp by the south gate leads to the Test Field.
+(
+    name: "Greenhollow",
+    source: Gltf("greenhollow.glb"),
+    grid: (min: (-28, -24), size: (60, 48)),
+    max_step: 0.6,
+    music: Some("audio/bgm/meadow.wav"),
+    indoor_music: Some("audio/bgm/inn.wav"),
+    player_spawn: (-1, 16),
+    spawners: [
+        (mob: "drops", count: 8, center: (25, 11), radius: 6, respawn_secs: 6.0),
+        (mob: "drops", count: 4, center: (24, -2), radius: 4, respawn_secs: 6.0),
+        // One that wandered up to the fields.
+        (mob: "drops", count: 3, center: (-12, -13), radius: 5, respawn_secs: 9.0),
+    ],
+    warps: [
+        // South gate: to the Test Field.
+        (cell: (-1, 22), to: "levels/test_field/test_field.level.ron", spawn: (0, 25)),
+    ],
+    lamps: [
+        (position: (-7.5, 4.25, -5.5), color: (1.0, 0.8, 0.55), intensity: 60000.0, range: 12.0, shadows: false),
+        (position: (4.5, 4.25, -5.5), color: (1.0, 0.8, 0.55), intensity: 60000.0, range: 12.0, shadows: false),
+        (position: (-3.5, 4.25, 6.5), color: (1.0, 0.8, 0.55), intensity: 60000.0, range: 12.0, shadows: false),
+        (position: (1.5, 4.25, 6.5), color: (1.0, 0.8, 0.55), intensity: 60000.0, range: 12.0, shadows: false),
+        (position: (-20.2, 3.6, 6.4), color: (1.0, 0.75, 0.45), intensity: 40000.0, range: 9.0, shadows: false),
+        (position: (-21.5, 1.4, -3.0), color: (1.0, 0.55, 0.25), intensity: 360000.0, range: 14.0, shadows: false),
+        (position: (-20.0, 1.9, 1.0), color: (1.0, 0.78, 0.45), intensity: 100000.0, range: 9.0, shadows: false),
+        (position: (-14.0, 4.3, -0.6), color: (1.0, 0.8, 0.55), intensity: 140000.0, range: 11.0, shadows: false),
+        (position: (-18.0, 4.8, 4.2), color: (1.0, 0.82, 0.6), intensity: 180000.0, range: 14.0, shadows: false),
+        (position: (-5.8, 4.9, -17.5), color: (1.0, 0.75, 0.45), intensity: 25000.0, range: 7.0, shadows: false),
+        (position: (3.8, 4.9, -17.5), color: (1.0, 0.75, 0.45), intensity: 25000.0, range: 7.0, shadows: false),
+        (position: (-4.5, 4.25, 19.5), color: (1.0, 0.8, 0.55), intensity: 60000.0, range: 12.0, shadows: false),
+        (position: (2.5, 4.25, 19.5), color: (1.0, 0.8, 0.55), intensity: 60000.0, range: 12.0, shadows: false),
+        (position: (12.5, 4.25, 6.5), color: (1.0, 0.8, 0.55), intensity: 60000.0, range: 12.0, shadows: false),
+        (position: (20.5, 4.25, 11.5), color: (1.0, 0.8, 0.55), intensity: 60000.0, range: 12.0, shadows: false),
+        (position: (-21.0, 1.75, 18.4), color: (1.0, 0.6, 0.3), intensity: 90000.0, range: 10.0, shadows: false),
+    ],
+    npcs: [
+        (
+            name: "Marla",
+            sprite: "sprites/gm_female_body.sprite.ron",
+            head: Some("sprites/female_heads.sprite.ron"),
+            hair: 5,
+            cell: (0, 5),
+            facing: SW,
+            dialogue: "guide",
+            role: Some(Talk),
+        ),
+        (
+            name: "Sister Ines",
+            sprite: "sprites/priest_female_body.sprite.ron",
+            head: Some("sprites/female_heads.sprite.ron"),
+            hair: 8,
+            cell: (8, 0),
+            facing: SW,
+            dialogue: "healer",
+            role: Some(Heal),
+        ),
+        (
+            name: "Innkeeper",
+            sprite: "sprites/gm_female_body.sprite.ron",
+            head: Some("sprites/female_heads.sprite.ron"),
+            hair: 2,
+            cell: (-15, -2),
+            facing: S,
+            dialogue: "innkeeper",
+            role: Some(Inn),
+        ),
+    ],
+    interiors: [
+        (
+            name: "Inn",
+            area: (min: (-25, -5), size: (14, 10)),
+            cutaway: ["inn_roof", "inn_front"],
+            camera: (yaw: 0.0, pitch: 38.0, view_height: 13.0, follow: 0.1),
+            height: 6.4,
+            sun: 0.12,
+            ambient: 0.27,
+        ),
+    ],
+)

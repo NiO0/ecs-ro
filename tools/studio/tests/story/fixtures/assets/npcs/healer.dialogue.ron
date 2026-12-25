@@ -1,0 +1,42 @@
+// The healer restores HP and SP for free, like the healer NPCs in RO towns, and teaches First Aid.
+(
+    speaker: Some("healer"),
+    start: "hello",
+    nodes: {
+        "hello": (
+            say: ["You look tired. Shall I take care of those wounds?"],
+            then: Choices([
+                (label: "Yes, please.", to: "heal"),
+                (label: "Could you teach me First Aid?", to: "first_aid"),
+                (label: "There's slime in the Blacksmith's bellows.", to: "slime", when: [QuestAt("cold_forge", "hunt")]),
+                (label: "I'm fine.", to: "close"),
+            ]),
+        ),
+        "heal": (
+            say: ["There you go. Be careful out there!"],
+            effects: [Heal],
+            then: End,
+        ),
+        "first_aid": (
+            say: [
+                "Of course! Press firmly, bandage tightly, and don't panic.",
+                "It costs a little SP, but it will patch you up in a pinch.",
+            ],
+            effects: [Learn("first_aid")],
+            then: Next("first_aid_2"),
+        ),
+        "first_aid_2": (
+            say: ["It's on your hotbar now: press its number key to use it. Press K to see all your skills."],
+            then: End,
+        ),
+        // Part of the quest story/cold_forge.quest.ron: the Blacksmith remembers this tip.
+        "slime": (
+            say: [
+                "Again? Drops are warm inside, so anything cold hurts them.",
+                "And when one wobbles, step aside: it's about to jump on you.",
+            ],
+            effects: [SetFlag("healer_tip")],
+            then: End,
+        ),
+    },
+)

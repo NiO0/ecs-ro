@@ -1,0 +1,40 @@
+// The Meadow: the field between the town and the castle. Its scenery is built by
+// tools/levels/meadow.py (art/levels/meadow.blend): a road over a stream, a pond under a waterfall,
+// a hill and a plateau with cliffs and ramps joined by a raised walkway, and old ruins. Cells are
+// (x, z), north is -z.
+(
+    name: "Meadow",
+    source: Gltf("meadow.glb"),
+    grid: (min: (-36, -24), size: (72, 48)),
+    // Floors come from the glb's floor_* meshes; neighbouring cells up to this far apart in
+    // height can be walked between (ramps), anything higher is a cliff.
+    max_step: 0.6,
+    music: Some("audio/bgm/meadow.wav"),  // "Wind over the Meadow" (tools/make_audio.py)
+    indoor_music: None,
+    // walkmap: Some("walkmap.png"),   // one pixel per cell, dark = blocked (replaces col_ boxes)
+    player_spawn: (-30, 2),
+    spawners: [
+        (mob: "drops", count: 5, center: (-14, 9), radius: 7, respawn_secs: 6.0),
+        (mob: "drops", count: 3, center: (13, -3), radius: 5, respawn_secs: 6.0),
+        // Among the ruins.
+        (mob: "deviling", count: 1, center: (20, 8), radius: 3, respawn_secs: 10.0),
+    ],
+    warps: [
+        // West end: back to the Test Field, next to its warp.
+        (cell: (-33, 2), to: "levels/test_field/test_field.level.ron", spawn: (26, 3)),
+        // East end: to the Training Area's castle gate.
+        (cell: (33, -2), to: "levels/training_area/training_area.level.ron", spawn: (0, -56)),
+    ],
+    lamps: [
+        // The ranger's campfire, and the lamps by the two gates.
+        (position: (-24.4, 1.4, -4.6), color: (1.0, 0.6, 0.3), intensity: 90000.0, range: 10.0, shadows: false),
+        (position: (-32.6, 4.25, 5.4), color: (1.0, 0.8, 0.55), intensity: 60000.0, range: 12.0, shadows: false),
+        (position: (31.6, 4.25, -4.8), color: (1.0, 0.8, 0.55), intensity: 60000.0, range: 12.0, shadows: false),
+    ],
+    npcs: [
+        // Sandra (an angel, no separate head) watches from the plateau; take the ramp or the walkway.
+        (name: "Sandra", sprite: "sprites/sandra.sprite.ron", cell: (19, -14), facing: S, dialogue: "sandra", role: Some(Heal)),
+        (name: "Ranger", sprite: "sprites/gm_female_body.sprite.ron", head: Some("sprites/female_heads.sprite.ron"), hair: 5, cell: (-26, -3), facing: SE, dialogue: "ranger", role: Some(Talk)),
+    ],
+    interiors: [],
+)

@@ -1,0 +1,60 @@
+// The Training Area's weapon master, by the weapon rack across the road from the inn: try every
+// weapon type and hear which classes fight with it. Choosing one puts it straight in your hand.
+(
+    start: "hello",
+    nodes: {
+        "hello": (
+            say: [
+                "Every class in Rune-Midgard trusts a different weapon.",
+                "Take one off the rack and try it on the Drops in the meadow. Mind their size!",
+            ],
+            then: Menu([
+                ("The dagger (Thief).", "dagger"),
+                ("The sword (Swordman).", "sword"),
+                ("The rod (Mage).", "rod"),
+                ("The bow (Archer).", "bow"),
+                ("How do sizes work?", "sizes"),
+                ("That's all.", "close"),
+            ]),
+        ),
+        "dagger": (
+            say: [
+                "The dagger: Thieves, Assassins and Rogues swear by it. Novices start with one.",
+                "The fastest blade there is. Full damage to small monsters, but only half against large ones.",
+            ],
+            effects: [Equip("knife")],
+            then: Next("hello"),
+        ),
+        "sword": (
+            say: [
+                "The sword: the Swordman's weapon, and the Knight's and Crusader's after them.",
+                "Slower than a dagger, but hits harder, and best against medium-sized foes.",
+            ],
+            effects: [Equip("sword")],
+            then: Next("hello"),
+        ),
+        "rod": (
+            say: [
+                "The rod: Mages and Wizards carry one, and Acolytes and Priests too.",
+                "It's no great blade, but it strikes every size of monster just the same.",
+            ],
+            effects: [Equip("rod")],
+            then: Next("hello"),
+        ),
+        "bow": (
+            say: [
+                "The bow: the Archer's, and the Hunter's and Bard's after them. Holding one makes you look the part!",
+                "It shoots from five cells away, and its power grows with your DEX.",
+            ],
+            effects: [Equip("bow")],
+            then: Next("hello"),
+        ),
+        "sizes": (
+            say: [
+                "Monsters are small, medium or large. The Drops here are small; the Devilings on the plateau are medium.",
+                "Daggers love small ones, swords medium ones, and a rod doesn't care. Watch the damage numbers!",
+            ],
+            then: Next("hello"),
+        ),
+    },
+)

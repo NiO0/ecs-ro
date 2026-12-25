@@ -1,0 +1,31 @@
+// The Training Area's innkeeper, behind the counter: a rest (full HP and SP) and some chatter.
+(
+    start: "hello",
+    nodes: {
+        "hello": (
+            say: [
+                "Welcome to the Wayside Inn!",
+                "You look like you've been rolling around with Drops all day.",
+            ],
+            then: Menu([
+                ("I'd like to rest.", "rest"),
+                ("Heard anything interesting?", "rumours"),
+                ("Just looking.", "close"),
+            ]),
+        ),
+        "rest": (
+            say: [
+                "Sit by the fire a while. There, good as new!",
+            ],
+            effects: [Heal],
+            then: Next("hello"),
+        ),
+        "rumours": (
+            say: [
+                "The bridge keeper says the river runs higher every spring.",
+                "And there's a Deviling up on the castle plateau. Don't go up there tired.",
+            ],
+            then: Next("hello"),
+        ),
+    },
+)
