@@ -155,13 +155,14 @@ test("own pieces", { skip, timeout: 600000 }, async (t) => {
   });
 
   await t.test("a saved model is a card by itself, and stands on the map like any piece", async () => {
+    const kit = Object.keys(JSON.parse(fs.readFileSync(path.join(ROOT, "tools/studio/kit/catalog.json"), "utf8")).pieces).length;
     saveModel("house.blend", "red_house.blend");
     await soon(page, () => document.querySelector(".blender-pill").checkVisibility());
     assert.equal(await page.text(".blender-pill"), "Blender is working on Red House...");
     await ready(page);
     await page.waitForSelector('.card[data-piece="my_red_house"]');
     await says(page, /Red House is ready under "My pieces"/);
-    assert.match(await page.eval(() => document.querySelector('.card[data-piece="my_red_house"] img, .card[data-piece="my_red_house"] canvas') && document.querySelector(".search-box .input").placeholder), /186/);
+    assert.match(await page.eval(() => document.querySelector('.card[data-piece="my_red_house"] img, .card[data-piece="my_red_house"] canvas') && document.querySelector(".search-box .input").placeholder), new RegExp(`\\b${kit + 1}\\b`));
     await page.click('.card[data-piece="my_red_house"]');
     await lookAt(page, 0, 0, 26);
     await page.click(await at(page, 2.5, -3));
